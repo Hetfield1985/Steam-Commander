@@ -6196,7 +6196,7 @@ Set-SplashProgress 0.52
 # Единая версия приложения — используется в заголовке главного окна, в
 # подписи внизу окна настроек и в User-Agent HTTP-запросов. Меняйте только
 # здесь при выпуске новой версии.
-$global:appVersion = "2.3.7"
+$global:appVersion = "2.3.8"
 $global:appTitle = "Steam Commander"
 # Ссылки на исходный код и поддержку автора (окно «Поддержать» в настройках). Меняйте только здесь.
 $global:appRepoUrl = "https://github.com/Hetfield1985/Steam-Commander"
@@ -29421,6 +29421,757 @@ function Get-FrameFileSig([string]$Path) {
     try { $fi = New-Object System.IO.FileInfo($Path); return ([string]$fi.Length + '|' + [string]$fi.LastWriteTimeUtc.Ticks) } catch { return '' }
 }
 
+# ---- Рамка на анимированной обложке (GIF / APNG / анимированный WebP) ----
+# Кадры раскладывает встроенный декодер, на каждый кадр накладывается рамка (тот же расчёт, что у статичной обложки),
+# потом кадры собирает в анимированный WebP утилита img2webp из libwebp (ffmpeg не нужен). Результат лежит в Frames\cache
+# под именем .png: Steam определяет тип по содержимому, как и у обычных анимированных обложек (см. Get-GridCoverExtension).
+# Выключатель: $script:FramedAnimEnabled = $false (тогда у анимированной обложки рамка, как раньше, не накладывается).
+$script:FramedAnimEnabled = $true
+# Не больше стольки кадров в результате: у длинной анимации кадры прореживаются (длительности суммируются).
+$script:FramedAnimMaxFrames = 80
+# Длинная сторона холста результата, px (рамка и кадры уменьшаются пропорционально, если шаблон рамки крупнее).
+$script:FramedAnimMaxSide = 720
+# Качество WebP (1-100) и бюджет памяти на кадры исходной анимации (байт).
+$script:FramedAnimQuality = 80
+$script:FramedAnimBudget = [long]268435456
+$script:Img2WebpFailedAt = [datetime]::MinValue
+# Не больше одной сборки за раз: DoEvents внутри пропускает повторные вызовы (обновление превью, таймеры), и без этой
+# защиты запускалась вторая и третья сборка той же анимации поверх первой, отчего программа «висла».
+$script:FramedAnimBusy = $false
+# Неудачные сборки (путь результата -> время): повторно в течение 10 минут не пробуем, иначе каждое обновление превью
+# заново тратило бы минуту на ту же неудачу.
+$script:FramedAnimFailed = @{}
+# Общий лимит времени одной сборки, секунд (кадры + img2webp).
+$script:FramedAnimTimeLimit = 200
+# Журнал рамок на анимации (всегда включён, не зависит от FrameLogEnabled): Frames\framed_anim.log, до ~200 КБ.
+function Write-FramedAnimLog([string]$Message) {
+    # Запись в файл отключена.
+}
+
+# Путь к img2webp.exe (лежит рядом с anim_dump в %AppData%\Steam Commander\libwebp) или ''. Если утилиты libwebp были скачаны
+# раньше без img2webp, он докачивается из того же архива один раз. $AllowDownload = $false - только проверить наличие.
+function Get-Img2WebpExe([bool]$AllowDownload) {
+    $dir = ''
+    try { $dir = [string]$script:WebpToolsDir } catch {}
+    if ([string]::IsNullOrWhiteSpace($dir)) {
+        try { $dir = [string](Get-WebpToolsPath $AllowDownload) } catch { $dir = '' }
+        if ([string]::IsNullOrWhiteSpace($dir)) { return '' }
+        $script:WebpToolsDir = $dir
+    }
+    $exe = Join-Path $dir 'img2webp.exe'
+    if ([System.IO.File]::Exists($exe)) { return $exe }
+    if (-not $AllowDownload) { return '' }
+    # После неудачи не стучимся в сеть при каждом вызове: следующая попытка не раньше чем через 10 минут.
+    if (([datetime]::Now - $script:Img2WebpFailedAt).TotalMinutes -lt 10) { return '' }
+    $tmp = ''
+    try {
+        try { Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue } catch {}
+        $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+        if (-not (Test-Path -LiteralPath $curl -PathType Leaf)) { $curl = 'curl.exe' }
+        foreach ($ver in @('1.3.2', '1.4.0', '1.5.0')) {
+            $tmp = Join-Path $dir ('libwebp.' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.tmp')
+            $url = 'https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-' + $ver + '-windows-x64.zip'
+            $p = Start-Process -FilePath $curl -ArgumentList @('-L', '-f', '-s', '--max-time', '45', '-o', ('"' + $tmp + '"'), $url) -WindowStyle Hidden -PassThru
+            while (-not $p.HasExited) {
+                [System.Windows.Forms.Application]::DoEvents()
+                Start-Sleep -Milliseconds 80
+            }
+            if ($p.ExitCode -ne 0 -or -not [System.IO.File]::Exists($tmp)) { try { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } catch {}; continue }
+            if ((New-Object System.IO.FileInfo($tmp)).Length -lt 100000) { try { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } catch {}; continue }
+            $hdr = New-Object byte[] 2
+            $hfs = [System.IO.File]::OpenRead($tmp)
+            try { [void]$hfs.Read($hdr, 0, 2) } finally { $hfs.Dispose() }
+            if ($hdr[0] -ne 0x50 -or $hdr[1] -ne 0x4B) { try { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } catch {}; continue }
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($tmp)
+            try {
+                foreach ($e in $zip.Entries) {
+                    if ($e.FullName -match '(?i)(^|/)bin/img2webp\.exe$') {
+                        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($e, $exe, $true)
+                    }
+                }
+            } finally { $zip.Dispose() }
+            try { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } catch {}
+            $tmp = ''
+            if ([System.IO.File]::Exists($exe)) { return $exe }
+        }
+    } catch {
+    } finally {
+        if ($tmp) { try { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } catch {} }
+    }
+    $script:Img2WebpFailedAt = [datetime]::Now
+    Write-FramedAnimLog 'img2webp.exe не найден и не скачался: рамка на анимированной обложке не наложена'
+    return ''
+}
+
+# ---- Фоновая сборка рамки на анимированном WebP ----
+# Декодирование (anim_dump), наложение рамки и сборка (img2webp) идут в отдельном процессе powershell.exe: окно не замирает,
+# в карточке до готовности показывается исходная анимация, потом превью обновляется само. Задания идут по одному;
+# разобранные кадры исходника хранятся в Frames\cache\asrc_<хэш> и используются повторно (другая рамка, вторая панель, сохранение).
+$script:FramedAnimJobs = New-Object System.Collections.ArrayList
+$script:FramedAnimJobTimer = $null
+$script:FramedAnimStepping = $false
+$script:FramedAnimJobTimeout = 360
+
+$script:FramedAnimChildScript = @'
+param([string]$JobFile)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+$pamSrc = @(
+'using System;',
+'using System.Drawing;',
+'using System.Drawing.Imaging;',
+'using System.IO;',
+'public static class ScPam {',
+'  public static Bitmap Load(string path) {',
+'    byte[] b = File.ReadAllBytes(path);',
+'    int pos = 0; int w = 0; int h = 0; int depth = 4;',
+'    while (pos < b.Length) {',
+'      int e = pos; while (e < b.Length && b[e] != 10) e++;',
+'      string line = System.Text.Encoding.ASCII.GetString(b, pos, e - pos).Trim();',
+'      pos = e + 1;',
+'      if (line == "ENDHDR") break;',
+'      if (line.StartsWith("WIDTH ")) w = int.Parse(line.Substring(6).Trim());',
+'      else if (line.StartsWith("HEIGHT ")) h = int.Parse(line.Substring(7).Trim());',
+'      else if (line.StartsWith("DEPTH ")) depth = int.Parse(line.Substring(6).Trim());',
+'    }',
+'    if (w <= 0 || h <= 0 || (depth != 3 && depth != 4)) return null;',
+'    if ((long)pos + (long)w * h * depth > b.Length) return null;',
+'    Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);',
+'    BitmapData bd = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);',
+'    try {',
+'      byte[] row = new byte[w * 4];',
+'      for (int y = 0; y < h; y++) {',
+'        int si = pos + y * w * depth;',
+'        for (int x = 0; x < w; x++) {',
+'          row[x * 4] = b[si + 2]; row[x * 4 + 1] = b[si + 1]; row[x * 4 + 2] = b[si];',
+'          row[x * 4 + 3] = (depth == 4) ? b[si + 3] : (byte)255;',
+'          si += depth;',
+'        }',
+'        System.Runtime.InteropServices.Marshal.Copy(row, 0, new IntPtr((long)bd.Scan0 + (long)y * bd.Stride), w * 4);',
+'      }',
+'    } finally { bmp.UnlockBits(bd); }',
+'    return bmp;',
+'  }',
+'}'
+) -join "`n"
+Add-Type -TypeDefinition $pamSrc -ReferencedAssemblies 'System.Drawing'
+$job = [System.IO.File]::ReadAllText($JobFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+$enc = New-Object System.Text.UTF8Encoding($false)
+function P([string]$st, [int]$pc) { try { [System.IO.File]::WriteAllText([string]$job.Prog, ($st + '|' + [string]$pc), $enc) } catch {} }
+function L([string]$m) { }
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+$work = ''; $fr = $null; $canvas = $null; $g = $null; $ia = $null
+try {
+    $srcDir = [string]$job.SrcDir
+    $flag = Join-Path $srcDir 'done.txt'
+    if (-not [System.IO.File]::Exists($flag)) {
+        if ([System.IO.Directory]::Exists($srcDir)) { [System.IO.Directory]::Delete($srcDir, $true) }
+        [void][System.IO.Directory]::CreateDirectory($srcDir)
+        $in = Join-Path $srcDir 'in.webp'
+        [System.IO.File]::Copy([string]$job.Cover, $in, $true)
+        $durs = @($job.Durs)
+        $maxF = [int]$job.MaxFrames
+        $step = 1
+        if ($durs.Count -gt $maxF) { $step = [int][Math]::Ceiling($durs.Count / [double]$maxF) }
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = [string]$job.AnimDump
+        # -pam: uncompressed frames are written much faster than PNG
+        $psi.Arguments = '-folder "' + $srcDir + '" -prefix f_ -pam "' + $in + '"'
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $limit = [datetime]::Now.AddMilliseconds(280000)
+        P 'd' 0
+        $totF = [Math]::Max(1, $durs.Count)
+        while (-not $p.HasExited) {
+            if ([datetime]::Now -gt $limit) { try { $p.Kill() } catch {}; L 'anim_dump timeout'; exit 3 }
+            Start-Sleep -Milliseconds 400
+            $cur = [string[]][System.IO.Directory]::GetFiles($srcDir, 'f_*.pam')
+            [Array]::Sort($cur, [System.StringComparer]::Ordinal)
+            if ($cur.Length -gt 0) {
+                $lastIx = 0
+                if ([int]::TryParse([System.IO.Path]::GetFileNameWithoutExtension($cur[$cur.Length - 1]).Substring(2), [ref]$lastIx)) { P 'd' ([int][Math]::Min(68, 68.0 * ($lastIx + 1) / $totF)) }
+            }
+            if ($step -gt 1) {
+                # drop frames that will not be used while anim_dump is still writing (the last file may be unfinished)
+                for ($i = 0; $i -lt $cur.Length - 1; $i++) {
+                    $ix = 0
+                    if ([int]::TryParse([System.IO.Path]::GetFileNameWithoutExtension($cur[$i]).Substring(2), [ref]$ix) -and ($ix % $step) -ne 0) { try { [System.IO.File]::Delete($cur[$i]) } catch {} }
+                }
+            }
+        }
+        $ec = [int]$p.ExitCode
+        try { [System.IO.File]::Delete($in) } catch {}
+        $all = [string[]][System.IO.Directory]::GetFiles($srcDir, 'f_*.pam')
+        [Array]::Sort($all, [System.StringComparer]::Ordinal)
+        $n = 0
+        if ($all.Length -gt 0) { $n = [int][System.IO.Path]::GetFileNameWithoutExtension($all[$all.Length - 1]).Substring(2) + 1 }
+        L ('anim_dump code ' + $ec + ', frames ' + $n + ', ' + [int]$sw.Elapsed.TotalSeconds + ' s')
+        if ($n -lt 2) { exit 4 }
+        for ($i = 0; $i -lt $all.Length; $i++) {
+            $ix = [int][System.IO.Path]::GetFileNameWithoutExtension($all[$i]).Substring(2)
+            if (($ix % $step) -ne 0) { try { [System.IO.File]::Delete($all[$i]) } catch {} }
+        }
+        $lines = New-Object System.Collections.ArrayList
+        for ($i = 0; $i -lt $n; $i += $step) {
+            $d = 0
+            for ($q = $i; $q -lt [Math]::Min($n, $i + $step); $q++) { if ($q -lt $durs.Count) { $d += [int]$durs[$q] } else { $d += 100 } }
+            if ($d -lt 20) { $d = 100 }
+            [void]$lines.Add([string]$d)
+        }
+        [System.IO.File]::WriteAllLines((Join-Path $srcDir 'durs.txt'), [string[]]$lines.ToArray())
+        [System.IO.File]::WriteAllText($flag, 'ok')
+    } else {
+        L 'source frames reused from cache'
+    }
+    P 'c' 70
+    $usePam = $true
+    $files = [string[]][System.IO.Directory]::GetFiles($srcDir, 'f_*.pam')
+    if ($files.Length -lt 1) { $usePam = $false; $files = [string[]][System.IO.Directory]::GetFiles($srcDir, 'f_*.png') }
+    [Array]::Sort($files, [System.StringComparer]::Ordinal)
+    $dl = [System.IO.File]::ReadAllLines((Join-Path $srcDir 'durs.txt'))
+    $tmpFr = [System.Drawing.Image]::FromFile([string]$job.Frame)
+    try { $fr = New-Object System.Drawing.Bitmap($tmpFr) } finally { $tmpFr.Dispose() }
+    $cw = [int]$job.Cw; $ch = [int]$job.Ch; $ow = [int]$job.Ow; $oh = [int]$job.Oh; $k = [double]$job.K
+    $dx = [int]$job.Dx; $dy = [int]$job.Dy; $dw = [int]$job.Dw; $dh = [int]$job.Dh
+    $adjOn = [bool]$job.AdjOn; $zm = [double]$job.Zm; $adjX = [double]$job.AdjX; $adjY = [double]$job.AdjY
+    $work = Join-Path ([System.IO.Path]::GetTempPath()) ('sc_fj_' + [guid]::NewGuid().ToString('N').Substring(0, 10))
+    [void][System.IO.Directory]::CreateDirectory($work)
+    $canvas = New-Object System.Drawing.Bitmap($ow, $oh, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [System.Drawing.Graphics]::FromImage($canvas)
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    $g.ScaleTransform([single]$k, [single]$k)
+    $ia = New-Object System.Drawing.Imaging.ImageAttributes
+    $ia.SetWrapMode([System.Drawing.Drawing2D.WrapMode]::TileFlipXY)
+    $dest = New-Object System.Drawing.Rectangle($dx, $dy, $dw, $dh)
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('-loop 0 -lossy -q ' + [string][int]$job.Quality + ' -m 2')
+    for ($j = 0; $j -lt $files.Length; $j++) {
+        if ($usePam) { $cov = [ScPam]::Load($files[$j]) } else { $cov = [System.Drawing.Image]::FromFile($files[$j]) }
+        if ($null -eq $cov) { throw ('bad frame ' + $files[$j]) }
+        try {
+            $sw0 = [double]$cov.Width; $sh0 = [double]$cov.Height
+            $scale = [Math]::Max($dw / $sw0, $dh / $sh0)
+            $g.Clear([System.Drawing.Color]::Transparent)
+            if (-not $adjOn) {
+                $srcW = $dw / $scale; $srcH = $dh / $scale
+                $srcX = ($sw0 - $srcW) / 2.0; $srcY = ($sh0 - $srcH) / 2.0
+                $g.DrawImage($cov, $dest, [single]$srcX, [single]$srcY, [single]$srcW, [single]$srcH, [System.Drawing.GraphicsUnit]::Pixel, $ia)
+            } else {
+                $wC = $sw0 * $scale * $zm; $hC = $sh0 * $scale * $zm
+                $ccx = $dx + $dw / 2.0 + $adjX * $dw
+                $ccy = $dy + $dh / 2.0 + $adjY * $dh
+                $g.SetClip($dest)
+                $destC = New-Object System.Drawing.Rectangle([int][Math]::Round($ccx - $wC / 2.0), [int][Math]::Round($ccy - $hC / 2.0), [int][Math]::Max(1, [Math]::Round($wC)), [int][Math]::Max(1, [Math]::Round($hC)))
+                $g.DrawImage($cov, $destC, [single]0, [single]0, [single]$sw0, [single]$sh0, [System.Drawing.GraphicsUnit]::Pixel, $ia)
+                $g.ResetClip()
+            }
+        } finally { $cov.Dispose() }
+        $g.DrawImage($fr, 0, 0, $cw, $ch)
+        $dur = 100
+        if ($j -lt $dl.Length) { $dur = [int]$dl[$j] }
+        $name = ('{0:D4}.png' -f $j)
+        $canvas.Save((Join-Path $work $name), [System.Drawing.Imaging.ImageFormat]::Png)
+        P 'c' ([int](70 + 25.0 * ($j + 1) / [Math]::Max(1, $files.Length)))
+        [void]$sb.Append(' -d ' + [string]$dur + ' ' + $name)
+    }
+    [void]$sb.Append(' -o out.webp')
+    P 'e' 96
+    L ('frames composed: ' + $files.Length + ', ' + [int]$sw.Elapsed.TotalSeconds + ' s')
+    $psi2 = New-Object System.Diagnostics.ProcessStartInfo
+    $psi2.FileName = [string]$job.Img2Webp
+    $psi2.Arguments = $sb.ToString()
+    $psi2.WorkingDirectory = $work
+    $psi2.UseShellExecute = $false
+    $psi2.CreateNoWindow = $true
+    $p2 = [System.Diagnostics.Process]::Start($psi2)
+    if (-not $p2.WaitForExit(250000)) { try { $p2.Kill() } catch {}; L 'img2webp timeout'; exit 5 }
+    $ec2 = [int]$p2.ExitCode
+    $outW = Join-Path $work 'out.webp'
+    if ($ec2 -ne 0 -or -not [System.IO.File]::Exists($outW)) { L ('img2webp code ' + $ec2); exit 6 }
+    [System.IO.File]::Copy($outW, [string]$job.OutTmp, $true)
+    L ('done, ' + [int]$sw.Elapsed.TotalSeconds + ' s')
+    exit 0
+} catch {
+    L ('exception: ' + $_.Exception.Message)
+    exit 1
+} finally {
+    if ($null -ne $ia) { try { $ia.Dispose() } catch {} }
+    if ($null -ne $g) { try { $g.Dispose() } catch {} }
+    if ($null -ne $canvas) { try { $canvas.Dispose() } catch {} }
+    if ($null -ne $fr) { try { $fr.Dispose() } catch {} }
+    if ($work) { try { [System.IO.Directory]::Delete($work, $true) } catch {} }
+}
+'@
+
+# ---- Индикатор сборки рамки на анимации: тот же прозрачный спиннер по центру обложки, что и при загрузке обложек ----
+$script:FramedAnimTextQueued = ''
+$script:FramedAnimSpinTimer = $null
+
+function Find-FramedAnimSpinner($Slot) {
+    try {
+        foreach ($c in @($Slot.Picture.Controls)) { if ([string]$c.Name -eq 'scAnimSpin') { return $c } }
+    } catch {}
+    return $null
+}
+
+# Показывает спиннер по центру миниатюры слота поверх обложки (проценты и текст не рисуются: они остались в параметрах для совместимости).
+function Set-FramedAnimProgressUi($Slot, [int]$Pct, [string]$Text) {
+    try {
+        if ($null -eq $Slot -or $null -eq $Slot.Picture) { return }
+        $sp = Find-FramedAnimSpinner $Slot
+        if ($null -ne $sp) { return }
+        $sp = New-CoverSpinner $Slot.Picture $steamUi.Accent 56
+        $sp.Name = 'scAnimSpin'
+        $sp.Dock = 'Fill'
+        $Slot.Picture.Controls.Add($sp)
+        Set-CoverSpinnerState $sp 'loading'
+        $sp.BringToFront()
+    } catch {}
+}
+
+function Clear-FramedAnimProgressUi($Slot) {
+    try {
+        if ($null -eq $Slot -or $null -eq $Slot.Picture) { return }
+        $sp = Find-FramedAnimSpinner $Slot
+        if ($null -eq $sp) { return }
+        try { Set-CoverSpinnerState $sp 'done' } catch {}
+        try { $Slot.Picture.Controls.Remove($sp) } catch {}
+        try { $sp.Dispose() } catch {}
+    } catch {}
+}
+
+# Вращение спиннеров, пока идёт хотя бы одна сборка (угол считается по реальному времени).
+function Step-FramedAnimSpinners {
+    try {
+        foreach ($j in @($script:FramedAnimJobs)) {
+            foreach ($sx in @($j.Slots)) { $sp = Find-FramedAnimSpinner $sx; if ($null -ne $sp) { Step-CoverSpinner $sp } }
+        }
+    } catch {}
+}
+
+# Читает файл прогресса дочернего процесса и обновляет полосу на панелях задания.
+function Update-FramedAnimProgress($Job) {
+    try {
+        $txt = ''
+        $fsr = New-Object System.IO.FileStream([string]$Job.Prog, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try { $sr = New-Object System.IO.StreamReader($fsr); try { $txt = [string]$sr.ReadToEnd() } finally { $sr.Dispose() } } finally { $fsr.Dispose() }
+        $parts = $txt.Trim().Split('|')
+        if ($parts.Length -lt 2) { return }
+        $pc = 0
+        if (-not [int]::TryParse($parts[1], [ref]$pc)) { return }
+        $label = 'Рамка на анимации: разбор кадров'
+        if ($parts[0] -eq 'c') { $label = 'Рамка на анимации: наложение' }
+        elseif ($parts[0] -eq 'e') { $label = 'Рамка на анимации: сборка файла' }
+        try { if ($null -ne $script:BulkFramesProg) { Update-BulkFramesSubProgress $pc } } catch {}
+        $sec = [int]$Job.Clock.Elapsed.TotalSeconds
+        $t = $label + ' ' + $pc + '% (' + $sec + ' с)'
+        foreach ($sx in @($Job.Slots)) { Set-FramedAnimProgressUi $sx $pc $t }
+    } catch {}
+}
+
+function Find-FramedAnimJob([string]$OutPath) {
+    foreach ($j in @($script:FramedAnimJobs)) { if ([string]$j.Out -eq $OutPath) { return $j } }
+    return $null
+}
+
+# Ставит задание в очередь (или добавляет панель к уже идущему). $true - задание есть, результат появится в $OutPath.
+function Start-FramedAnimJobAsync([string]$CoverPath, $Frame, [string]$OutPath, $Adj, $Slot) {
+    $fr = $null
+    try {
+        $ex = Find-FramedAnimJob $OutPath
+        if ($null -ne $ex) {
+            if ($null -ne $Slot -and -not $ex.Slots.Contains($Slot)) { [void]$ex.Slots.Add($Slot); Set-FramedAnimProgressUi $Slot 0 ([string]$script:FramedAnimTextQueued) }
+            return $true
+        }
+        if ($null -eq $Frame -or -not [System.IO.File]::Exists($CoverPath)) { return $false }
+        $framePath = Join-Path (Get-FramesDir) ([string]$Frame.file)
+        if (-not [System.IO.File]::Exists($framePath)) { return $false }
+        $exe = [string](Get-Img2WebpExe $true)
+        if ([string]::IsNullOrWhiteSpace($exe)) { Write-FramedAnimLog 'нет img2webp.exe'; return $false }
+        $tools = [string]$script:WebpToolsDir
+        if ([string]::IsNullOrWhiteSpace($tools)) { try { $tools = [string](Get-WebpToolsPath $false) } catch { $tools = '' } }
+        $animDump = ''
+        if (-not [string]::IsNullOrWhiteSpace($tools)) { $animDump = Join-Path $tools 'anim_dump.exe' }
+        if (-not [System.IO.File]::Exists($animDump)) { Write-FramedAnimLog 'нет anim_dump.exe'; return $false }
+        if (-not (Initialize-ScAnimDecoder)) { Write-FramedAnimLog 'декодер ScAnimDecoder не скомпилировался'; return $false }
+        $fr = Open-FrameBitmapNoLock $framePath
+        $cw = [int]$fr.Width; $ch = [int]$fr.Height
+        if ([bool]$Frame.fit) {
+            $pad = 2
+            $dx = [Math]::Max(0, [int]$Frame.x - $pad); $dy = [Math]::Max(0, [int]$Frame.y - $pad)
+            $dr = [Math]::Min($cw, [int]$Frame.x + [int]$Frame.w + $pad); $db = [Math]::Min($ch, [int]$Frame.y + [int]$Frame.h + $pad)
+            $dw = $dr - $dx; $dh = $db - $dy
+        } else { $dx = 0; $dy = 0; $dw = $cw; $dh = $ch }
+        if ($dw -lt 8 -or $dh -lt 8) { return $false }
+        $adjOn = -not (Test-FrameAdjustIsDefault $Adj)
+        $zm = 1.0; $ax = 0.0; $ay = 0.0
+        if ($adjOn) { $zm = [Math]::Max(0.05, [double]$Adj.Zoom); $ax = [double]$Adj.X; $ay = [double]$Adj.Y }
+        $k = 1.0
+        $mx = [double][Math]::Max($cw, $ch)
+        if ($mx -gt [double]$script:FramedAnimMaxSide) { $k = [double]$script:FramedAnimMaxSide / $mx }
+        $ow = [int][Math]::Max(8, [Math]::Round($cw * $k)); $oh = [int][Math]::Max(8, [Math]::Round($ch * $k))
+        $bytes = [System.IO.File]::ReadAllBytes($CoverPath)
+        $durs = @()
+        try { $durs = @([ScAnimDecoder]::WebpDurations($bytes)) } catch {}
+        $bytes = $null
+        $cacheDir = Get-FramesCacheDir
+        # Старые разобранные кадры (старше часа) удаляем.
+        try {
+            foreach ($d in [System.IO.Directory]::GetDirectories($cacheDir, 'asrc_*')) {
+                if (([datetime]::UtcNow - [System.IO.Directory]::GetLastWriteTimeUtc($d)).TotalMinutes -gt 60) { try { [System.IO.Directory]::Delete($d, $true) } catch {} }
+            }
+        } catch {}
+        $ci = New-Object System.IO.FileInfo($CoverPath)
+        # Ключ разобранных кадров - по содержимому (размер + начало и конец файла), а не по пути: копия temp_p.jpg и оригинал
+        # в Frames\orig - один и тот же файл, и второй раз декодировать его не нужно.
+        $skey = ''
+        try {
+            $fsx = [System.IO.File]::OpenRead($CoverPath)
+            try {
+                $chunk = 262144
+                $headB = New-Object byte[] ([int][Math]::Min($chunk, $fsx.Length))
+                [void]$fsx.Read($headB, 0, $headB.Length)
+                $tailB = New-Object byte[] ([int][Math]::Min($chunk, $fsx.Length))
+                [void]$fsx.Seek(-$tailB.Length, [System.IO.SeekOrigin]::End)
+                [void]$fsx.Read($tailB, 0, $tailB.Length)
+                $shx = [System.Security.Cryptography.SHA1]::Create()
+                try { $skey = 'c|' + $ci.Length + '|' + ([System.BitConverter]::ToString($shx.ComputeHash([byte[]]($headB + $tailB))) -replace '-', '') } finally { $shx.Dispose() }
+            } finally { $fsx.Dispose() }
+        } catch { $skey = '' }
+        if ([string]::IsNullOrEmpty($skey)) { $skey = $CoverPath.ToLowerInvariant() + '|' + $ci.Length + '|' + $ci.LastWriteTimeUtc.Ticks }
+        $skey += '|' + [string]$script:FramedAnimMaxFrames
+        $sha = [System.Security.Cryptography.SHA1]::Create()
+        try { $sh = ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($skey))) -replace '-', '').Substring(0, 16).ToLowerInvariant() } finally { $sha.Dispose() }
+        $srcDir = Join-Path $cacheDir ('asrc_' + $sh)
+        $id = [guid]::NewGuid().ToString('N').Substring(0, 8)
+        $jobFile = Join-Path $cacheDir ('fajob_' + $id + '.json')
+        $jo = [ordered]@{
+            Cover = $CoverPath; Frame = $framePath; OutTmp = ($OutPath + '.tmp'); Log = (Join-Path (Get-FramesDir) 'framed_anim.log')
+            SrcDir = $srcDir; AnimDump = $animDump; Img2Webp = $exe; MaxFrames = [int]$script:FramedAnimMaxFrames; Quality = [int]$script:FramedAnimQuality
+            Durs = @($durs); Cw = $cw; Ch = $ch; Ow = $ow; Oh = $oh; K = $k; Dx = $dx; Dy = $dy; Dw = $dw; Dh = $dh
+            AdjOn = [bool]$adjOn; Zm = $zm; AdjX = $ax; AdjY = $ay; Prog = ($jobFile + '.prog')
+        }
+        [System.IO.File]::WriteAllText($jobFile, (ConvertTo-Json -InputObject $jo -Depth 4 -Compress), (New-Object System.Text.UTF8Encoding($true)))
+        $scriptFile = Join-Path $cacheDir 'framed_anim_job.ps1'
+        [System.IO.File]::WriteAllText($scriptFile, [string]$script:FramedAnimChildScript, (New-Object System.Text.UTF8Encoding($true)))
+        $slots = New-Object System.Collections.ArrayList
+        if ($null -ne $Slot) { [void]$slots.Add($Slot) }
+        $job = @{ Out = $OutPath; JobFile = $jobFile; ScriptFile = $scriptFile; Slots = $slots; State = 'queued'; Proc = $null; Clock = [System.Diagnostics.Stopwatch]::StartNew(); Prog = ($jobFile + '.prog') }
+        foreach ($sx in @($slots)) { Set-FramedAnimProgressUi $sx 0 ([string]$script:FramedAnimTextQueued) }
+        [void]$script:FramedAnimJobs.Add($job)
+        Write-FramedAnimLog ('в очередь: ' + [System.IO.Path]::GetFileName($CoverPath) + ', холст ' + $ow + 'x' + $oh + ', заданий в очереди ' + $script:FramedAnimJobs.Count)
+        if ($null -eq $script:FramedAnimJobTimer) {
+            $script:FramedAnimJobTimer = New-Object System.Windows.Forms.Timer
+            $script:FramedAnimJobTimer.Interval = 400
+            $script:FramedAnimJobTimer.Add_Tick({ try { Step-FramedAnimJobs } catch {} })
+        }
+        $script:FramedAnimJobTimer.Start()
+        if ($null -eq $script:FramedAnimSpinTimer) {
+            $script:FramedAnimSpinTimer = New-Object System.Windows.Forms.Timer
+            $script:FramedAnimSpinTimer.Interval = 50
+            $script:FramedAnimSpinTimer.Add_Tick({ try { Step-FramedAnimSpinners } catch {} })
+        }
+        $script:FramedAnimSpinTimer.Start()
+        return $true
+    } catch {
+        Write-FramedAnimLog ('не удалось поставить задание: ' + $_.Exception.Message)
+        return $false
+    } finally {
+        if ($null -ne $fr) { try { $fr.Dispose() } catch {} }
+    }
+}
+
+function Complete-FramedAnimJob($Job, [bool]$TimedOut) {
+    $ok = $false; $code = -1
+    try { $code = [int]$Job.Proc.ExitCode } catch {}
+    try { $Job.Proc.Dispose() } catch {}
+    $tmp = [string]$Job.Out + '.tmp'
+    try {
+        if (-not $TimedOut -and $code -eq 0 -and [System.IO.File]::Exists($tmp) -and (New-Object System.IO.FileInfo($tmp)).Length -gt 64) {
+            $oi = Get-ImageContainerInfo $tmp
+            if ([string]$oi.Format -eq 'webp' -and [bool]$oi.Animated) {
+                Move-Item -LiteralPath $tmp -Destination ([string]$Job.Out) -Force
+                $ok = $true
+            }
+        }
+    } catch {}
+    if (-not $ok) {
+        try { $script:FramedAnimFailed[[string]$Job.Out] = [datetime]::Now } catch {}
+        try { if ([System.IO.File]::Exists($tmp)) { [System.IO.File]::Delete($tmp) } } catch {}
+    }
+    try { [System.IO.File]::Delete([string]$Job.JobFile) } catch {}
+    try { [System.IO.File]::Delete([string]$Job.Prog) } catch {}
+    foreach ($sx in @($Job.Slots)) { Clear-FramedAnimProgressUi $sx }
+    $sec = [int]$Job.Clock.Elapsed.TotalSeconds
+    $note = 'не удалась (код ' + $code + ')'; if ($TimedOut) { $note = 'не уложилась во время' }
+    if ($ok) { $note = 'готова' }
+    Write-FramedAnimLog ('фоновая сборка ' + $note + ', ' + $sec + ' с с момента запуска')
+    [void]$script:FramedAnimJobs.Remove($Job)
+    if ($ok) {
+        foreach ($s in @($Job.Slots)) { try { Update-EditorFramePreview $s } catch {} }
+    }
+}
+
+# Один шаг очереди: проверяет идущее задание и запускает следующее.
+function Step-FramedAnimJobs {
+    if ($script:FramedAnimStepping) { return }
+    $script:FramedAnimStepping = $true
+    try {
+        $run = $null
+        foreach ($j in @($script:FramedAnimJobs)) { if ([string]$j.State -eq 'run') { $run = $j; break } }
+        if ($null -ne $run) {
+            $done = $false; $to = $false
+            try { $done = [bool]$run.Proc.HasExited } catch { $done = $true }
+            if (-not $done -and $run.Clock.Elapsed.TotalSeconds -gt [double]$script:FramedAnimJobTimeout) {
+                try { $run.Proc.Kill() } catch {}
+                $done = $true; $to = $true
+            }
+            if (-not $done) { Update-FramedAnimProgress $run }
+            if ($done) { Complete-FramedAnimJob $run $to; $run = $null }
+        }
+        if ($null -eq $run) {
+            foreach ($j in @($script:FramedAnimJobs)) {
+                if ([string]$j.State -ne 'queued') { continue }
+                try {
+                    $psExe = Join-Path $PSHOME 'powershell.exe'
+                    if (-not [System.IO.File]::Exists($psExe)) { $psExe = 'powershell.exe' }
+                    $psi = New-Object System.Diagnostics.ProcessStartInfo
+                    $psi.FileName = $psExe
+                    $psi.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + [string]$j.ScriptFile + '" -JobFile "' + [string]$j.JobFile + '"'
+                    $psi.UseShellExecute = $false
+                    $psi.CreateNoWindow = $true
+                    $j.Proc = [System.Diagnostics.Process]::Start($psi)
+                    try { $j.Proc.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch {}
+                    $j.State = 'run'; $j.Clock = [System.Diagnostics.Stopwatch]::StartNew()
+                } catch {
+                    Write-FramedAnimLog ('не удалось запустить процесс сборки: ' + $_.Exception.Message)
+                    try { $script:FramedAnimFailed[[string]$j.Out] = [datetime]::Now } catch {}
+                    foreach ($sx in @($j.Slots)) { Clear-FramedAnimProgressUi $sx }
+                    [void]$script:FramedAnimJobs.Remove($j)
+                }
+                break
+            }
+        }
+        if ($script:FramedAnimJobs.Count -eq 0 -and $null -ne $script:FramedAnimJobTimer) { $script:FramedAnimJobTimer.Stop() }
+        if ($script:FramedAnimJobs.Count -eq 0 -and $null -ne $script:FramedAnimSpinTimer) { $script:FramedAnimSpinTimer.Stop() }
+    } finally { $script:FramedAnimStepping = $false }
+}
+
+# Ждёт готовности задания с прокруткой сообщений окна (для сохранения, когда результат нужен сразу).
+function Wait-FramedAnimJob([string]$OutPath, [int]$MaxSec = 400) {
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($null -ne (Find-FramedAnimJob $OutPath)) {
+        [System.Windows.Forms.Application]::DoEvents()
+        Step-FramedAnimJobs
+        if ($sw.Elapsed.TotalSeconds -gt $MaxSec) { break }
+        Start-Sleep -Milliseconds 80
+    }
+}
+
+# Кадры исходной анимации для рамки. Как Get-AnimatedCoverFrames, но anim_dump ждётся с прокруткой сообщений окна (а не
+# замирающим WaitForExit на 30 секунд) и до 150 секунд, а каждая причина неудачи пишется в Frames\framed_anim.log.
+function Get-FramedAnimSourceFrames([byte[]]$Bytes, [int]$MaxSide, [long]$Budget) {
+    if ($null -eq $Bytes -or $Bytes.Length -lt 32) { Write-FramedAnimLog 'исходный файл пуст или слишком мал'; return $null }
+    if (-not (Initialize-ScAnimDecoder)) { Write-FramedAnimLog 'декодер ScAnimDecoder не скомпилировался'; return $null }
+    $kind = ''
+    try { $kind = [string][ScAnimDecoder]::Sniff($Bytes) } catch { Write-FramedAnimLog ('Sniff: ' + $_.Exception.Message) }
+    Write-FramedAnimLog ('тип исходника: "' + $kind + '", ' + $Bytes.Length + ' байт')
+    $res = $null
+    try {
+        if ($kind -eq 'gif') { $res = [ScAnimDecoder]::DecodeGif($Bytes, $MaxSide, $Budget) }
+        elseif ($kind -eq 'apng') { $res = [ScAnimDecoder]::DecodeApng($Bytes, $MaxSide, $Budget) }
+        elseif ($kind -eq 'webp-anim') {
+            $tools = [string]$script:WebpToolsDir
+            if ([string]::IsNullOrWhiteSpace($tools)) {
+                try { $tools = [string](Get-WebpToolsPath $false) } catch { $tools = '' }
+                if ([string]::IsNullOrWhiteSpace($tools)) { Write-FramedAnimLog 'папка libwebp не найдена'; return $null }
+                $script:WebpToolsDir = $tools
+            }
+            $anim = Join-Path $tools 'anim_dump.exe'
+            if (-not [System.IO.File]::Exists($anim)) { Write-FramedAnimLog ('нет anim_dump.exe в ' + $tools); return $null }
+            $work = Join-Path ([System.IO.Path]::GetTempPath()) ('sc_fanim_' + [guid]::NewGuid().ToString('N').Substring(0, 10))
+            try {
+                [void][System.IO.Directory]::CreateDirectory($work)
+                $inFile = Join-Path $work 'in.webp'
+                [System.IO.File]::WriteAllBytes($inFile, $Bytes)
+                $psi = New-Object System.Diagnostics.ProcessStartInfo
+                $psi.FileName = $anim
+                $psi.Arguments = '-folder "' + $work + '" -prefix f_ "' + $inFile + '"'
+                $psi.UseShellExecute = $false
+                $psi.CreateNoWindow = $true
+                $proc = [System.Diagnostics.Process]::Start($psi)
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                while (-not $proc.HasExited) {
+                    [System.Windows.Forms.Application]::DoEvents()
+                    if ($sw.Elapsed.TotalSeconds -gt 150) {
+                        try { $proc.Kill() } catch {}
+                        try { $proc.Dispose() } catch {}
+                        Write-FramedAnimLog 'anim_dump не уложился в 150 с'
+                        return $null
+                    }
+                    Start-Sleep -Milliseconds 40
+                }
+                $ec = [int]$proc.ExitCode
+                try { $proc.Dispose() } catch {}
+                $files = [string[]][System.IO.Directory]::GetFiles($work, 'f_*.png')
+                Write-FramedAnimLog ('anim_dump: код ' + $ec + ', кадров ' + $files.Length + ', ' + [int]$sw.Elapsed.TotalSeconds + ' с')
+                if ($files.Length -lt 2) { return $null }
+                [Array]::Sort($files, [System.StringComparer]::Ordinal)
+                $durs = [ScAnimDecoder]::WebpDurations($Bytes)
+                $res = [ScAnimDecoder]::FromPngFiles($files, $durs, $MaxSide, $Budget)
+            } finally {
+                try { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+            }
+        }
+    } catch {
+        Write-FramedAnimLog ('декодирование: ' + $_.Exception.Message)
+        $res = $null
+    }
+    if ($null -eq $res) { Write-FramedAnimLog 'декодер вернул пусто (формат не поддержан или не хватило бюджета памяти)'; return $null }
+    if ($res.Frames.Count -lt 2) { try { $res.Dispose() } catch {}; Write-FramedAnimLog 'в анимации меньше двух кадров'; return $null }
+    return $res
+}
+
+# Рамка поверх анимированной обложки: пишет анимированный WebP в $OutPath. $false - наложить не удалось (тогда вызывающий код
+# использует исходный файл без рамки). Раскладка та же, что в New-FramedCover.
+function New-FramedAnimCover([string]$CoverPath, $Frame, [string]$OutPath, $Adj = $null) {
+    $res = $null; $fr = $null; $canvas = $null; $g = $null; $ia = $null; $work = ''
+    $faOwn = $false; $faOk = $false; $faKey = [string]$OutPath; $faClock = [System.Diagnostics.Stopwatch]::StartNew()
+    if ([bool]$script:FramedAnimBusy) { Write-FramedAnimLog 'пропуск: другая сборка рамки на анимации ещё идёт'; return $false }
+    try {
+        if ($script:FramedAnimFailed.ContainsKey($faKey) -and (([datetime]::Now - [datetime]$script:FramedAnimFailed[$faKey]).TotalMinutes -lt 10)) { return $false }
+    } catch {}
+    $script:FramedAnimBusy = $true; $faOwn = $true
+    try {
+        if (-not [bool]$script:FramedAnimEnabled) { return $false }
+        if ($null -eq $Frame -or -not [System.IO.File]::Exists($CoverPath)) { return $false }
+        $framePath = Join-Path (Get-FramesDir) ([string]$Frame.file)
+        if (-not [System.IO.File]::Exists($framePath)) { return $false }
+        $exe = [string](Get-Img2WebpExe $true)
+        if ([string]::IsNullOrWhiteSpace($exe)) { Write-FramedAnimLog 'нет img2webp.exe'; return $false }
+        $fr = Open-FrameBitmapNoLock $framePath
+        $cw = [int]$fr.Width; $ch = [int]$fr.Height
+        if ([bool]$Frame.fit) {
+            $pad = 2
+            $dx = [Math]::Max(0, [int]$Frame.x - $pad); $dy = [Math]::Max(0, [int]$Frame.y - $pad)
+            $dr = [Math]::Min($cw, [int]$Frame.x + [int]$Frame.w + $pad); $db = [Math]::Min($ch, [int]$Frame.y + [int]$Frame.h + $pad)
+            $dw = $dr - $dx; $dh = $db - $dy
+        } else {
+            $dx = 0; $dy = 0; $dw = $cw; $dh = $ch
+        }
+        if ($dw -lt 8 -or $dh -lt 8) { return $false }
+        $adjOn = -not (Test-FrameAdjustIsDefault $Adj)
+        $zm = 1.0
+        if ($adjOn) { $zm = [Math]::Max(0.05, [double]$Adj.Zoom) }
+        # Холст результата: шаблон рамки, при необходимости уменьшенный до FramedAnimMaxSide.
+        $k = 1.0
+        $mx = [double][Math]::Max($cw, $ch)
+        if ($mx -gt [double]$script:FramedAnimMaxSide) { $k = [double]$script:FramedAnimMaxSide / $mx }
+        $ow = [int][Math]::Max(8, [Math]::Round($cw * $k)); $oh = [int][Math]::Max(8, [Math]::Round($ch * $k))
+        # Кадры исходной анимации берём не крупнее области под обложку на холсте результата (с запасом на масштаб подгонки).
+        $srcMax = [int][Math]::Max(64, [Math]::Ceiling([Math]::Max($dw, $dh) * $k * [Math]::Max(1.0, $zm)))
+        $bytes = [System.IO.File]::ReadAllBytes($CoverPath)
+        $res = Get-FramedAnimSourceFrames $bytes $srcMax ([long]$script:FramedAnimBudget)
+        if ($null -eq $res) { Write-FramedAnimLog ('кадры не получены: ' + $CoverPath); return $false }
+        $n = [int]$res.Frames.Count
+        Write-FramedAnimLog ('начало: кадров ' + $n + ', холст ' + $ow + 'x' + $oh + ', источник до ' + $srcMax + ' px, декодирование ' + [int]$faClock.Elapsed.TotalSeconds + ' с')
+        $step = 1
+        if ($n -gt [int]$script:FramedAnimMaxFrames) { $step = [int][Math]::Ceiling([double]$n / [double]$script:FramedAnimMaxFrames) }
+        $work = Join-Path ([System.IO.Path]::GetTempPath()) ('sc_fa_' + [guid]::NewGuid().ToString('N').Substring(0, 10))
+        [void][System.IO.Directory]::CreateDirectory($work)
+        $canvas = New-Object System.Drawing.Bitmap($ow, $oh, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $g = [System.Drawing.Graphics]::FromImage($canvas)
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+        $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        # Дальше всё рисуется в координатах шаблона рамки; масштаб до холста результата делает преобразование.
+        $g.ScaleTransform([single]$k, [single]$k)
+        $ia = New-Object System.Drawing.Imaging.ImageAttributes
+        $ia.SetWrapMode([System.Drawing.Drawing2D.WrapMode]::TileFlipXY)
+        $dest = New-Object System.Drawing.Rectangle($dx, $dy, $dw, $dh)
+        $sbArgs = New-Object System.Text.StringBuilder
+        [void]$sbArgs.Append('-loop 0 -lossy -q ' + [string][int]$script:FramedAnimQuality + ' -m 3')
+        $j = 0
+        for ($i = 0; $i -lt $n; $i += $step) {
+            if ($faClock.Elapsed.TotalSeconds -gt [double]$script:FramedAnimTimeLimit) { Write-FramedAnimLog ('лимит времени на кадрах: ' + $j + ' из ' + [int][Math]::Ceiling($n / [double]$step)); return $false }
+            $cov = $res.Frames[$i]
+            $sw = [double]$cov.Width; $sh = [double]$cov.Height
+            $scale = [Math]::Max($dw / $sw, $dh / $sh)
+            $g.Clear([System.Drawing.Color]::Transparent)
+            if (-not $adjOn) {
+                $srcW = $dw / $scale; $srcH = $dh / $scale
+                $srcX = ($sw - $srcW) / 2.0; $srcY = ($sh - $srcH) / 2.0
+                $g.DrawImage($cov, $dest, [single]$srcX, [single]$srcY, [single]$srcW, [single]$srcH, [System.Drawing.GraphicsUnit]::Pixel, $ia)
+            } else {
+                $wC = $sw * $scale * $zm; $hC = $sh * $scale * $zm
+                $ccx = $dx + $dw / 2.0 + [double]$Adj.X * $dw
+                $ccy = $dy + $dh / 2.0 + [double]$Adj.Y * $dh
+                $g.SetClip($dest)
+                $destC = New-Object System.Drawing.Rectangle([int][Math]::Round($ccx - $wC / 2.0), [int][Math]::Round($ccy - $hC / 2.0), [int][Math]::Max(1, [Math]::Round($wC)), [int][Math]::Max(1, [Math]::Round($hC)))
+                $g.DrawImage($cov, $destC, [single]0, [single]0, [single]$sw, [single]$sh, [System.Drawing.GraphicsUnit]::Pixel, $ia)
+                $g.ResetClip()
+            }
+            $g.DrawImage($fr, 0, 0, $cw, $ch)
+            # Длительность кадра, мс; у прореженной анимации складываются длительности пропущенных кадров.
+            $dur = 0
+            for ($q = $i; $q -lt [Math]::Min($n, $i + $step); $q++) {
+                if ($q -lt $res.Delays.Count) { $dur += [int]$res.Delays[$q] } else { $dur += 100 }
+            }
+            if ($dur -lt 20) { $dur = 100 }
+            $name = ('{0:D4}.png' -f $j)
+            $canvas.Save((Join-Path $work $name), [System.Drawing.Imaging.ImageFormat]::Png)
+            [void]$sbArgs.Append(' -d ' + [string]$dur + ' ' + $name)
+            $j++
+            if (($j % 8) -eq 0) { [System.Windows.Forms.Application]::DoEvents() }
+        }
+        if ($j -lt 2) { Write-FramedAnimLog 'меньше двух кадров'; return $false }
+        Write-FramedAnimLog ('кадры наложены за ' + [int]$faClock.Elapsed.TotalSeconds + ' с, запускаю img2webp (' + $j + ' кадров)')
+        [void]$sbArgs.Append(' -o out.webp')
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $exe
+        $psi.Arguments = $sbArgs.ToString()
+        $psi.WorkingDirectory = $work
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        while (-not $proc.HasExited) {
+            [System.Windows.Forms.Application]::DoEvents()
+            if ($faClock.Elapsed.TotalSeconds -gt [double]$script:FramedAnimTimeLimit) { try { $proc.Kill() } catch {}; try { $proc.Dispose() } catch {}; Write-FramedAnimLog 'img2webp не уложился в лимит времени'; return $false }
+            Start-Sleep -Milliseconds 40
+        }
+        $code = [int]$proc.ExitCode
+        try { $proc.Dispose() } catch {}
+        $outTmp = Join-Path $work 'out.webp'
+        if ($code -ne 0 -or -not [System.IO.File]::Exists($outTmp) -or (New-Object System.IO.FileInfo($outTmp)).Length -lt 64) { Write-FramedAnimLog ('img2webp завершился с кодом ' + $code + ', результата нет'); return $false }
+        $oi = Get-ImageContainerInfo $outTmp
+        if ([string]$oi.Format -ne 'webp' -or -not [bool]$oi.Animated) { Write-FramedAnimLog ('результат не распознан как анимированный WebP: ' + [string]$oi.Format); return $false }
+        $tmpDst = $OutPath + '.tmp'
+        Copy-Item -LiteralPath $outTmp -Destination $tmpDst -Force
+        Move-Item -LiteralPath $tmpDst -Destination $OutPath -Force
+        $faOk = $true
+        Write-FramedAnimLog ('готово за ' + [int]$faClock.Elapsed.TotalSeconds + ' с, ' + [int]((New-Object System.IO.FileInfo($OutPath)).Length / 1024) + ' КБ')
+        return $true
+    } catch {
+        Write-FramedAnimLog ('исключение: ' + $_.Exception.Message)
+        return $false
+    } finally {
+        if ($faOwn) {
+            $script:FramedAnimBusy = $false
+            if (-not $faOk) { try { $script:FramedAnimFailed[$faKey] = [datetime]::Now } catch {} }
+        }
+        if ($null -ne $ia) { try { $ia.Dispose() } catch {} }
+        if ($null -ne $g) { try { $g.Dispose() } catch {} }
+        if ($null -ne $canvas) { try { $canvas.Dispose() } catch {} }
+        if ($null -ne $fr) { try { $fr.Dispose() } catch {} }
+        if ($null -ne $res) { try { $res.Dispose() } catch {} }
+        if ($work) { try { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue } catch {} }
+    }
+}
+
 function New-FramedCover([string]$CoverPath, $Frame, [string]$OutPath, $Adj = $null) {
     $cov = $null; $fr = $null; $canvas = $null; $g = $null; $ia = $null
     try {
@@ -29428,7 +30179,9 @@ function New-FramedCover([string]$CoverPath, $Frame, [string]$OutPath, $Adj = $n
         # Своей подгонки нет - берём шаблон рамки (положение обложки, заданное в окне комплекта).
         if (Test-FrameAdjustIsDefault $Adj) { try { if ($null -ne $Frame.PSObject.Properties['adj'] -and [string]$Frame.adj -ne '') { $Adj = Read-FrameAdjust ([string]$Frame.adj) } } catch {} }
         $info = Get-ImageContainerInfo $CoverPath
-        if ([bool]$info.Animated -or [string]$info.Format -eq 'webm') { return $false }
+        if ([string]$info.Format -eq 'webm') { Write-FramedAnimLog 'обложка в формате WebM: рамка не накладывается (нужен GIF / APNG / анимированный WebP)'; return $false }
+        # Анимированная обложка (GIF / APNG / WebP): рамка накладывается на каждый кадр, результат - анимированный WebP.
+        if ([bool]$info.Animated) { return [bool](New-FramedAnimCover $CoverPath $Frame $OutPath $Adj) }
         $framePath = Join-Path (Get-FramesDir) ([string]$Frame.file)
         if (-not [System.IO.File]::Exists($framePath)) { return $false }
         $cov = Open-FrameBitmapNoLock $CoverPath
@@ -29528,8 +30281,9 @@ function Optimize-FramesCache([int]$MaxMB = 100, [int]$MaxAgeDays = 2, [int]$Min
 
 # Путь к обложке с рамкой. Результат кешируется (ключ: рамка + путь, размер и время файла обложки);
 # при смене рамки или обложки собирается заново. Возвращает $null, если рамку наложить нельзя
-# (рамка не найдена, анимированная обложка и т.п.) - тогда вызывающий код использует исходный файл.
-function Get-FramedCoverFile([string]$CoverPath, [string]$FrameId, $Adj = $null) {
+# (рамка не найдена, WebM-обложка, нет img2webp и т.п.) - тогда вызывающий код использует исходный файл.
+# Анимированная обложка (GIF / APNG / WebP) получает рамку на каждом кадре: результат - анимированный WebP под именем .png.
+function Get-FramedCoverFile([string]$CoverPath, [string]$FrameId, $Adj = $null, $AsyncSlot = $null) {
     try {
         $fr = Get-CoverFrame $FrameId
         if ($null -eq $fr -or -not [System.IO.File]::Exists($CoverPath)) { return $null }
@@ -29542,6 +30296,22 @@ function Get-FramedCoverFile([string]$CoverPath, [string]$FrameId, $Adj = $null)
         $out = Join-Path (Get-FramesCacheDir) ($FrameId + '_' + $hash + '.png')
         if ([System.IO.File]::Exists($out) -and (New-Object System.IO.FileInfo($out)).Length -gt 0) {
             return $out
+        }
+        # Анимированный WebP: рамка собирается в фоновом процессе. С $AsyncSlot (превью в карточке) возвращается $null сразу,
+        # панель обновится сама, когда сборка закончится; без него (сохранение) функция ждёт результат.
+        $isAnimWebp = $false
+        if ([bool]$script:FramedAnimEnabled) {
+            try { $ci2 = Get-ImageContainerInfo $CoverPath; $isAnimWebp = ([string]$ci2.Format -eq 'webp' -and [bool]$ci2.Animated) } catch {}
+        }
+        if ($isAnimWebp) {
+            try {
+                if ($script:FramedAnimFailed.ContainsKey($out) -and (([datetime]::Now - [datetime]$script:FramedAnimFailed[$out]).TotalMinutes -lt 10)) { return $null }
+            } catch {}
+            if (-not (Start-FramedAnimJobAsync $CoverPath $fr $out $Adj $AsyncSlot)) { return $null }
+            if ($null -ne $AsyncSlot) { return $null }
+            Wait-FramedAnimJob $out
+            if ([System.IO.File]::Exists($out) -and (New-Object System.IO.FileInfo($out)).Length -gt 0) { return $out }
+            return $null
         }
         $okNew = [bool](New-FramedCover $CoverPath $fr $out $Adj)
         if ($okNew) { return $out }
@@ -29987,7 +30757,10 @@ function Set-BulkGridCoverFrame([string]$GridDir, [string]$Id, [string]$Kind, [s
         if ($null -eq $file) { $res.R = 'nocover'; return $res }
         $info = $null
         try { $info = Get-ImageContainerInfo $file } catch {}
-        if ($null -ne $info -and ([bool]$info.Animated -or [string]$info.Format -eq 'webm')) { $res.R = 'anim'; return $res }
+        # Анимированный WebP рамка накладывается (фоновая сборка, как в карточке); значок, GIF/APNG и WebM по-прежнему пропускаются.
+        $isAnimWebp = $false
+        if ($null -ne $info -and [bool]$info.Animated -and [string]$info.Format -eq 'webp' -and [bool]$script:FramedAnimEnabled -and $Mode -ne 'badge') { $isAnimWebp = $true }
+        if (-not $isAnimWebp -and $null -ne $info -and ([bool]$info.Animated -or [string]$info.Format -eq 'webm')) { $res.R = 'anim'; return $res }
 
         # Метка: исходник без рамки/значка и то, что на обложке сейчас.
         $orig = Get-UnframedCoverForLoad $key $file
@@ -30010,6 +30783,12 @@ function Set-BulkGridCoverFrame([string]$GridDir, [string]$Id, [string]$Kind, [s
             if ($Kind -eq 'v') { $dst = @(Copy-VerticalCoverToGridSlot $file $GridDir $Id $FrameId) | Select-Object -Last 1 }
             else { $dst = @(Copy-HorizontalCoverToGridSlot $file $GridDir $Id $FrameId) | Select-Object -Last 1 }
             if ([string]::IsNullOrWhiteSpace([string]$dst)) { return $res }
+            # Сборка рамки на анимации могла не удаться: тогда записана обложка без рамки, и это не «готово».
+            if ($isAnimWebp) {
+                $okMark = $false
+                try { $m1 = Read-FramedCoverRecords; if ($m1.ContainsKey($key) -and [string]$m1[$key].frame -eq $FrameId) { $okMark = $true } } catch {}
+                if (-not $okMark) { return $res }
+            }
             $res.R = 'done'; $res.Path = [string]$dst
             return $res
         }
@@ -30039,6 +30818,38 @@ function Set-BulkGridCoverFrame([string]$GridDir, [string]$Id, [string]$Kind, [s
     return $res
 }
 
+# Общий прогресс массовой смены рамок: в главном окне - $progressBarFolder и строка над ним, в окне библиотеки - её бар (хук из $script:BulkFramesHook).
+$script:BulkFramesHook = $null
+$script:BulkFramesProg = $null
+
+function Set-BulkFramesProgress([double]$Frac, [string]$Text) {
+    try {
+        $pg = $script:BulkFramesProg
+        if ($null -eq $pg) { return }
+        $n = [int][Math]::Max(1, [Math]::Min(100, [Math]::Round(100.0 * $Frac)))
+        $hk = $pg.Hook
+        if ($null -ne $hk) {
+            $hk.Bar.Value = $n
+            $hk.Pct.Text = $(if ($n -lt 100) { [string]$n + '%' } else { '' })
+            $hk.Status.Text = $Text
+        } elseif ($pg.Owner -eq $form) {
+            $progressBarFolder.Value = $n
+            $labelHeader.Text = $Text
+        }
+        [System.Windows.Forms.Application]::DoEvents()
+    } catch {}
+}
+
+# Прогресс внутри одной анимации (0..100 от дочернего процесса) складывается с числом уже готовых игр.
+function Update-BulkFramesSubProgress([int]$JobPct) {
+    try {
+        $pg = $script:BulkFramesProg
+        if ($null -eq $pg) { return }
+        $f = ([double]$pg.Idx + [Math]::Max(0, [Math]::Min(100, $JobPct)) / 100.0) / [double][Math]::Max(1, [int]$pg.N)
+        Set-BulkFramesProgress $f ([string]$pg.Text)
+    } catch {}
+}
+
 # $Sel: 'none' (без рамки), 'badge' (значок лончера) или id комплекта рамок. $Entries - записи ярлыков Steam (Kind = 'shortcut').
 function Invoke-BulkCoverFrames {
     param($Entries, [string]$Sel, $Owner, $OnDone = $null, [string]$BadgeOwner = '')
@@ -30064,17 +30875,28 @@ function Invoke-BulkCoverFrames {
         $cancelled = $false
         $gamesDone = 0; $gamesSame = 0; $failed = 0
         $skipped = New-Object System.Collections.Generic.List[string]
+        $hk0 = $null
+        try { if ($null -ne $script:BulkFramesHook -and $script:BulkFramesHook.Owner -eq $Owner) { $hk0 = $script:BulkFramesHook } } catch {}
+        $script:BulkFramesHook = $null
+        $progTpl = Get-EditorFrameText 'bulk_frames_progress' 'Рамки: {0} из {1} - {2}'
+        $script:BulkFramesProg = @{ Hook = $hk0; Owner = $Owner; Idx = 0; N = [int]$targets.Count; Text = '' }
+        try { if ($null -ne $hk0) { & $hk0.Show $true } } catch {}
+        $gi = 0
         try {
             # Только обложки в config\grid: Steam подхватывает их на лету, поэтому, как и в карточке игры, его не закрываем и не перезапускаем.
             if (-not $cancelled) {
                 foreach ($en in $targets) {
                     $id = [string]$en.AppId
                     $lid = ''
+                    $script:BulkFramesProg.Idx = $gi
+                    $script:BulkFramesProg.Text = [string]::Format($progTpl, ($gi + 1), [int]$targets.Count, [string]$en.Name)
+                    Set-BulkFramesProgress ([double]$gi / [double][Math]::Max(1, [int]$targets.Count)) ([string]$script:BulkFramesProg.Text)
+                    $gi++
                     if ($mode -eq 'badge') {
                         $lid = $(if (-not [string]::IsNullOrWhiteSpace($BadgeOwner)) { $BadgeOwner } else { Get-BulkEntryLauncherId $en })
                         if ([string]::IsNullOrWhiteSpace($lid)) { [void]$skipped.Add(([string]$en.Name + ' - ' + (T 'bulk_frames_nolauncher'))); continue }
                     }
-                    $anyDone = $false; $anySame = $false; $anyCover = $false
+                    $anyDone = $false; $anySame = $false; $anyCover = $false; $anyAnimSkip = $false
                     foreach ($kind in @('v', 'h')) {
                         $m = $mode; $fid = ''
                         if ($mode -eq 'frame') {
@@ -30093,7 +30915,7 @@ function Invoke-BulkCoverFrames {
                                 # Меняем в первой папке; остальные профили получают готовый файл, иначе рамка легла бы дважды.
                                 $r = @(Set-BulkGridCoverFrame $grid $id $kind $m $fid $lid) | Select-Object -Last 1
                                 $pres = [string]$r.R; $primary = [string]$r.Path
-                                if ($pres -eq 'done') { $anyDone = $true } elseif ($pres -eq 'same') { $anySame = $true } elseif ($pres -eq 'fail') { $failed++ }
+                                if ($pres -eq 'done') { $anyDone = $true } elseif ($pres -eq 'same') { $anySame = $true } elseif ($pres -eq 'fail') { $failed++ } elseif ($pres -eq 'anim') { $anyAnimSkip = $true }
                             } elseif ($pres -eq 'done' -and $primary -ne '') {
                                 try { [void](Copy-CoverToGridSlot $primary $grid $bn ([System.IO.Path]::GetExtension($primary))) } catch {}
                             }
@@ -30101,10 +30923,16 @@ function Invoke-BulkCoverFrames {
                     }
                     if ($anyDone) { $gamesDone++ }
                     elseif ($anySame) { $gamesSame++ }
+                    elseif ($anyAnimSkip) { [void]$skipped.Add(([string]$en.Name + ' - ' + (Get-EditorFrameText 'bulk_frames_noanim' 'эта анимированная обложка не поддерживается'))) }
                     elseif (-not $anyCover) { [void]$skipped.Add(([string]$en.Name + ' - ' + (T 'bulk_frames_nocover'))) }
                 }
             }
         } finally {
+            try {
+                if ($null -ne $hk0) { & $hk0.Show $false }
+                elseif ($Owner -eq $form) { $progressBarFolder.Value = 100 }
+            } catch {}
+            $script:BulkFramesProg = $null
             try { if ($null -ne $Owner) { $Owner.UseWaitCursor = $false } } catch {}
             try { if ($null -ne $Owner -and -not $Owner.IsDisposed) { $Owner.Invalidate($true); $Owner.Update() } } catch {}
         }
@@ -30223,7 +31051,14 @@ function Add-PickMenuApply($Menu, $OnApply) {
     try { $itOk.Font = New-Object System.Drawing.Font($Menu.Font, [System.Drawing.FontStyle]::Bold) } catch {}
     $itOk.Enabled = $false
     $itOk.Tag = [PSCustomObject]@{ IsApply = $true; Pending = $null }
-    $itOk.Add_Click($OnApply)
+    # Меню закрывается ДО выполнения операции: иначе оно висит поверх окна всё время работы (Click срабатывает раньше автозакрытия меню).
+    $applyWrap = {
+        param($s2, $e2)
+        try { $own = $s2.Owner; if ($null -ne $own) { $own.Close() } } catch {}
+        try { [System.Windows.Forms.Application]::DoEvents() } catch {}
+        & $OnApply $s2 $e2
+    }.GetNewClosure()
+    $itOk.Add_Click($applyWrap)
     [void]$Menu.Items.Add($itOk)
     Register-PickMenuHold $Menu
 }
@@ -34583,7 +35418,7 @@ function Get-WebpToolsPath([bool]$AllowDownload) {
             $zip = [System.IO.Compression.ZipFile]::OpenRead($tmp)
             try {
                 foreach ($e in $zip.Entries) {
-                    if ($e.FullName -match '(?i)(^|/)bin/(anim_dump|dwebp|webpmux)\.exe$') {
+                    if ($e.FullName -match '(?i)(^|/)bin/(anim_dump|dwebp|webpmux|img2webp)\.exe$') {
                         $dest = Join-Path $dir ([System.IO.Path]::GetFileName($e.FullName))
                         [System.IO.Compression.ZipFileExtensions]::ExtractToFile($e, $dest, $true)
                     }
@@ -41250,28 +42085,6 @@ function Pump-CoverSpinners($host_) {
     } catch {}
 }
 
-# Уменьшает спиннер до круглой плашки в правом верхнем углу родителя: показывает «ещё грузится», не закрывая картинку.
-function Set-CoverSpinnerCorner($spinner, [int]$size = 28, [int]$margin = 6) {
-    if ($null -eq $spinner) { return }
-    try {
-        $p = $spinner.Parent
-        $spinner.Dock = [System.Windows.Forms.DockStyle]::None
-        $spinner.Size = New-Object System.Drawing.Size($size, $size)
-        $pw = 0
-        if ($null -ne $p) { $pw = [int]$p.ClientSize.Width }
-        $spinner.Location = New-Object System.Drawing.Point([int][Math]::Max(0, $pw - $size - $margin), $margin)
-        $spinner.Anchor = [System.Windows.Forms.AnchorStyles]'Top,Right'
-        $spinner.BackColor = [System.Drawing.Color]::FromArgb(30, 41, 54)
-        $gp = New-Object System.Drawing.Drawing2D.GraphicsPath
-        $gp.AddEllipse(0, 0, $size, $size)
-        $spinner.Region = New-Object System.Drawing.Region($gp)
-        $gp.Dispose()
-        $spinner.Visible = $true
-        $spinner.BringToFront()
-        $spinner.Invalidate()
-    } catch {}
-}
-
 # Состояния: loading (крутится), done (прячем — миниатюра загрузилась),
 # failed (крестик), empty (прочерк, ссылки не было вовсе).
 function Set-CoverSpinnerState($spinner, [string]$state) {
@@ -44343,6 +45156,19 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
                 try {
                     $pk = [string]$b.ProcessFailedKind
                     try { Write-SgdbWvLog ('process failed kind=' + $pk) } catch {}
+                    # Подробности падения для журнала: код выхода, причина, процесс и свободная память (чтобы отличить нехватку памяти от сбоя видеодрайвера).
+                    try {
+                        $det = ''
+                        foreach ($pn in @('ExitCode', 'Reason', 'ProcessDescription', 'FailureSourceModulePath')) {
+                            try { $pv = $b.$pn; if ($null -ne $pv -and [string]$pv -ne '') { $det += ' ' + $pn + '=' + [string]$pv } } catch {}
+                        }
+                        try {
+                            $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+                            $det += ' freeRAM=' + [int]([double]$os.FreePhysicalMemory / 1024) + 'MB'
+                        } catch {}
+                        try { $det += ' scProcMem=' + [int]([System.Diagnostics.Process]::GetCurrentProcess().WorkingSet64 / 1MB) + 'MB' } catch {}
+                        Write-SgdbWvLog ('process failed details:' + $det)
+                    } catch {}
                     if ($st.Closed) { return }
                     if ($pk -eq 'BrowserProcessExited') {
                         # Процесс браузера завершился: Reload здесь не работает, окно нужно создать заново (см. таймер и Show-SgdbAssetChooser).
@@ -46639,7 +47465,31 @@ function Get-EditorExecutableCandidates ($gamePath) {
     }
     if ($clean.Count -eq 0 -and $all.Count -gt 0 -and [bool]$global:suggestGameLaunchers) { $clean = $all }
     $root = @($clean | Where-Object { $_.DirectoryName.TrimEnd('\') -eq $gamePath.TrimEnd('\') })
-    $ordered = if ($root.Count -gt 0) { $root } else { $clean }
+    $ordered = $clean
+    if ($root.Count -gt 0) {
+        # Exe из корня идут первыми, но не единственными: у игры с загрузчиком в корне (start_protected_game.exe и т.п.)
+        # настоящий exe часто лежит глубже (Binaries\Win64, bin, x64). Добавляем такие exe и те, чьё имя начинается как
+        # имя корневого exe. Движок, ThirdParty и редистрибутивы не берутся.
+        $gpLen = $gamePath.TrimEnd('\').Length
+        $deepDirRx = '(?i)\\(binaries|bin|bin32|bin64|x64|x86|win64|win32|wingdk|shipping)\\'
+        $skipRx = '(?i)\\(engine|thirdparty|redist|redistributables|_commonredist|directx|vcredist|plugins|extras)\\'
+        $rootBases = @($root | ForEach-Object { [string]$_.BaseName } | Where-Object { $_.Length -ge 4 -and $_ -notmatch '(?i)^start_protected_game$' })
+        $deep = New-Object System.Collections.ArrayList
+        foreach ($c in $clean) {
+            if ($c.DirectoryName.TrimEnd('\') -eq $gamePath.TrimEnd('\')) { continue }
+            $rel = [string]$c.FullName.Substring([Math]::Min($gpLen, $c.FullName.Length))
+            if ($rel -match $skipRx) { continue }
+            $like = ($rel -match $deepDirRx)
+            if (-not $like) {
+                foreach ($rb in $rootBases) {
+                    $pre = $rb.Substring(0, [Math]::Min(6, $rb.Length))
+                    if ($c.BaseName.StartsWith($pre, [System.StringComparison]::OrdinalIgnoreCase)) { $like = $true; break }
+                }
+            }
+            if ($like) { [void]$deep.Add($c) }
+        }
+        $ordered = @($root) + @($deep)
+    }
     # БАГ-ФИКС: раньше сортировка учитывала только "лежит ли exe в корне папки
     # игры", а среди файлов одного уровня вложенности порядок был чисто
     # алфавитным. Из-за этого, например, для Baldur's Gate 3 (ни bin\bg3.exe,
@@ -49306,8 +50156,18 @@ function Update-EditorFramePreview($slot) {
                     $adj = $null; try { $fs.Adj[$kind] = $null } catch {}
                 }
             }
-            $f = Get-FramedCoverFile $base $fid $adj
-            if (-not [string]::IsNullOrWhiteSpace([string]$f)) { $show = [string]$f }
+            # В temp лежит готовая обложка с рамкой из grid (размер совпал с записью), и в панели выбрана та же рамка с той же подгонкой:
+            # показываем её сразу, без пересборки (кэш Frames\cache между запусками не хранится, анимация собиралась бы 15-20 с).
+            $readyFramed = $false
+            try {
+                if ($null -ne $rec -and [string]$rec.Frame -eq $fid -and ((Format-FrameAdjust $adj) -eq [string]$rec.Adj)) { $readyFramed = $true }
+            } catch {}
+            if ($readyFramed) {
+                $show = $src
+            } else {
+                $f = Get-FramedCoverFile $base $fid $adj $slot
+                if (-not [string]::IsNullOrWhiteSpace([string]$f)) { $show = [string]$f }
+            }
         } else {
             # Вариант «Значок» у лончера: в миниатюре карточки обложка показывается со значком лончера (в grid он рисуется при записи).
             $blid = Get-EditorBadgeLauncherForSel $fs $sel
@@ -50295,6 +51155,7 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
             $base = [string]$Override.Base
             $fr = $Override.Frame
             $framePath = [string]$Override.FramePath
+            $animFirst = $false; $info = @{ Format = '' }
             if (-not [System.IO.File]::Exists($base) -or -not [System.IO.File]::Exists($framePath)) { return $false }
         } else {
         if ($null -eq $slot -or $null -eq $slot.PSObject.Properties['FrameState']) { return $false }
@@ -50313,11 +51174,14 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
         $fr = Get-CoverFrame $fid
         if ($null -eq $fr) { return $false }
         $info = Get-ImageContainerInfo $base
-        if ([bool]$info.Animated -or [string]$info.Format -eq 'webm') { return $false }
+        if ([string]$info.Format -eq 'webm') { return $false }
+        $animFirst = ([bool]$info.Animated)
         $framePath = Join-Path (Get-FramesDir) ([string]$fr.file)
         if (-not [System.IO.File]::Exists($framePath)) { return $false }
         }
-        $cov = Open-FrameBitmapNoLock $base
+        # Анимация: положение подбирается по первому кадру (подгонка одна на все кадры).
+        if ($animFirst -and [string]$info.Format -eq 'webp') { $cov = Get-WebpFirstFrameBitmap $base } else { $cov = Open-FrameBitmapNoLock $base }
+        if ($null -eq $cov) { return $false }
         $frBmp = Open-FrameBitmapNoLock $framePath
         $cw = [int]$frBmp.Width; $ch = [int]$frBmp.Height
         $sw = [double]$cov.Width; $sh = [double]$cov.Height
@@ -50392,7 +51256,7 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
         if ($null -eq $cur -and $null -eq $Override) { try { $cur = Read-FrameAdjust ([string]$fr.adj) } catch {} }
         # Масштаб 1.0 - обложка ровно закрывает область под неё; меньше нельзя (остались бы пустые места).
         $zMin = 1.0; $zMax = 4.0
-        $st = @{ Saved = $false; Z = 1.0; X = 0.0; Y = 0.0; Drag = $false; PX = 0; PY = 0; SX = 0.0; SY = 0.0; Hq = $true }
+        $st = @{ Saved = $false; Z = 1.0; X = 0.0; Y = 0.0; Drag = $false; PX = 0; PY = 0; SX = 0.0; SY = 0.0; Hq = $true; Anim = $null; AIdx = 0; ANext = 0 }
         if ($null -ne $cur) {
             $st.Z = [Math]::Max($zMin, [Math]::Min($zMax, [double]$cur.Zoom)); $st.X = [double]$cur.X; $st.Y = [double]$cur.Y
         }
@@ -50506,6 +51370,49 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
             if ([int]$slider.Value -ne $pct) { $slider.Value = $pct }
         }.GetNewClosure()
 
+        # Анимированная обложка: кадры раскодируются в фоне тем же механизмом, что и анимация слота карточки (на скрытом
+        # PictureBox), потом играют прямо в окне. Пока кадров нет, показывается первый кадр. Подгонка одна на все кадры.
+        $animPb = $null; $animTimer = $null
+        if ($animFirst -and $null -eq $Override) {
+            try {
+                $animPb = New-Object System.Windows.Forms.PictureBox
+                $animPb.Image = New-Object System.Drawing.Bitmap(2, 2)
+                $titleBase = [string]$f.Text
+                $f.Text = $titleBase + ' - ' + (Get-EditorFrameText 'frame_adjust_anim_loading' 'загрузка анимации…')
+                Queue-CoverAnimJob $animPb $base $null ([int][Math]::Max($pw, $ph)) ([long]67108864) 150 $true $false
+                $animClock = [System.Diagnostics.Stopwatch]::StartNew()
+                $animTimer = New-Object System.Windows.Forms.Timer
+                $animTimer.Interval = 25
+                $animTimer.Add_Tick({
+                    try {
+                        if ($null -eq $st.Anim) {
+                            $e0 = Find-CoverAnimEntry $animPb
+                            if ($null -eq $e0) { return }
+                            # Забираем кадры себе: общий таймер анимаций их больше не крутит.
+                            $st.Anim = $e0.Anim
+                            [void]$script:CoverAnimEntries.Remove($e0)
+                            $st.AIdx = 0
+                            $st.ANext = $animClock.ElapsedMilliseconds + [Math]::Max(20, [int]$st.Anim.Delays[0])
+                            try { $f.Text = $titleBase } catch {}
+                            $canvas.Invalidate()
+                            return
+                        }
+                        if ($st.Drag) { return }
+                        $now = $animClock.ElapsedMilliseconds
+                        if ($now -lt $st.ANext) { return }
+                        $cnt = [int]$st.Anim.Frames.Count
+                        if ($cnt -lt 2) { return }
+                        $st.AIdx = ([int]$st.AIdx + 1) % $cnt
+                        $dl = [double]$st.Anim.Delays[[int]$st.AIdx]
+                        $sp = [double]$script:CoverAnimSpeed; if ($sp -le 0.05) { $sp = 1.0 }
+                        $st.ANext = $now + [Math]::Max(20, [int]($dl / $sp))
+                        $canvas.Invalidate()
+                    } catch {}
+                }.GetNewClosure())
+                $animTimer.Start()
+            } catch {}
+        }
+
         # Перерисовка в хорошем качестве после паузы в движении.
         $hqTimer = New-Object System.Windows.Forms.Timer
         $hqTimer.Interval = 140
@@ -50529,7 +51436,11 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
             $wC = $sw * $s0 * $st.Z * $k; $hC = $sh * $s0 * $st.Z * $k
             $ccx = ($dx + $dw / 2.0 + $st.X * $dw) * $k; $ccy = ($dy + $dh / 2.0 + $st.Y * $dh) * $k
             $g.SetClip((New-Object System.Drawing.RectangleF([single]($dx * $k), [single]($dy * $k), [single]($dw * $k), [single]($dh * $k))))
-            $g.DrawImage($proxy, (New-Object System.Drawing.RectangleF([single]($ccx - $wC / 2.0), [single]($ccy - $hC / 2.0), [single]$wC, [single]$hC)), (New-Object System.Drawing.RectangleF([single]0, [single]0, [single]$pw, [single]$ph)), [System.Drawing.GraphicsUnit]::Pixel)
+            $drawImg = $proxy; $drawW = $pw; $drawH = $ph
+            if ($null -ne $st.Anim) {
+                try { $fi = $st.Anim.Frames[[int]$st.AIdx]; if ($null -ne $fi) { $drawImg = $fi; $drawW = $fi.Width; $drawH = $fi.Height } } catch {}
+            }
+            $g.DrawImage($drawImg, (New-Object System.Drawing.RectangleF([single]($ccx - $wC / 2.0), [single]($ccy - $hC / 2.0), [single]$wC, [single]$hC)), (New-Object System.Drawing.RectangleF([single]0, [single]0, [single]$drawW, [single]$drawH)), [System.Drawing.GraphicsUnit]::Pixel)
             $g.ResetClip()
             $g.DrawImage($frScaled, (New-Object System.Drawing.Rectangle(0, 0, $dispW, $dispH)), 0, 0, $dispW, $dispH, [System.Drawing.GraphicsUnit]::Pixel)
         }.GetNewClosure())
@@ -50616,6 +51527,16 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
         return $false
     } finally {
         try { if ($null -ne $hqTimer) { $hqTimer.Stop(); $hqTimer.Dispose() } } catch {}
+        try { if ($null -ne $animTimer) { $animTimer.Stop(); $animTimer.Dispose() } } catch {}
+        try {
+            if ($null -ne $animPb) {
+                Cancel-CoverAnimJobs $animPb
+                $ea = Find-CoverAnimEntry $animPb
+                if ($null -ne $ea) { Remove-CoverAnimEntry $ea $false }
+            }
+        } catch {}
+        try { if ($null -ne $st -and $null -ne $st.Anim) { $st.Anim.Dispose(); $st.Anim = $null } } catch {}
+        try { if ($null -ne $animPb) { $animPb.Dispose() } } catch {}
         try { if ($null -ne $f) { $f.Dispose() } } catch {}
         try { if ($null -ne $proxy) { $proxy.Dispose() } } catch {}
         try { if ($null -ne $frScaled) { $frScaled.Dispose() } } catch {}
@@ -73416,7 +74337,7 @@ function Show-SteamLibraryBrowser {
     $script:libCollClosedByBtnAt = 0
     $btnColl = New-Object System.Windows.Forms.Button
     $btnColl.Size = New-Object System.Drawing.Size(30, 30)
-    $btnColl.Location = New-Object System.Drawing.Point(412, 12)   # сразу за кнопкой «Фильтр» (336..366) с зазором 8
+    $btnColl.Location = New-Object System.Drawing.Point(412, 12)   # сразу за кнопкой «Фильтр» (374..404) с зазором 8
     $btnColl.Anchor = 'Top,Left'
     $btnColl.FlatStyle = 'Flat'
     $btnColl.FlatAppearance.BorderColor = $steamUi.Border
@@ -77937,6 +78858,7 @@ function Show-SteamLibraryBrowser {
                 try { $fSelSet.Clear(); & $fSyncSel; & $fUpdSel } catch {}
                 try { & $rlAll } catch {}
             }.GetNewClosure()
+            $script:BulkFramesHook = @{ Owner = $dlg; Show = $showLibProgress; Bar = $libProgressBar; Pct = $lblLibPercent; Status = $lblLibStatus }
             Show-BulkFrameMenu $btnLibFrames $fTargets $dlg $fDone
         } catch {}
     })
@@ -79494,7 +80416,8 @@ function Show-SteamLibraryBrowser {
             $fdx = if ($btnFilter.Visible) { [int]($btnFilter.Width + 8) } else { 0 }
             # Выпадающий список коллекций стоит сразу за «Фильтром» — остальное сдвигается ещё на его ширину + зазор.
             if ($btnColl.Visible) { $fdx += [int]($btnColl.Width + 8) }
-            $btnSelectAll.Left = 336 + $fdx
+            # База 374: левый край кнопки «Фильтр» (поле поиска кончается на 366). Со старой базой 336 «Выбрать все» вставала ровно на место кнопки коллекций и закрывала её.
+            $btnSelectAll.Left = 374 + $fdx
             $btnDeselectAll.Left = $btnSelectAll.Left + $btnSelectAll.Width + 8
             $lblCount.Left = $btnDeselectAll.Left + $btnDeselectAll.Width + 8
             $lblSelected.Visible = $false
