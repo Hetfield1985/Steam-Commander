@@ -6,6 +6,39 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.3.9] - 2026-11-29
+
+### Added
+* **Add mode in the main window.** With no new game checked, the *+* button between the panels is enabled and switches the add mode on: the panels hide every game that is already in the Steam library, and the bottom button becomes *Add to library*. Collections and frames are chosen as usual and apply to the checked new games. A second click on *+*, choosing upscalers or saves, *Refresh* and the end of the adding switch the mode off.
+* **Upscaler and saves modes hide the rows that have nothing to do.** In the *Update* / *Restore* upscaler modes the panels keep only the games that have libraries / originals; in the *Backup* / *Restore* saves modes only the games from the Steam library that have found saves / a backup. The *Search* mode of saves hides nothing. The counting runs in the background: a row stays in place until its result is known, then the list is rebuilt and keeps its scroll position.
+* **Browser grid on the Steam tab of the library window (WebView2, stage 1).** The tiles of the Steam tab, and the launcher tabs too, are now drawn by the built-in Edge WebView2 browser, so animated covers (GIF / APNG / WebP) are played by the browser and no frames are kept in PowerShell memory. Covers, greyed *hidden* games, check boxes, the right-click menu, the hover preview, the DLSS strip, source / VR badges and the opening of the card by click work as before. If the browser cannot start, hangs or crashes, the window returns to the old grid by itself; a single start failure is retried once, and the reason of every fallback is written to `libweb_fallback.log` in the program data folder. The switch is `$script:LibWebGrid = $false`. While the browser starts, the window stays invisible (up to 6 s) and appears at once with the first portion of tiles.
+* **Grouping by collections in the library window.** The collections menu has the item *Group by collections*: the same games with a header for every collection. The headers have a *+* / *-* button on the right (like in Steam) that collapses or expands the group, and the row *Collapse all* / *Expand all* stands above the first group. The chosen view (*All collections* as a flat list or *Group by collections*) is remembered in `config.ini`; choosing one collection does not change the saved view.
+* **Collections for new launcher games.** The launcher tabs (Epic, GOG, Ubisoft, EA, Battle.net, Xbox) get the *Collections* button with the same list as in Steam. It does not open a collection, it only chooses where the games added from any launcher tab (auto-import and the card) go. Several collections can be checked at once; *No category* clears the choice, collections that no longer exist in Steam are dropped from it. The choice is pinned to the games checked at that moment: games checked later get the new choice and the earlier ones keep theirs (the dimmed check marks), and the games already added are not changed. After games are removed from the library the choice is reset. The tooltip names the chosen collections, and the line with the parameters of the game card shows where the game will go.
+* **The *Frames* button on the launcher tabs.** It replaces the plain list and has the same menu as on the Steam tab (*No frame*, *Launcher badge*, the frame sets) and the accent colour while a frame or a badge is chosen. The choice is remembered for the launcher and applies to new games; the question *apply to the games already added* is asked after the menu is closed, and it no longer waits for the list of Steam games to be read from disk again.
+* **Window title bar in the colour of the window.** The caption of every window (main, library, settings, cards, messages) is filled with the background colour of that window, the title text is white and the frame has the same colour, as in the Steam window. On Windows 11 the colours are set through DWM; on Windows 10 the system does not accept a caption colour, so only the dark mode of the caption (white *minimize / maximize / close* buttons) is switched on.
+* **The first click on an open context menu only closes it.** For the menu of a library tile and the menu of a game in the main window the click outside the menu (and its release) no longer reaches the element under the cursor.
+* **Collapse all / Expand all** texts in Russian and English.
+
+### Improved
+* **Collections in the main window work with a mixed selection.** When new and added games are checked together, all of them are counted in the list: a click changes the choice for the new games (the *+* button applies it) and the pending changes of the added games (*Change collections* applies them). A collection that only some of the games have is shown by a dimmed check mark with the counter *n/total*; a full check mark is always a normal one.
+* **Click on a partial collection.** A click on a dimmed (partial) item sets the collection for the remaining games, the second click removes it from all games, the third returns the previous state. *No category* is an ordinary collection now: a click on it (also on a dimmed one) marks it for all games and clears the other collections, and when all collections are removed it is marked by itself.
+* **The *Import* block of the library window** is built like the *+* block of the main window: one common border for the button and the toggle that turns blue on hover and flashes after a click, the white *+* icon without text, the toggle on the right of the button and the counter of checked games over its corner. The label *Auto-import* is removed (the tooltip remains).
+* **The buttons of the top bar of the library window do not flicker when the tab is changed.** The redraw of the window is switched off only while the panel mode changes (Steam tab <-> launcher) and the top strip is redrawn once.
+* **The launcher button of the collections** shows the 2x2 grid icon and is highlighted while something is chosen.
+
+### Fixed
+* **The scroll bar flashed white when it appeared.** When a list grew from a few rows to a long one, the native (white) scroll bar of Windows was visible for one or two frames, because the dark overlay of the program was drawn later (its first paint waited until the thread finished rebuilding the list). The overlay is now painted at once when it is shown or moved, and the panels of the main window synchronise it right after the redraw is switched back on.
+* **A piece of the old Steam icon stayed in the header of a panel** when the columns became narrower (a scroll bar appeared) while the redraw of the captions was switched off. The header panel now repaints its background.
+* **Games checked together with pending collection changes lost their check marks.** The pending collection changes limit the check marks only while there are no new games among the checked ones; with a mixed selection the new games stay checked.
+* **Dimmed check marks of the collection menus were drawn as normal ones** (the renderer reads the *dimmed* mode only when the accessible description of the item is an empty string, not *null*).
+* **The collections of a game from a launcher were taken from the main window.** Auto-import of a launcher game without the card now uses the collections chosen on the launcher tabs of the library window.
+* **Games imported from the library window were shown as *without category* until the restart.** The collections are read once when the window is opened, and the games added after that were written later; the cache is reset now.
+
+### Changed
+* Application version is now 2.3.9.
+
+---
+
 ## [2.3.8] - 2026-11-29
 
 ### Added
