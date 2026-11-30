@@ -6275,7 +6275,7 @@ Set-SplashProgress 0.52
 # Единая версия приложения — используется в заголовке главного окна, в
 # подписи внизу окна настроек и в User-Agent HTTP-запросов. Меняйте только
 # здесь при выпуске новой версии.
-$global:appVersion = "2.3.9"
+$global:appVersion = "2.4.0"
 $global:appTitle = "Steam Commander"
 # Ссылки на исходный код и поддержку автора (окно «Поддержать» в настройках). Меняйте только здесь.
 $global:appRepoUrl = "https://github.com/Hetfield1985/Steam-Commander"
@@ -22317,7 +22317,7 @@ function Update-MainCollMenuStates ($m, $menu) {
 
 # Создание/удаление коллекций из главного окна, когда не выбрана игра.
 # Запись файлов и очередь перезапуска используют те же механизмы, что и редактор коллекций библиотеки.
-function Invoke-MainCollEditorStructureChange([string]$op, [string]$ckey) {
+function Invoke-MainCollEditorStructureChange([string]$op, [string]$ckey, [string]$givenName = '') {
     # Только копит изменение: создание — в очередь; крестик у обычной коллекции — помечает её на удаление (повторный крестик возвращает),
     # у ещё не созданной — просто убирает из очереди. В Steam ничего не пишется: это делает нижняя кнопка «Сменить коллекции (N)».
     if ($script:mainCollEditorBusy -or $script:mainCollBusy -or $script:mainLibsBusy -or $script:mainSavesBusy -or $script:libCtxSaveBusy) { return }
@@ -22367,7 +22367,9 @@ function Invoke-MainCollEditorStructureChange([string]$op, [string]$ckey) {
             if ($isDel) { return }
             $curName = [string]$effective[[string]$ckey]
             if ([string]::IsNullOrWhiteSpace($curName)) { return }
-            $newName = Show-CollectionNameDialog $form $curName (T 'coll_rename_title')
+            # Готовое название приходит из правки прямо в строке меню; без него (запасной путь) спрашиваем окном.
+            $newName = $givenName
+            if ([string]::IsNullOrWhiteSpace($newName)) { $newName = Show-CollectionNameDialog $form $curName (T 'coll_rename_title') }
             if ([string]::IsNullOrWhiteSpace($newName)) { return }
             $newName = ([string]$newName).Trim()
             if ($newName -ceq $curName) { return }
@@ -22568,6 +22570,268 @@ function Set-MainCollEditorRowLook ($it) {
     } catch {}
 }
 
+# ---- Правка названия коллекции прямо в строке редактора коллекций главного окна (как в меню коллекций библиотеки) ----
+# Нажатие на карандаш заменяет строку полем ввода: Enter сохраняет (название встаёт в очередь изменений), Esc и белый крестик на месте карандаша отменяют.
+# Поле и крестик лежат на панели поверх исходной строки (ширина меню не меняется), сама строка на время правки скрыта.
+function Update-MainCollInlineLayout {
+    if ([bool]$script:mainCollInlLayBusy) { return }
+    $script:mainCollInlLayBusy = $true
+    try {
+        $lpn = $script:mainCollInlPanel; $lxc = $script:mainCollInlX; $ltb = $script:mainCollInlTb; $lr = $script:mainCollInlRowRect
+        if ($null -ne $lpn -and $null -ne $lxc -and $null -ne $ltb -and $null -ne $lr -and -not $lpn.IsDisposed) {
+            # Панель на 1 px уже строки с каждой стороны: иначе она закрашивает левую и правую границу меню.
+            if ($lpn.Left -ne ([int]$lr.X + 1) -or $lpn.Top -ne [int]$lr.Y -or $lpn.Width -ne ([int]$lr.Width - 2) -or $lpn.Height -ne [int]$lr.Height) {
+                $lpn.SetBounds(([int]$lr.X + 1), [int]$lr.Y, ([int]$lr.Width - 2), [int]$lr.Height)
+            }
+            # Крестик стоит там, где у строки карандаш (центр на GlyphZone + 5 px левее правого края); зона клика шире самого крестика.
+            $lxc.SetBounds(([int]$lr.Width - 33 - 13 - 1), 0, 26, [int]$lr.Height)
+            $ltb.Top = [Math]::Max(0, [int](([int]$lr.Height - [int]$ltb.Height) / 2))
+            $ltb.Width = [Math]::Max(20, ([int]$lxc.Left - 2 - [int]$ltb.Left))
+        }
+    } catch {} finally { $script:mainCollInlLayBusy = $false }
+}
+
+function Restart-MainCollEditorMenu {
+    # Список строится заново, чтобы показать новое название: закрываем его и открываем снова.
+    $script:mainCollEditorAllowClose = $true
+    try { if ($null -ne $script:mainCollEditorMenuCtl) { $script:mainCollEditorMenuCtl.Close() } } catch {}
+    $rt2 = New-Object System.Windows.Forms.Timer
+    $rt2.Interval = 40
+    $rt2.Add_Tick({
+        param($ts, $te)
+        try { $ts.Stop(); $ts.Dispose() } catch {}
+        try { if ($null -eq $script:mainCollEditorMenuCtl) { Show-MainCollEditorMenu } } catch {}
+    })
+    $rt2.Start()
+}
+
+function Stop-MainCollInlineEdit([bool]$commit) {
+    try {
+        $eItem = $script:mainCollInlItem
+        if ($null -eq $eItem) { return }
+        $eHost = $script:mainCollInlHost
+        $eTb = $script:mainCollInlTb
+        $eOld = [string]$script:mainCollInlOld
+        $eKey = [string]$eItem.Tag
+        $eName = ''
+        try { $eName = ([string]$eTb.Text).Replace("`r", ' ').Replace("`n", ' ').Trim() } catch {}
+        $script:mainCollInlItem = $null
+        $script:mainCollInlHost = $null
+        $script:mainCollInlTb = $null
+        $script:mainCollInlPanel = $null
+        $script:mainCollInlX = $null
+        try { if ($null -ne $script:mainCollInlWatchTimer) { $script:mainCollInlWatchTimer.Stop() } } catch {}
+        $eMenu = $script:mainCollEditorMenuCtl
+        try { if ($null -ne $eMenu) { Set-MenuWheelHasHost $eMenu $false } } catch {}
+        try { if ($null -ne $eMenu -and $null -ne $eHost) { $eMenu.Items.Remove($eHost) } } catch {}
+        try { if ($null -ne $eHost) { $eHost.Dispose() } } catch {}
+        try { $eItem.Visible = $true } catch {}
+        if ($commit -and $eName -and ($eName -cne $eOld)) {
+            # Название ставится в очередь изменений чуть позже (оно может спросить про дубль названия), затем список перестраивается.
+            $script:mainCollInlJob = @{ Key = $eKey; Name = $eName }
+            if ($null -eq $script:mainCollInlJobTimer -or $script:mainCollInlJobTimer.IsDisposed) {
+                $script:mainCollInlJobTimer = New-Object System.Windows.Forms.Timer
+                $script:mainCollInlJobTimer.Interval = 40
+                $script:mainCollInlJobTimer.Add_Tick({
+                    try { $script:mainCollInlJobTimer.Stop() } catch {}
+                    $rj = $script:mainCollInlJob
+                    $script:mainCollInlJob = $null
+                    if ($null -ne $rj) {
+                        try { Invoke-MainCollEditorStructureChange 'rename' ([string]$rj.Key) ([string]$rj.Name) } catch {}
+                        try { Restart-MainCollEditorMenu } catch {}
+                    }
+                })
+            }
+            $script:mainCollInlJobTimer.Stop()
+            $script:mainCollInlJobTimer.Start()
+        }
+    } catch {}
+}
+
+# Отмена крестиком: защита от закрытия меню включается сразу, само удаление поля - чуть позже, когда кнопка мыши уже отпущена;
+# отпускание кнопки над вернувшейся строкой (там карандаш) строка игнорирует.
+function Request-MainCollInlineCancel {
+    try {
+        $script:mainCollInlKeepUntil = [Environment]::TickCount + 800
+        $script:mainCollInlSwallowUntil = [Environment]::TickCount + 600
+        if ($null -eq $script:mainCollInlCancelTimer -or $script:mainCollInlCancelTimer.IsDisposed) {
+            $script:mainCollInlCancelTimer = New-Object System.Windows.Forms.Timer
+            $script:mainCollInlCancelTimer.Interval = 80
+            $script:mainCollInlCancelTimer.Add_Tick({
+                try { $script:mainCollInlCancelTimer.Stop() } catch {}
+                try { Stop-MainCollInlineEdit $false } catch {}
+                try { $script:mainCollInlKeepUntil = [Environment]::TickCount + 400 } catch {}
+            })
+        }
+        $script:mainCollInlCancelTimer.Stop()
+        $script:mainCollInlCancelTimer.Start()
+    } catch {}
+}
+
+# $true - правка запущена (или строка не редактируется), $false - не получилось: тогда остаётся прежнее окно названия.
+function Start-MainCollInlineEdit($item) {
+    try {
+        $m = $script:mainCollEditorMenuCtl
+        if ($null -eq $item -or $null -eq $m -or $m.IsDisposed) { return $false }
+        # Помеченная на удаление коллекция не переименовывается (как и раньше).
+        if ([string]$item.AccessibleDefaultActionDescription -eq 'greyx') { return $true }
+        if ($null -ne $script:mainCollInlItem) { Stop-MainCollInlineEdit $false }
+        $key = [string]$item.Tag
+        # Текущее название с учётом очереди: созданное и переименованное (ещё не записанные в Steam) показываются под своим названием.
+        $curName = ''
+        foreach ($cl in @($script:mainCollSnap.List)) { if ($null -ne $cl -and [string]$cl.Key -eq $key) { $curName = [string]$cl.Name; break } }
+        foreach ($so in @($script:mainCollStructPending.ToArray())) {
+            if ([string]$so.Key -eq $key -and ([string]$so.Op -eq 'create' -or [string]$so.Op -eq 'rename')) { $curName = [string]$so.Name }
+        }
+        if ([string]::IsNullOrWhiteSpace($curName)) { return $false }
+        $iw = [int]$item.Width
+        $ih = [int]$item.Height
+        # Где у строки начинается текст (экранная X): поле выравнивается по ней, чтобы название не смещалось.
+        $script:mainCollInlTextX = $null
+        try {
+            $ril = $item.GetType().GetProperty('InternalLayout', [System.Reflection.BindingFlags]'NonPublic,Instance').GetValue($item, $null)
+            $rtr = $ril.GetType().GetProperty('TextRectangle').GetValue($ril, $null)
+            $script:mainCollInlTextX = [int]($m.PointToScreen((New-Object System.Drawing.Point(([int]$item.Bounds.X + [int]$rtr.X), 0))).X)
+        } catch {}
+        # GDI рисует текст строки со своим левым отступом (около 4 px), у поля ввода он меньше; в этом меню колонок значка нет, поэтому сдвига отрисовки нет.
+        $inlPad = 4
+        try {
+            if ($null -ne $script:mainCollInlTextX) {
+                $script:mainCollInlTextX = [int]$script:mainCollInlTextX + $inlPad
+                if ($m.ShowImageMargin -or $m.ShowCheckMargin) { $script:mainCollInlTextX = [int]$script:mainCollInlTextX - [int][SCFilterRenderer]::TextShift }
+            }
+        } catch {}
+        $edBg = [System.Drawing.Color]::FromArgb(13, 20, 28)
+        $tbx = New-Object System.Windows.Forms.TextBox
+        $tbx.BorderStyle = [System.Windows.Forms.BorderStyle]::None
+        $tbx.BackColor = $edBg
+        $tbx.ForeColor = $steamUi.Text
+        $tbx.Font = $m.Font
+        $tbx.MaxLength = 120
+        $tbx.Text = $curName
+        $tbw = 24
+        $tbx.Size = New-Object System.Drawing.Size($tbw, [int]$tbx.PreferredHeight)
+        $ib = $item.Bounds
+        $script:mainCollInlRowRect = $ib
+        $hostH = [Math]::Max(($ih - 2), ([int]$tbx.PreferredHeight + 2))
+        $pnl = New-Object System.Windows.Forms.Panel
+        $pnl.BackColor = $edBg
+        $pnl.Size = New-Object System.Drawing.Size($tbw, $hostH)
+        $tbxLeft0 = 8
+        try { if ($null -ne $script:mainCollInlTextX) { $tbxLeft0 = [Math]::Max(0, ([int]$script:mainCollInlTextX - [int]($m.PointToScreen((New-Object System.Drawing.Point([int]$ib.X, 0))).X))) } } catch {}
+        $tbx.Location = New-Object System.Drawing.Point($tbxLeft0, 0)
+        $pnl.Controls.Add($tbx)
+        $xb = New-Object System.Windows.Forms.Panel
+        $xb.BackColor = $edBg
+        $xb.Size = New-Object System.Drawing.Size(26, 16)
+        $xb.Cursor = [System.Windows.Forms.Cursors]::Hand
+        $xb.Add_Paint({
+            param($xs, $xe)
+            try {
+                $xg = $xe.Graphics
+                $xg.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                $xp = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 1.7)
+                $xp.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+                $xp.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+                $xcx = $xs.Width / 2.0
+                $xcy = $xs.Height / 2.0
+                $xd = 3.6
+                $xg.DrawLine($xp, ($xcx - $xd), ($xcy - $xd), ($xcx + $xd), ($xcy + $xd))
+                $xg.DrawLine($xp, ($xcx + $xd), ($xcy - $xd), ($xcx - $xd), ($xcy + $xd))
+                $xp.Dispose()
+            } catch {}
+        })
+        $xb.Add_MouseDown({ try { Request-MainCollInlineCancel } catch {} })
+        $pnl.Controls.Add($xb)
+        $script:mainCollInlLayBusy = $false
+        $pnl.Add_LocationChanged({ try { Update-MainCollInlineLayout } catch {} })
+        $pnl.Add_SizeChanged({ try { Update-MainCollInlineLayout } catch {} })
+        $edHost = New-Object System.Windows.Forms.ToolStripControlHost($pnl)
+        $edHost.AutoSize = $false
+        $edHost.Margin = New-Object System.Windows.Forms.Padding(3, 2, 6, 2)
+        $edHost.Padding = [System.Windows.Forms.Padding]::Empty
+        $edHost.BackColor = $edBg
+        $edHost.Size = New-Object System.Drawing.Size($tbw, $hostH)
+        $tbx.Add_KeyDown({
+            param($s, $e)
+            try {
+                if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Enter) { $e.Handled = $true; $e.SuppressKeyPress = $true; Stop-MainCollInlineEdit $true }
+                elseif ($e.KeyCode -eq [System.Windows.Forms.Keys]::Escape) { $e.Handled = $true; $e.SuppressKeyPress = $true; Stop-MainCollInlineEdit $false }
+            } catch {}
+        })
+        $script:mainCollInlItem = $item
+        $script:mainCollInlHost = $edHost
+        $script:mainCollInlTb = $tbx
+        $script:mainCollInlPanel = $pnl
+        $script:mainCollInlX = $xb
+        $script:mainCollInlOld = $curName
+        $script:mainCollInlPass = 0
+        $idx = $m.Items.IndexOf($item)
+        $item.Visible = $false
+        $m.Items.Insert($idx, $edHost)
+        try { Update-MainCollInlineLayout } catch {}
+        Set-MenuWheelHasHost $m $true
+        # Фокус и подгонка текста - чуть позже: меню ещё обрабатывает клик по карандашу (несколько проходов после раскладки меню).
+        if ($null -eq $script:mainCollInlFocusTimer -or $script:mainCollInlFocusTimer.IsDisposed) {
+            $script:mainCollInlFocusTimer = New-Object System.Windows.Forms.Timer
+            $script:mainCollInlFocusTimer.Interval = 30
+            $script:mainCollInlFocusTimer.Add_Tick({
+                try { $script:mainCollInlFocusTimer.Stop() } catch {}
+                try {
+                    if ($null -eq $script:mainCollInlTb) { return }
+                    $redo = $false
+                    try {
+                        Update-MainCollInlineLayout
+                        $tx = $script:mainCollInlTextX
+                        $tbc = $script:mainCollInlTb
+                        if ([int]$script:mainCollInlPass -eq 0) { $redo = $true }
+                        elseif ($null -ne $tx) {
+                            $p0 = $tbc.PointToScreen((New-Object System.Drawing.Point(0, 0)))
+                            $cx = [int]$p0.X + [int]$tbc.GetPositionFromCharIndex(0).X
+                            $dl = [int]$tx - $cx
+                            if ($dl -ne 0) {
+                                $tbc.Left = [Math]::Max(0, ([int]$tbc.Left + $dl))
+                                Update-MainCollInlineLayout
+                                $redo = $true
+                            }
+                        }
+                    } catch {}
+                    $script:mainCollInlPass = [int]$script:mainCollInlPass + 1
+                    if ($redo -and [int]$script:mainCollInlPass -lt 4) { $script:mainCollInlFocusTimer.Start(); return }
+                    $script:mainCollInlHost.Select()
+                    $script:mainCollInlHost.Focus()
+                    $script:mainCollInlTb.Focus()
+                    $script:mainCollInlTb.SelectAll()
+                } catch {}
+            })
+        }
+        $script:mainCollInlFocusTimer.Stop()
+        $script:mainCollInlFocusTimer.Start()
+        # Пока идёт правка, меню само закрывается, если пользователь ушёл в другое окно (иначе оно остаётся поверх чужих окон).
+        if ($null -eq $script:mainCollInlWatchTimer -or $script:mainCollInlWatchTimer.IsDisposed) {
+            $script:mainCollInlWatchTimer = New-Object System.Windows.Forms.Timer
+            $script:mainCollInlWatchTimer.Interval = 250
+            $script:mainCollInlWatchTimer.Add_Tick({
+                try {
+                    if ($null -eq $script:mainCollInlItem) { $script:mainCollInlWatchTimer.Stop(); return }
+                    if (-not (Test-AppForeground)) {
+                        $wm = $script:mainCollEditorMenuCtl
+                        Stop-MainCollInlineEdit $false
+                        $script:mainCollEditorAllowClose = $true
+                        if ($null -ne $wm -and -not $wm.IsDisposed) { $wm.Close() }
+                    }
+                } catch {}
+            })
+        }
+        $script:mainCollInlWatchTimer.Stop()
+        $script:mainCollInlWatchTimer.Start()
+        return $true
+    } catch {
+        try { Stop-MainCollInlineEdit $false } catch {}
+        return $false
+    }
+}
+
 # Редактор коллекций главного окна без выбранных игр: только названия, крестики удаления и «Создать коллекцию…».
 # Нажатие на название намеренно ничего не делает; список прокручивается так же, как в меню библиотеки.
 function Show-MainCollEditorMenu {
@@ -22646,6 +22910,8 @@ function Show-MainCollEditorMenu {
                 $mi.AccessibleDescription = 'collrow'
                 $mi.ShowShortcutKeys = $true
                 $mi.ShortcutKeyDisplayString = [string][SCFilterRenderer]::ShortcutMark
+                # Строка, которую сейчас правят, остаётся скрытой, даже если прокрутка меню захочет её показать.
+                $mi.Add_VisibleChanged({ param($vs, $ve) try { if ([object]::ReferenceEquals($vs, $script:mainCollInlItem) -and $vs.Visible) { $vs.Visible = $false } } catch {} })
                 if ($stagedDelete) { $mi.AccessibleDefaultActionDescription = 'greyx' }   # помечена на удаление: серый крестик, остальные красные
                 # Крестик срабатывает сразу при нажатии (один клик — одно действие), меню остаётся открытым, строка тут же меняет вид.
                 $mi.Add_MouseDown({
@@ -22669,8 +22935,16 @@ function Show-MainCollEditorMenu {
                 param($snd, $ea)
                 # Действие крестика уже выполнено при нажатии; клик по названию ничего не делает.
                 $script:mainCollEditorGlyphHit = $false
-                if (-not [bool]$script:mainCollEditorEditHit) { return }
+                # Клик, пришедший сразу после отмены правки крестиком (отпускание кнопки над вернувшейся строкой), не обрабатываем: иначе он сработает как нажатие на карандаш.
+                if (([int]$script:mainCollInlSwallowUntil - [Environment]::TickCount) -gt 0) { $script:mainCollInlSwallowUntil = 0; $script:mainCollEditorEditHit = $false; return }
+                if (-not [bool]$script:mainCollEditorEditHit) {
+                    # Клик по другой строке отменяет идущую правку.
+                    try { if ($null -ne $script:mainCollInlItem) { Stop-MainCollInlineEdit $false } } catch {}
+                    return
+                }
                 $script:mainCollEditorEditHit = $false
+                # Название правится прямо в строке; окно названия остаётся запасным путём, если поле запустить не удалось.
+                try { if (Start-MainCollInlineEdit $snd) { return } } catch {}
                 try {
                     Invoke-MainCollEditorStructureChange 'rename' ([string]$snd.Tag)
                     # Список перестраивается заново, чтобы показать новое название: закрываем его (если диалог ещё не закрыл) и открываем снова.
@@ -22718,6 +22992,14 @@ function Show-MainCollEditorMenu {
         $menu.Add_Closing({
             param($snd, $ea)
             try {
+                # Сразу после отмены правки крестиком меню не закрываем: отпускание кнопки мыши и смена фокуса после удаления поля иначе его закрывают.
+                if (([int]$script:mainCollInlKeepUntil - [Environment]::TickCount) -gt 0 -and $ea.CloseReason -ne [System.Windows.Forms.ToolStripDropDownCloseReason]::Keyboard -and (Test-AppForeground)) { $ea.Cancel = $true; return }
+                # Идёт правка названия: смена фокуса внутри программы меню не закрывает, Esc только отменяет правку.
+                if ($null -ne $script:mainCollInlItem) {
+                    $edRs = $ea.CloseReason
+                    if ($edRs -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::AppFocusChange -and (Test-AppForeground)) { $ea.Cancel = $true; return }
+                    if ($edRs -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::Keyboard) { $ea.Cancel = $true; Stop-MainCollInlineEdit $false; return }
+                }
                 if ($ea.CloseReason -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::ItemClicked -and -not [bool]$script:mainCollEditorAllowClose) {
                     $ea.Cancel = $true
                 } elseif ($ea.CloseReason -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::AppClicked) {
@@ -22752,8 +23034,20 @@ function Show-MainCollEditorMenu {
                 }
             } catch {}
         })
+        # Пока меню держит захват мыши, клик по крестику может не дойти до самого крестика (он лежит поверх строки): ловим клик на уровне меню.
+        $menu.Add_MouseDown({
+            param($ms, $me)
+            try {
+                if ($null -eq $script:mainCollInlItem -or $null -eq $script:mainCollInlX -or $null -eq $script:mainCollInlPanel) { return }
+                $cpn = $script:mainCollInlPanel; $cxb = $script:mainCollInlX
+                if ($cpn.IsDisposed -or $cxb.IsDisposed) { return }
+                $crc = New-Object System.Drawing.Rectangle(([int]$cpn.Left + [int]$cxb.Left), ([int]$cpn.Top + [int]$cxb.Top), [int]$cxb.Width, [int]$cxb.Height)
+                if ($crc.Contains($me.Location)) { Request-MainCollInlineCancel }
+            } catch {}
+        })
         $menu.Add_Closed({
             try {
+                try { Stop-MainCollInlineEdit $false } catch {}
                 if ($null -ne $script:mainCollEditorHotTimer) { $script:mainCollEditorHotTimer.Stop(); $script:mainCollEditorHotTimer.Dispose(); $script:mainCollEditorHotTimer = $null }
                 $script:mainCollEditorGlyphHotItem = $null
                 $script:mainCollEditorGlyphHotZone = ''
@@ -30996,7 +31290,9 @@ function Get-BulkFrameTargets($entries) {
     $out = New-Object System.Collections.Generic.List[object]
     foreach ($en in @($entries)) {
         if ($null -eq $en) { continue }
-        if ([string]$en.Kind -ne 'shortcut') { continue }
+        # Ярлыки (non-Steam) и лицензионные игры Steam (Kind = 'steam'): у лицензионной своей обложки в config\grid может ещё не быть,
+        # тогда при смене рамки в grid кладётся обложка из кэша Steam (см. Invoke-BulkCoverFrames), как делает карточка игры.
+        if ([string]$en.Kind -ne 'shortcut' -and [string]$en.Kind -ne 'steam') { continue }
         $id = [string]$en.AppId
         if ($id -notmatch '^\d+$') { continue }
         if ($seen.ContainsKey($id)) { continue }
@@ -31138,7 +31434,7 @@ function Update-BulkFramesSubProgress([int]$JobPct) {
     } catch {}
 }
 
-# $Sel: 'none' (без рамки), 'badge' (значок лончера) или id комплекта рамок. $Entries - записи ярлыков Steam (Kind = 'shortcut').
+# $Sel: 'none' (без рамки), 'badge' (значок лончера) или id комплекта рамок. $Entries - записи ярлыков Steam (Kind = 'shortcut') и лицензионных игр (Kind = 'steam').
 function Invoke-BulkCoverFrames {
     param($Entries, [string]$Sel, $Owner, $OnDone = $null, [string]$BadgeOwner = '')
     $msgOk = [System.Windows.Forms.MessageBoxButtons]::OK
@@ -31197,7 +31493,17 @@ function Invoke-BulkCoverFrames {
                         foreach ($pd in $profiles) {
                             $grid = Join-Path ([string]$pd.FullName) 'config\grid'
                             if (-not (Test-Path -LiteralPath $grid -PathType Container)) { continue }
-                            if ($null -eq (Find-GridSlotFile $grid $bn)) { continue }
+                            if ($null -eq (Find-GridSlotFile $grid $bn)) {
+                                # Лицензионная игра без своей обложки в grid: берём ту, что показывает Steam (кэш библиотеки), и кладём в grid; дальше всё как у ярлыков.
+                                if ([string]$en.Kind -eq 'steam' -and $mode -ne 'none' -and $pres -eq '') {
+                                    $seedSrc = $null
+                                    try { if ($kind -eq 'v') { $seedSrc = Get-LibraryCoverPath $id } else { $seedSrc = Get-LibraryHeaderPath $id } } catch {}
+                                    if (-not [string]::IsNullOrWhiteSpace([string]$seedSrc) -and [System.IO.File]::Exists([string]$seedSrc)) {
+                                        try { [void](Copy-CoverToGridSlot ([string]$seedSrc) $grid $bn '.jpg') } catch { try { Write-FrameLog ('Frames: не удалось положить обложку лицензионной игры в grid: ' + $_.Exception.Message) } catch {} }
+                                    }
+                                }
+                                if ($null -eq (Find-GridSlotFile $grid $bn)) { continue }
+                            }
                             $anyCover = $true
                             if ($pres -eq '') {
                                 # Меняем в первой папке; остальные профили получают готовый файл, иначе рамка легла бы дважды.
@@ -31212,6 +31518,7 @@ function Invoke-BulkCoverFrames {
                     if ($anyDone) { $gamesDone++ }
                     elseif ($anySame) { $gamesSame++ }
                     elseif ($anyAnimSkip) { [void]$skipped.Add(([string]$en.Name + ' - ' + (Get-EditorFrameText 'bulk_frames_noanim' 'эта анимированная обложка не поддерживается'))) }
+                    elseif (-not $anyCover -and [string]$en.Kind -eq 'steam' -and $mode -eq 'none') { $gamesSame++ }
                     elseif (-not $anyCover) { [void]$skipped.Add(([string]$en.Name + ' - ' + (T 'bulk_frames_nocover'))) }
                 }
             }
@@ -68226,10 +68533,9 @@ function Get-InstalledLauncherSources ($SteamShortcuts = @()) {
             try { Write-SCDebug ('launcherScan ' + $fn + ': ms=' + $lsSw.ElapsedMilliseconds + ' games=' + $(if ($null -ne $src) { @($src.Games).Count } else { -1 })) } catch {}
             if ($null -eq $src) { Write-LauncherLog ($fn + ': returned null'); continue }
             Write-LauncherLog ($fn + ': detected=' + $src.Detected + ' exe=' + $src.ExePath + ' games=' + @($src.Games).Count)
-            if ([bool]$src.Detected -or @($src.Games).Count -gt 0) {
-                [void]$out.Add($src)
-                try { [void]$script:libFoundSources.Add($src) } catch { Write-LauncherLog ('libFoundSources.Add: ' + $_.Exception.Message) }
-            }
+            # Вкладки показываем для всех поддерживаемых лаунчеров, даже если лаунчер не найден и игр нет (пустая вкладка).
+            [void]$out.Add($src)
+            try { [void]$script:libFoundSources.Add($src) } catch { Write-LauncherLog ('libFoundSources.Add: ' + $_.Exception.Message) }
         } catch {
             Write-LauncherLog ($fn + ': ERROR ' + $_.Exception.Message + ' @ line ' + $_.InvocationInfo.ScriptLineNumber)
         }
@@ -68397,7 +68703,7 @@ function Step-LibPreheat {
                 Write-LauncherLog ($fn + ': returned null')
             } else {
                 Write-LauncherLog ($fn + ': detected=' + $src.Detected + ' exe=' + $src.ExePath + ' games=' + @($src.Games).Count)
-                if ([bool]$src.Detected -or @($src.Games).Count -gt 0) { [void]$job.Sources.Add($src) }
+                [void]$job.Sources.Add($src)   # все лаунчеры: вкладки видны всегда
             }
         } catch {
             Write-LauncherLog ($fn + ': ERROR ' + $_.Exception.Message)
@@ -70404,6 +70710,47 @@ function Register-SCMenuAutoMargins ($Menu) {
 
 # Зона кнопок у правого края пункта меню коллекций: 'x' - «удалить», 'e' - «переименовать», '' - вне кнопок.
 # $x - координата курсора относительно левого края пункта.
+# Быстрый переход по первой букве в длинном меню (SCMenuWheel11) перехватывает нажатия клавиш. Пока в строке меню набирается название, включаем у него
+# признак «в меню есть поле ввода»: буквы тогда достаются полю. Признак закрытый, поэтому ставим его через отражение.
+# Окно на переднем плане принадлежит этой программе? Нужно меню правки названия: оно не должно оставаться поверх чужих окон.
+# Если определить не удалось, считаем, что наше (меню тогда ведёт себя как раньше).
+function Test-AppForeground {
+    try {
+        if (-not ('SCFgProbe' -as [type])) {
+            Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+public static class SCFgProbe
+{
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    public static bool IsOurs()
+    {
+        IntPtr h = GetForegroundWindow();
+        if (h == IntPtr.Zero) return false;
+        uint pid;
+        GetWindowThreadProcessId(h, out pid);
+        return pid == (uint)Process.GetCurrentProcess().Id;
+    }
+}
+'@
+        }
+        return [bool][SCFgProbe]::IsOurs()
+    } catch { return $true }
+}
+
+function Set-MenuWheelHasHost ($DropDown, [bool]$On) {
+    try {
+        $wt = 'SCMenuWheel11' -as [type]
+        if ($null -eq $wt -or $null -eq $DropDown) { return }
+        $att = $wt.GetField('attached', [System.Reflection.BindingFlags]'NonPublic,Static').GetValue($null)
+        if ($null -eq $att -or -not $att.ContainsKey($DropDown)) { return }
+        $inst = $att[$DropDown]
+        $inst.GetType().GetField('hasHost', [System.Reflection.BindingFlags]'NonPublic,Instance').SetValue($inst, $On)
+    } catch {}
+}
+
 function Get-CollGlyphZoneAt ($item, [int]$x) {
     $w = [int]$item.Width
     $gz = [int][SCFilterRenderer]::GlyphZone
@@ -72684,7 +73031,10 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;font-family:
 .t.ia .tr{z-index:3}
 .lt{position:absolute;left:0;right:0;top:calc(10px*var(--s));bottom:calc(60px*var(--s));display:flex;align-items:center;justify-content:center;font-size:calc(64px*var(--s));font-weight:700;color:rgba(255,255,255,.15);pointer-events:none}
 .al{position:absolute;left:calc(10px*var(--s));bottom:calc(8px*var(--s));z-index:3;color:#8f98a0;font-size:calc(11px*var(--s));pointer-events:none}
-#em{position:absolute;left:12px;top:12px;color:#8f98a0;font-size:14px;pointer-events:none}
+/* Пустая вкладка лончера: сообщение по центру окна, размеры растут вместе с окном (vmin), со значком лончера сверху. */
+#em{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 5vmin 6vmin;box-sizing:border-box;text-align:center;color:#8f98a0;font-size:clamp(12px,2vmin,28px);font-weight:500;letter-spacing:.2px;line-height:1.4;pointer-events:none}
+#em:empty{display:none}
+#em::before{content:"";width:clamp(32px,8vmin,130px);height:clamp(32px,8vmin,130px);margin-bottom:1.8vmin;opacity:.85;background:var(--emi) center/contain no-repeat}
 .dl{z-index:1;display:none;position:absolute;left:0;right:0;bottom:0;height:calc(24px*var(--s));padding:0 calc(8px*var(--s));background:rgba(0,0,0,.72);color:#fff;font-size:calc(12px*var(--s));align-items:center;justify-content:space-between;pointer-events:none}
 .dl .dn{font-weight:600}.dl .dv{color:#e1e4e8}
 ::-webkit-scrollbar{width:calc(8px*var(--s))}
@@ -72697,15 +73047,30 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;font-family:
 .gh:hover::before{border-color:#c7d5e0;color:#c7d5e0}
 .gh.cl::before{background:linear-gradient(currentColor,currentColor) center/calc(8px*var(--s)) calc(2px*var(--s)) no-repeat,linear-gradient(currentColor,currentColor) center/calc(2px*var(--s)) calc(8px*var(--s)) no-repeat}
 #g.grp{padding-left:calc(30px*var(--s));padding-right:calc(30px*var(--s))}
-.gh{padding-right:calc(28px*var(--s))}
+.gh{padding-right:calc(24px*var(--s))}
 /* Как в Steam: линия идёт по вертикальному центру заголовка от названия до кнопки; кнопка (SVGIcon_DoubleArrow) — фон справа, вверх у развёрнутой, вниз у свёрнутой; то же и у строки «Свернуть всё / Развернуть всё». */
-.gh{display:flex;align-items:center;border-bottom:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Ccircle cx='128' cy='128' r='128' fill='%236b7a90' fill-opacity='.25'/%3E%3Cg transform='translate(128 128) scale(.6) rotate(90) translate(-128 -128)' fill='none' stroke='%238f98a0' stroke-width='23' stroke-linecap='round' stroke-miterlimit='10'%3E%3Cpolyline points='135.65,21.667 30.081,127.235 137.18,234.333'/%3E%3Cpolyline points='224.389,21.667 118.821,127.235 225.92,234.333'/%3E%3C/g%3E%3C/svg%3E") no-repeat right calc(4px*var(--s)) center/calc(16px*var(--s)) calc(16px*var(--s))}
+.gh{display:flex;align-items:center;border-bottom:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Ccircle cx='128' cy='128' r='128' fill='%236b7a90' fill-opacity='.25'/%3E%3Cg transform='translate(128 128) scale(.6) rotate(90) translate(-128 -128)' fill='none' stroke='%238f98a0' stroke-width='23' stroke-linecap='round' stroke-miterlimit='10'%3E%3Cpolyline points='135.65,21.667 30.081,127.235 137.18,234.333'/%3E%3Cpolyline points='224.389,21.667 118.821,127.235 225.92,234.333'/%3E%3C/g%3E%3C/svg%3E") no-repeat right center/calc(16px*var(--s)) calc(16px*var(--s))}
 .gh::after{content:"";position:static;flex:1 1 auto;min-width:calc(12px*var(--s));height:1px;margin:0 calc(10px*var(--s)) 0 calc(14px*var(--s));background:#2a3544}
 .gh:hover{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Ccircle cx='128' cy='128' r='128' fill='%23c7d5e0' fill-opacity='.25'/%3E%3Cg transform='translate(128 128) scale(.6) rotate(90) translate(-128 -128)' fill='none' stroke='%23c7d5e0' stroke-width='23' stroke-linecap='round' stroke-miterlimit='10'%3E%3Cpolyline points='135.65,21.667 30.081,127.235 137.18,234.333'/%3E%3Cpolyline points='224.389,21.667 118.821,127.235 225.92,234.333'/%3E%3C/g%3E%3C/svg%3E")}
 .gh.cl{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Ccircle cx='128' cy='128' r='128' fill='%236b7a90' fill-opacity='.25'/%3E%3Cg transform='translate(128 128) scale(.6) rotate(-90) translate(-128 -128)' fill='none' stroke='%238f98a0' stroke-width='23' stroke-linecap='round' stroke-miterlimit='10'%3E%3Cpolyline points='135.65,21.667 30.081,127.235 137.18,234.333'/%3E%3Cpolyline points='224.389,21.667 118.821,127.235 225.92,234.333'/%3E%3C/g%3E%3C/svg%3E")}
 .gh.cl:hover{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Ccircle cx='128' cy='128' r='128' fill='%23c7d5e0' fill-opacity='.25'/%3E%3Cg transform='translate(128 128) scale(.6) rotate(-90) translate(-128 -128)' fill='none' stroke='%23c7d5e0' stroke-width='23' stroke-linecap='round' stroke-miterlimit='10'%3E%3Cpolyline points='135.65,21.667 30.081,127.235 137.18,234.333'/%3E%3Cpolyline points='224.389,21.667 118.821,127.235 225.92,234.333'/%3E%3C/g%3E%3C/svg%3E")}
-.ga{margin-top:calc(4px*var(--s));margin-left:calc(-30px*var(--s));padding-left:calc(28px*var(--s))}
-.ga::before{left:calc(2px*var(--s))}
+.ga{margin-top:calc(4px*var(--s));margin-left:calc(-30px*var(--s));padding-left:calc(46px*var(--s))}
+/* Строка «Свернуть всё / Развернуть всё» прилипает к верху при прокрутке: плитки уходят под неё. */
+.ga{position:sticky;top:0;z-index:20;background-color:var(--bg);box-shadow:0 calc(-8px*var(--s)) 0 var(--bg)}
+.ga::before{left:calc(20px*var(--s))}
+/* Заголовок одной выбранной коллекции (как в Steam): название, карандаш, счётчик и линия; без кнопки сворачивания. */
+.gh.gs{background-image:none;padding-right:0;cursor:default;font-size:calc(20px*var(--s));height:calc(36px*var(--s));line-height:calc(36px*var(--s))}
+.gh.gs .ed{width:calc(18px*var(--s));height:calc(18px*var(--s));margin-left:calc(10px*var(--s))}
+.gh.gs::before{display:none}
+.gh .ed{flex:0 0 auto;width:calc(16px*var(--s));height:calc(16px*var(--s));margin:0 calc(2px*var(--s)) 0 calc(8px*var(--s));background-color:#8f98a0;-webkit-mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20256%20256%22%3E%3Cpath%20d%3D%22M16.757%2C233.795c-1.324%2C3.973%2C2.455%2C7.752%2C6.427%2C6.428l50.912-16.971l-40.368-40.367L16.757%2C233.795z%22%2F%3E%3Crect%20x%3D%2283.614%22%20y%3D%2275.466%22%20transform%3D%22matrix%28-0.7071%20-0.7071%200.7071%20-0.7071%2093.7468%20324.5916%29%22%20width%3D%2260.971%22%20height%3D%22134.827%22%2F%3E%3Crect%20x%3D%22149.28%22%20y%3D%2268.116%22%20transform%3D%22matrix%28-0.7071%20-0.7071%200.7071%20-0.7071%20252.0431%20259.4951%29%22%20width%3D%2260.971%22%20height%3D%2218.862%22%2F%3E%3Cpath%20d%3D%22M233.545%2C37.803l-14.368-14.369c-7.928-7.928-20.846-7.897-28.809%2C0.064l-14.305%2C14.307l43.112%2C43.111l14.306-14.305C241.511%2C58.582%2C241.513%2C45.771%2C233.545%2C37.803z%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20256%20256%22%3E%3Cpath%20d%3D%22M16.757%2C233.795c-1.324%2C3.973%2C2.455%2C7.752%2C6.427%2C6.428l50.912-16.971l-40.368-40.367L16.757%2C233.795z%22%2F%3E%3Crect%20x%3D%2283.614%22%20y%3D%2275.466%22%20transform%3D%22matrix%28-0.7071%20-0.7071%200.7071%20-0.7071%2093.7468%20324.5916%29%22%20width%3D%2260.971%22%20height%3D%22134.827%22%2F%3E%3Crect%20x%3D%22149.28%22%20y%3D%2268.116%22%20transform%3D%22matrix%28-0.7071%20-0.7071%200.7071%20-0.7071%20252.0431%20259.4951%29%22%20width%3D%2260.971%22%20height%3D%2218.862%22%2F%3E%3Cpath%20d%3D%22M233.545%2C37.803l-14.368-14.369c-7.928-7.928-20.846-7.897-28.809%2C0.064l-14.305%2C14.307l43.112%2C43.111l14.306-14.305C241.511%2C58.582%2C241.513%2C45.771%2C233.545%2C37.803z%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}
+.gh .ed:hover{background-color:#c7d5e0}
+/* Правка названия коллекции прямо в заголовке (как в Steam): поле ввода, крестик очистки, счётчик и линия. */
+.gh.ing{cursor:default}
+.gh .hin{flex:0 1 calc(340px*var(--s));min-width:calc(120px*var(--s));box-sizing:border-box;height:calc(24px*var(--s));margin:0;padding:0 calc(10px*var(--s));background:#171d25;color:#c7d5e0;border:1px solid #171d25;border-radius:calc(2px*var(--s));font:inherit;line-height:normal;outline:none;user-select:text;-webkit-user-select:text}
+.gh .hin:focus{border-color:#3d4450}
+.gh .hx{flex:0 0 auto;width:calc(14px*var(--s));height:calc(14px*var(--s));margin:0 calc(10px*var(--s)) 0 calc(10px*var(--s));cursor:pointer;background-color:#8f98a0;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 3l10 10M13 3L3 13' stroke='black' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 3l10 10M13 3L3 13' stroke='black' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center/contain no-repeat}
+.gh .hx:hover{background-color:#c7d5e0}
+.gh.pend{opacity:.6}
 .hid{display:none!important}
 @keyframes scfl{0%{opacity:1}30%{opacity:.2}100%{opacity:1}}
 #g.fl .t{animation:scfl .45s ease-out}
@@ -72725,13 +73090,57 @@ function applyDl(d,k){
 function fillIc(sp){var u=icons.get(sp.dataset.ic);if(u)sp.style.backgroundImage='url("'+u+'")';}
 function mkIc(key){var sp=document.createElement('span');sp.className='ic';sp.dataset.ic=key;fillIc(sp);return sp;}
 function sgOf(it){return [it.n,it.u,it.f,it.g?1:0,it.c?1:0,it.b||'',it.vr?1:0,it.ic||'',it.vi||'',it.a?1:0,it.p||'',it.al||''].join('\u0001');}
-function mkH(it){var d=document.createElement('div');d.className='gh';d.textContent=it.n;d.dataset.dk=it.k;return d;}
+function mkH(it){var d=document.createElement('div');d.className=it.s?'gh gs':'gh';d.dataset.dk=it.k;
+  /* У обычных коллекций справа от названия карандаш (как в Steam): переименование коллекции. Избранное, скрытые и VR не переименовываются. */
+  var ck=String(it.k||'');
+  if(ck.indexOf('H|col:')===0&&ck!=='H|col:favorite'&&ck!=='H|col:hidden'&&ck!=='H|col:__vr'){
+    var m=/^([\s\S]*?)(\s+\(\d+\))$/.exec(it.n),ed=document.createElement('span');ed.className='ed';
+    d.appendChild(document.createTextNode(m?m[1]:it.n));d.appendChild(ed);if(m)d.appendChild(document.createTextNode(m[2]));
+  }else{d.textContent=it.n;}
+  return d;}
+/* Правка названия коллекции в самом заголовке (как в Steam): карандаш превращает название в поле ввода.
+   Enter или уход курсора из поля сохраняют, Esc и крестик закрывают поле без изменений. Само переименование делает программа (сообщение hrename с именем). */
+function hdrParts(it){var m=/^([\s\S]*?)(\s+\(\d+\))$/.exec(String(it.n));return m?[m[1],m[2]]:[String(it.n),''];}
+function renderH(h,nm){
+  var p=hdrParts(h._it),ed=document.createElement('span');ed.className='ed';
+  h.textContent='';h.appendChild(document.createTextNode(nm));h.appendChild(ed);
+  if(p[1])h.appendChild(document.createTextNode(p[1]));
+}
+function endEdit(h,commit){
+  var inp=h&&h._ed;if(!inp)return;
+  h._ed=null;h.classList.remove('ing');
+  var v=String(inp.value||'').replace(/[\r\n]+/g,' ').trim(),old=h._old;
+  if(commit&&v&&v!==old){
+    h._pend=old;renderH(h,v);h.classList.add('pend');
+    post({t:'hrename',k:String(h.dataset.dk).substring(2),name:v});
+  }else{renderH(h,old);}
+}
+function startEdit(h){
+  if(!h||h._ed||!h._it)return;
+  var p=hdrParts(h._it),inp=document.createElement('input'),x=document.createElement('span');
+  inp.type='text';inp.className='hin';inp.value=p[0];inp.maxLength=120;inp.spellcheck=false;
+  x.className='hx';
+  h.classList.add('ing');h.textContent='';
+  h.appendChild(inp);h.appendChild(x);
+  if(p[1])h.appendChild(document.createTextNode(p[1]));
+  h._ed=inp;h._old=p[0];
+  inp.addEventListener('keydown',function(ev){
+    ev.stopPropagation();
+    if(ev.isComposing)return;
+    if(ev.key==='Enter'){ev.preventDefault();endEdit(h,true);}
+    else if(ev.key==='Escape'){ev.preventDefault();endEdit(h,false);}
+  });
+  inp.addEventListener('blur',function(){endEdit(h,true);});
+  x.addEventListener('mousedown',function(ev){ev.preventDefault();endEdit(h,false);});
+  inp.focus();inp.select();
+}
 /* Свёрнутые группы (режим группировки по коллекциям): заголовок сворачивает и разворачивает плитки своей группы по плюсу и минусу. */
 var col=new Set(),allH=null,lbCol='Collapse all',lbExp='Expand all';
 function applyCol(){
   var cur=false,nh=0,nc=0;
   for(var n=g.firstElementChild;n;n=n.nextElementSibling){
     if(n===allH)continue;
+    if(n.classList.contains('gs'))continue;
     if(n.classList.contains('gh')){
       nh++;cur=col.has(n.dataset.dk);if(cur)nc++;
       if(cur!==n.classList.contains('cl'))n.classList.toggle('cl',cur);
@@ -72789,7 +73198,7 @@ window.chrome.webview.addEventListener('message',function(e){
     if(m.icons){var ni=false;Object.keys(m.icons).forEach(function(k){if(icons.get(k)!==m.icons[k]){icons.set(k,m.icons[k]);ni=true;}});
       if(ni)document.querySelectorAll('.ic').forEach(fillIc);}
     if(m.reset){
-      savedTop=sc.scrollTop;newSig=m.sig;document.getElementById('em').textContent=m.em||'';
+      savedTop=sc.scrollTop;newSig=m.sig;var emE=document.getElementById('em');emE.textContent=m.em||'';if(m.emi)emE.style.setProperty('--emi','url("'+m.emi+'")');else emE.style.removeProperty('--emi');
       keepScroll=(newSig!==undefined&&newSig!==null&&newSig===sig);
       /* Сетка уже заполнена: новый список собирается в стороне и подменяет старый одним действием на последней порции, без пустого кадра. */
       if(g.firstChild){buf=[];}else{buf=null;hvStop(true);}
@@ -72799,7 +73208,7 @@ window.chrome.webview.addEventListener('message',function(e){
       var dk=it.dk||it.k;
       if(it.h){
         var hh=all.get(dk);
-        if(!hh||hh._sg!==it.n){hh=mkH(it);hh._sg=it.n;hh._it=it;all.set(dk,hh);}
+        if(hh&&hh._ed){hh._it=it;}else if(!hh||hh._sg!==it.n){hh=mkH(it);hh._sg=it.n;hh._it=it;all.set(dk,hh);}
         if(buf){buf.push(hh);}else{f.appendChild(hh);}
         return;
       }
@@ -72843,6 +73252,9 @@ window.chrome.webview.addEventListener('message',function(e){
     all.forEach(function(d){if(d._it&&!d._it.h&&Object.prototype.hasOwnProperty.call(mp,d._it.k))applyDl(d,d._it.k);});
   }else if(m.t==='lock'){
     lk=!!m.on;lkTop=sc.scrollTop;
+  }else if(m.t==='hrenend'){
+    var eh=all.get('H|'+String(m.k||''));
+    if(eh){eh.classList.remove('pend');if(!m.ok&&eh._pend!==undefined&&!eh._ed){renderH(eh,eh._pend);}eh._pend=undefined;}
   }else if(m.t==='flash'){
     g.classList.remove('fl');void g.offsetWidth;g.classList.add('fl');setTimeout(function(){g.classList.remove('fl');},600);
   }else if(m.t==='sel'){
@@ -72863,6 +73275,9 @@ g.addEventListener('click',function(e){
     if(allC){col.clear();}else{for(i=0;i<hs.length;i++)col.add(hs[i].dataset.dk);}
     hvStop(true);applyCol();return;
   }
+  if(h.classList.contains('ing')){return;}
+  if(e.target.classList&&e.target.classList.contains('ed')){hvStop(true);startEdit(h);return;}
+  if(h.classList.contains('gs'))return;
   var dk=h.dataset.dk;if(col.has(dk))col.delete(dk);else col.add(dk);
   hvStop(true);applyCol();
 });
@@ -75001,10 +75416,40 @@ function Show-SteamLibraryBrowser {
             $cmenu.Add_Closing({
                 param($snd, $ea)
                 try {
+                    # Сразу после отмены правки крестиком меню не закрываем: отпускание кнопки мыши и смена фокуса после удаления поля иначе его закрывают.
+                    if (([int]$script:libCollKeepOpenUntil - [Environment]::TickCount) -gt 0 -and $ea.CloseReason -ne [System.Windows.Forms.ToolStripDropDownCloseReason]::Keyboard -and (Test-AppForeground)) { $ea.Cancel = $true; return }
+                    # Клик по карандашу строки коллекции меню не закрывает: событие закрытия приходит раньше Click пункта, поэтому зону смотрим по курсору здесь.
+                    if ($ea.CloseReason -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::ItemClicked) {
+                        $pcIt = $snd.GetItemAt($snd.PointToClient([System.Windows.Forms.Control]::MousePosition))
+                        if ($null -ne $pcIt -and [string]$pcIt.AccessibleDescription -eq 'collrow') {
+                            $pcPt = $snd.PointToClient([System.Windows.Forms.Control]::MousePosition)
+                            if ([string](Get-CollGlyphZoneAt $pcIt ([int]($pcPt.X - $pcIt.Bounds.X))) -eq 'e') { $ea.Cancel = $true; return }
+                        }
+                    }
+                    # Идёт правка названия в строке меню: клик по карандашу и Esc меню не закрывают (Esc только отменяет правку), клик по другой строке отменяет правку.
+                    if ($null -ne $script:libCollEditItem) {
+                        $edRs = $ea.CloseReason
+                        if ($edRs -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::ItemClicked -and (([Environment]::TickCount - [int]$script:libCollEditAt) -lt 400)) { $ea.Cancel = $true; return }
+                        if ($edRs -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::AppFocusChange -and (Test-AppForeground)) { $ea.Cancel = $true; return }
+                        if ($edRs -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::Keyboard) { $ea.Cancel = $true; & $endCollMenuEdit $false; return }
+                        & $endCollMenuEdit $false
+                    }
                     if ($ea.CloseReason -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::AppClicked) {
                         $scr = $btnColl.RectangleToScreen($btnColl.ClientRectangle)
                         if ($scr.Contains([System.Windows.Forms.Control]::MousePosition)) { $script:libCollClosedByBtnAt = [Environment]::TickCount }
                     }
+                } catch {}
+            })
+
+            # Пока меню держит захват мыши, клик по крестику может не дойти до самого крестика (он лежит поверх строки, а не в её узле): ловим клик на уровне меню.
+            $cmenu.Add_MouseDown({
+                param($ms, $me)
+                try {
+                    if ($null -eq $script:libCollEditItem -or $null -eq $script:libCollEditX -or $null -eq $script:libCollEditPanel) { return }
+                    $cpn = $script:libCollEditPanel; $cxb = $script:libCollEditX
+                    if ($cpn.IsDisposed -or $cxb.IsDisposed) { return }
+                    $crc = New-Object System.Drawing.Rectangle(([int]$cpn.Left + [int]$cxb.Left), ([int]$cpn.Top + [int]$cxb.Top), [int]$cxb.Width, [int]$cxb.Height)
+                    if ($crc.Contains($me.Location)) { & $script:libCollEditCancelNow }
                 } catch {}
             })
 
@@ -75051,13 +75496,29 @@ function Show-SteamLibraryBrowser {
                 if ($canDel) {
                     # Справа у пункта кнопка «минус»: клик по её зоне удаляет коллекцию вместо выбора (рисует SCFilterRenderer).
                     $mi.AccessibleDescription = 'collrow'
+                    # Строка, которую сейчас правят, остаётся скрытой, даже если прокрутка меню захочет её показать.
+                    $mi.Add_VisibleChanged({ param($vs, $ve) try { if ([object]::ReferenceEquals($vs, $script:libCollEditItem) -and $vs.Visible) { $vs.Visible = $false } } catch {} })
                     # Значки справа («переименовать» и «×») - штатный текст сочетания клавиш: он резервирует место и выравнивается по правому краю пункта.
                     $mi.ShowShortcutKeys = $true
                     $mi.ShortcutKeyDisplayString = [string][SCFilterRenderer]::ShortcutMark
                     $mi.Add_MouseDown({
                         param($snd, $ea)
                         try {
-                            $zn = Get-CollGlyphZoneAt $snd ([int]$ea.X)
+                            # В ToolStripDropDown координаты MouseEventArgs у отдельных пунктов
+                            # могут не совпадать с координатами, по которым рендерер рисует значки.
+                            # Берём фактическую позицию курсора относительно самого меню и пункта.
+                            $script:libCollGlyphHit = $false
+                            $script:libCollEditHit = $false
+                            if ($ea.Button -ne [System.Windows.Forms.MouseButtons]::Left) { return }
+                            $mx = [int]$ea.X
+                            try {
+                                $own = $snd.Owner
+                                if ($null -ne $own) {
+                                    $mp = $own.PointToClient([System.Windows.Forms.Control]::MousePosition)
+                                    $mx = [int]($mp.X - $snd.Bounds.X)
+                                }
+                            } catch {}
+                            $zn = [string](Get-CollGlyphZoneAt $snd $mx)
                             $script:libCollGlyphHit = ($zn -eq 'x')
                             $script:libCollEditHit = ($zn -eq 'e')
                         } catch { $script:libCollGlyphHit = $false; $script:libCollEditHit = $false }
@@ -75066,14 +75527,34 @@ function Show-SteamLibraryBrowser {
                 $mi.Add_Click({
                     param($snd, $ea)
                     try {
-                        if ([bool]$script:libCollEditHit -and [string]$snd.AccessibleDescription -eq 'collrow') {
+                        # Клик, пришедший сразу после отмены правки крестиком (отпускание кнопки над вернувшейся строкой), не обрабатываем: иначе он сработает как нажатие на карандаш.
+                        if (([int]$script:libCollSwallowUntil - [Environment]::TickCount) -gt 0) {
+                            $script:libCollSwallowUntil = 0
                             $script:libCollEditHit = $false
                             $script:libCollGlyphHit = $false
-                            & $collStructChange 'rename' ([string]$snd.Tag)
+                            return
+                        }
+                        # Повторно определяем зону по экранной позиции курсора в момент Click.
+                        # Это не даёт нажатию на карандаш провалиться в обычный выбор коллекции,
+                        # даже если ToolStripItem.MouseDown передал смещённые координаты.
+                        $clickZone = ''
+                        try {
+                            $own = $snd.Owner
+                            if ($null -ne $own) {
+                                $mp = $own.PointToClient([System.Windows.Forms.Control]::MousePosition)
+                                $clickZone = [string](Get-CollGlyphZoneAt $snd ([int]($mp.X - $snd.Bounds.X)))
+                            }
+                        } catch {}
+                        $isEditClick = ($clickZone -eq 'e' -or [bool]$script:libCollEditHit)
+                        $isDeleteClick = ($clickZone -eq 'x' -or [bool]$script:libCollGlyphHit)
+                        if ($isEditClick -and [string]$snd.AccessibleDescription -eq 'collrow') {
+                            $script:libCollEditHit = $false
+                            $script:libCollGlyphHit = $false
+                            & $startCollMenuEdit $snd
                             return
                         }
                         $script:libCollEditHit = $false
-                        if ([bool]$script:libCollGlyphHit -and [string]$snd.AccessibleDescription -eq 'collrow') {
+                        if ($isDeleteClick -and [string]$snd.AccessibleDescription -eq 'collrow') {
                             $script:libCollGlyphHit = $false
                             & $collStructChange 'delete' ([string]$snd.Tag)
                             return
@@ -75179,6 +75660,7 @@ function Show-SteamLibraryBrowser {
                 } catch {}
             })
             $cmenu.Add_Closed({
+                try { if ($null -ne $script:libCollEditItem) { & $endCollMenuEdit $false } } catch {}
                 try {
                     if ($null -ne $script:libCollHotTimer) { $script:libCollHotTimer.Stop(); $script:libCollHotTimer.Dispose(); $script:libCollHotTimer = $null }
                     $script:libCollGlyphHotItem = $null
@@ -75915,7 +76397,7 @@ function Show-SteamLibraryBrowser {
     # --- Полоса вкладок: Steam + обнаруженные лаунчеры (значок, название, число игр) ---
     $tabBar = New-Object System.Windows.Forms.Panel
     $tabBar.Location = New-Object System.Drawing.Point(12, 52)
-    $tabBar.Size = New-Object System.Drawing.Size(([Math]::Max(940, [int]$dlg.ClientSize.Width - 24)), 40)
+    $tabBar.Size = New-Object System.Drawing.Size(([Math]::Max(940, [int]$dlg.ClientSize.Width - 24)), 44)   # 52..96: вплотную к сетке, активная вкладка сливается с ней
     $tabBar.BackColor = $steamUi.Bg
     $tabBar.Anchor = 'Top,Left,Right'
     try {
@@ -76047,9 +76529,12 @@ function Show-SteamLibraryBrowser {
     $dlg.Controls.Add($btnLibSettings)
     $btnLibSettings.BringToFront()
 
+    # Вкладки как в настройках («Эмуляторы / Врапперы / Рамки»): активная сливается с сеткой под ней (тот же цвет заливки,
+    # нет линии между вкладкой и сеткой), неактивные темнее, ниже и стоят на линии. Сверху скруглённые углы,
+    # все вкладки одной ширины. Полоса высотой 44 px доходит вплотную до сетки (Y=96).
     $tabBar.Add_Paint({
         param($sender, $e)
-        $fontName = $null; $fontCnt = $null; $penLine = $null
+        $fontName = $null; $fontCnt = $null; $penLine = $null; $penEdge = $null
         try {
             $g = $e.Graphics
             $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
@@ -76061,38 +76546,107 @@ function Show-SteamLibraryBrowser {
             $w = [int]$sender.ClientSize.Width
             $h = [int]$sender.ClientSize.Height
             $penLine = New-Object System.Drawing.Pen($steamUi.Border)
-            $g.DrawLine($penLine, 0, ($h - 1), $w, ($h - 1))
+            $penEdge = New-Object System.Drawing.Pen($steamUi.Border)
             $libTabIcoPx = [int]$global:LibIconSize   # один размер значка для всех вкладок
+            $backActive = $steamUi.Panel                                  # цвет сетки под вкладками
+            $backIdle = $steamUi.Panel2
+            $backHover = [System.Drawing.Color]::FromArgb(33, 50, 70)     # тот же цвет наведения, что у вкладок настроек
+            $radius = 0   # строгие прямые углы
+            $topActive = 8
+            $topIdle = 11
+            # Фигура вкладки: левая сторона, скруглённый верх, правая сторона. Нижний край открыт (вкладка стоит на линии).
+            $mkPath = {
+                param([single]$px, [single]$py, [single]$pw, [single]$pb, [single]$pr)
+                $gp = New-Object System.Drawing.Drawing2D.GraphicsPath
+                $gp.StartFigure()
+                if ($pr -le 0) {
+                    # Прямоугольная вкладка без закруглений: левая сторона, верх, правая сторона.
+                    $gp.AddLine($px, $pb, $px, $py)
+                    $gp.AddLine($px, $py, ($px + $pw), $py)
+                    $gp.AddLine(($px + $pw), $py, ($px + $pw), $pb)
+                } else {
+                    $d = $pr * 2
+                    $gp.AddLine($px, $pb, $px, ($py + $pr))
+                    $gp.AddArc($px, $py, $d, $d, 180, 90)
+                    $gp.AddLine(($px + $pr), $py, ($px + $pw - $pr), $py)
+                    $gp.AddArc(($px + $pw - $d), $py, $d, $d, 270, 90)
+                    $gp.AddLine(($px + $pw), ($py + $pr), ($px + $pw), $pb)
+                }
+                return ,$gp
+            }
+            # Линия-основание под всеми вкладками (активная потом её закрывает).
+            $g.DrawLine($penLine, 0, ($h - 1), $w, ($h - 1))
             $rects = New-Object System.Collections.ArrayList
-            $x = 4
+            $items = New-Object System.Collections.ArrayList
+            $x = 0   # полоса вкладок начинается вровень с левым краем сетки
             foreach ($tab in @($script:libTabs)) {
                 $id = [string]$tab.Id
-                $active = ($id -eq [string]$script:libActiveTab)
-                $hover = ($id -eq [string]$script:libTabHover)
                 $nameTxt = [string]$tab.Name
                 $cntTxt = [string]$tab.Count
                 $nameW = [System.Windows.Forms.TextRenderer]::MeasureText($nameTxt, $fontName, $huge, $tf).Width
                 $cntW = [System.Windows.Forms.TextRenderer]::MeasureText($cntTxt, $fontCnt, $huge, $tf).Width
                 $rw = 14 + $libTabIcoPx + 8 + $nameW + 6 + $cntW + 14
-                if ($hover -and -not $active) {
-                    $hb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(14, 255, 255, 255))
-                    try { $g.FillRectangle($hb, $x, 0, $rw, ($h - 1)) } finally { $hb.Dispose() }
-                }
+                [void]$items.Add([PSCustomObject]@{ Tab = $tab; Id = $id; X = 0; W = [int]$rw; NameW = [int]$nameW; CntW = [int]$cntW })
+            }
+            # Все вкладки одной ширины - как у самой широкой.
+            $maxTabW = 0
+            foreach ($it0 in $items) { if ([int]$it0.W -gt $maxTabW) { $maxTabW = [int]$it0.W } }
+            # Вкладки занимают всю ширину полосы (от левого до правого края сетки), одинаковые по ширине (лишние пиксели
+            # раздаются по одному первым вкладкам); соседние делят общую границу (перекрытие 1 px). Длинные названия обрезаются с «…».
+            $nTabs = [int]$items.Count
+            $extraPx = 0
+            if ($nTabs -gt 0) {
+                $totalW = $w + ($nTabs - 1)
+                $maxTabW = [Math]::Max(60, [int][Math]::Floor($totalW / [double]$nTabs))
+                $extraPx = [Math]::Max(0, $totalW - $maxTabW * $nTabs)
+            }
+            $tabIdx = 0
+            foreach ($it0 in $items) {
+                $tw0 = [int]$maxTabW
+                if ($tabIdx -lt $extraPx) { $tw0++ }
+                $it0.W = $tw0
+                $it0.X = [int]$x
+                [void]$rects.Add([PSCustomObject]@{ Id = [string]$it0.Id; X = [int]$x; W = $tw0 })
+                $x += $tw0 - 1   # вплотную: общая граница между соседними вкладками
+                $tabIdx++
+            }
+            # Сначала неактивные, активная последней: она ложится поверх линии-основания и соседей.
+            $ordered = @(@($items | Where-Object { [string]$_.Id -ne [string]$script:libActiveTab }) + @($items | Where-Object { [string]$_.Id -eq [string]$script:libActiveTab }))
+            foreach ($it in $ordered) {
+              try {
+                $tab = $it.Tab
+                $active = ([string]$it.Id -eq [string]$script:libActiveTab)
+                $hover = ([string]$it.Id -eq [string]$script:libTabHover)
+                $tx0 = [int]$it.X
+                $rw = [int]$it.W
+                $top = if ($active) { $topActive } else { $topIdle }
+                $bottom = if ($active) { $h } else { ($h - 1) }
+                $back = if ($active) { $backActive } elseif ($hover) { $backHover } else { $backIdle }
+                $gp = & $mkPath ([single]($tx0 + 0.5)) ([single]($top + 0.5)) ([single]($rw - 1)) ([single]$bottom) ([single]$radius)
+                $bb = New-Object System.Drawing.SolidBrush($back)
+                try {
+                    $g.FillPath($bb, $gp)
+                    $g.DrawPath($penEdge, $gp)
+                } finally { $bb.Dispose(); $gp.Dispose() }
+                $areaH = $bottom - $top
+                # Место под название: если вкладка уже содержимого, название укорачивается (с «…»).
+                $nameWDraw = [int]$it.NameW
+                $nameWMax = $rw - 10 - $libTabIcoPx - 8 - 6 - [int]$it.CntW
+                if ($nameWDraw -gt $nameWMax) { $nameWDraw = [Math]::Max(10, $nameWMax) }
+                $contentW = $libTabIcoPx + 8 + $nameWDraw + 6 + [int]$it.CntW
+                $cx0 = [int]($tx0 + ($rw - $contentW) / 2)
                 if ($null -ne $tab.Icon) {
-                    try { $g.DrawImage($tab.Icon, [int]($x + 14), [int](($h - $libTabIcoPx) / 2), $libTabIcoPx, $libTabIcoPx) } catch {}
+                    try { $g.DrawImage($tab.Icon, [int]$cx0, [int]($top + ($areaH - $libTabIcoPx) / 2), $libTabIcoPx, $libTabIcoPx) } catch {}
                 }
-                $nameCol = if ($active) { [System.Drawing.Color]::White } elseif ($hover) { $steamUi.Text } else { $steamUi.Muted }
-                $tx = $x + 14 + $libTabIcoPx + 8
-                $ty1 = [int](($h - $fontName.Height) / 2)
-                [System.Windows.Forms.TextRenderer]::DrawText($g, $nameTxt, $fontName, (New-Object System.Drawing.Point($tx, $ty1)), $nameCol, $tf)
-                $ty2 = [int](($h - $fontCnt.Height) / 2) + 1
-                [System.Windows.Forms.TextRenderer]::DrawText($g, $cntTxt, $fontCnt, (New-Object System.Drawing.Point(($tx + $nameW + 6), $ty2)), $steamUi.Muted, $tf)
-                if ($active) {
-                    $ub = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(30, 144, 230))
-                    try { $g.FillRectangle($ub, $x, ($h - 3), $rw, 3) } finally { $ub.Dispose() }
-                }
-                [void]$rects.Add([PSCustomObject]@{ Id = $id; X = [int]$x; W = [int]$rw })
-                $x += $rw + 4
+                $nameCol = if ($active) { $steamUi.Accent } elseif ($hover) { $steamUi.Text } else { $steamUi.Muted }
+                $cntCol = if ($active) { $steamUi.Text } else { $steamUi.Muted }
+                $tx = $cx0 + $libTabIcoPx + 8
+                $ty1 = [int]($top + ($areaH - $fontName.Height) / 2)
+                $tfName = $tf -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis
+                [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$tab.Name, $fontName, (New-Object System.Drawing.Rectangle($tx, $ty1, $nameWDraw, ($fontName.Height + 2))), $nameCol, $tfName)
+                $ty2 = [int]($top + ($areaH - $fontCnt.Height) / 2) + 1
+                [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$tab.Count, $fontCnt, (New-Object System.Drawing.Point(($tx + $nameWDraw + 6), $ty2)), $cntCol, $tf)
+              } catch {}
             }
             $script:libTabRects = @($rects)
         } catch {
@@ -76100,6 +76654,7 @@ function Show-SteamLibraryBrowser {
             if ($null -ne $fontName) { $fontName.Dispose() }
             if ($null -ne $fontCnt) { $fontCnt.Dispose() }
             if ($null -ne $penLine) { $penLine.Dispose() }
+            if ($null -ne $penEdge) { $penEdge.Dispose() }
         }
     })
     $tabBar.Add_MouseMove({
@@ -76107,7 +76662,7 @@ function Show-SteamLibraryBrowser {
         try {
             $hit = ''
             foreach ($r in @($script:libTabRects)) {
-                if ($e.X -ge $r.X -and $e.X -lt ($r.X + $r.W)) { $hit = [string]$r.Id; break }
+                if ($e.Y -ge 8 -and $e.X -ge $r.X -and $e.X -lt ($r.X + $r.W)) { $hit = [string]$r.Id; break }
             }
             $sender.Cursor = if ($hit) { [System.Windows.Forms.Cursors]::Hand } else { [System.Windows.Forms.Cursors]::Default }
             if ($hit -ne [string]$script:libTabHover) { $script:libTabHover = $hit; $sender.Invalidate() }
@@ -76120,15 +76675,15 @@ function Show-SteamLibraryBrowser {
         param($sender, $e)
         try {
             foreach ($r in @($script:libTabRects)) {
-                if ($e.X -ge $r.X -and $e.X -lt ($r.X + $r.W)) { & $switchTab ([string]$r.Id); break }
+                if ($e.Y -ge 8 -and $e.X -ge $r.X -and $e.X -lt ($r.X + $r.W)) { & $switchTab ([string]$r.Id); break }
             }
         } catch {}
     })
 
 
     if ($script:libDlssNativeOk) { $scroll = New-Object SCCompositedPanel } else { $scroll = New-Object System.Windows.Forms.Panel }
-    $scroll.Location = New-Object System.Drawing.Point(12, 96)
-    $scroll.Size = New-Object System.Drawing.Size(([Math]::Max(100, $dlg.ClientSize.Width - 24)), ([Math]::Max(100, $dlg.ClientSize.Height - 108 - [int]$script:libBottomReserve)))
+    $scroll.Location = New-Object System.Drawing.Point(0, 96)
+    $scroll.Size = New-Object System.Drawing.Size(([Math]::Max(100, $dlg.ClientSize.Width - 12)), ([Math]::Max(100, $dlg.ClientSize.Height - 96 - $(if ([int]$script:libBottomReserve -gt 0) { [int]$script:libBottomReserve + 12 } else { 0 }))))
     $scroll.AutoScroll = $true
     $scroll.BackColor = $steamUi.Panel
     $scroll.Anchor = 'Top,Bottom,Left,Right'
@@ -76467,18 +77022,44 @@ function Show-SteamLibraryBrowser {
     $script:libTileInnerW = 150
     $script:libTileInnerH = 225
     $script:libTileMargin = 6
+    # Добавка к боковым отступам плиток (px с каждой стороны): остаток ширины окна, не вмещающий ещё одну колонку,
+    # равномерно раздаётся между плитками, чтобы по бокам не оставалось пустых полос.
+    $script:libTileExtraX = 0
 
     # Применить ширину сетки под текущий ClientSize (без горизонтального скролла).
     # Раскладка сетки: ширина всегда = ClientSize скролла (после учёта
     # вертикальной полосы). Высоту считаем сами — AutoSize по ширине не
     # используем, чтобы PreferredSize не раздувал горизонтальный скролл.
+    # Боковой отступ всех плиток текущей вкладки = базовый + добавка $ex (плитки вне сетки — отфильтрованные поиском — тоже).
+    $setLibTileExtra = {
+        param([int]$ex)
+        try {
+            $m = [int]$script:libTileMargin
+            $want = $m + $ex
+            $flowsX = @(& $libFlowsOf $script:libFlowCur)
+            foreach ($fx in $flowsX) { try { $fx.SuspendLayout() } catch {} }
+            try {
+                foreach ($tx in @($script:libTileAll)) {
+                    if ($null -eq $tx -or $tx.IsDisposed) { continue }
+                    if ([int]$tx.Margin.Left -ne $want -or [int]$tx.Margin.Right -ne $want) {
+                        $tx.Margin = New-Object System.Windows.Forms.Padding($want, $m, $want, $m)
+                    }
+                }
+            } finally {
+                foreach ($fx in $flowsX) { try { $fx.ResumeLayout($false) } catch {} }
+            }
+        } catch {}
+    }
+
     $applyLibraryFlowWidth = {
         param([int]$avail)
         $avail = [Math]::Max(120, $avail)
         $tileOuter = [int]$script:libTileInnerW + (2 * [int]$script:libTileMargin)
         if ($tileOuter -lt 1) { $tileOuter = 1 }
         $cols = [Math]::Max(1, [int][Math]::Floor($avail / [double]$tileOuter))
-        $contentW = $cols * $tileOuter
+        $extraX = [int][Math]::Floor([Math]::Max(0, $avail - ($cols * $tileOuter)) / (2.0 * $cols))
+        $script:libTileExtraX = $extraX
+        $contentW = $cols * ($tileOuter + (2 * $extraX))
         $leftover = [Math]::Max(0, $avail - $contentW)
         # Отступы плиток до левого и правого края окна должны быть равны. Центрируем сетку по ВСЕЙ ширине окна
         # (включая вертикальную полосу прокрутки справа), а не по клиентской области панели: так результат не зависит
@@ -76565,7 +77146,7 @@ function Show-SteamLibraryBrowser {
         $nCh = if ($chunked) { [Math]::Max(1, [int]$secRows.Count) } else { 1 }
         $script:libChunkCap = if ($chunked) { $maxPer } else { [int]::MaxValue }
         $script:libChunkNeed = $nCh
-        $akey = [string]$avail + '|' + [string]$padLeft + '|' + [string]$contentH
+        $akey = [string]$avail + '|' + [string]$padLeft + '|' + [string]$contentH + '|' + [string]$extraX
 
         if (-not $chunked -and -not $hasExtra) {
             # Те же параметры, что уже применены: полная перераскладка сотен плиток не нужна (раньше за один
@@ -76576,6 +77157,7 @@ function Show-SteamLibraryBrowser {
             $awBranch = 'single'
             $script:libFlowCur.SuspendLayout()
             try {
+                & $setLibTileExtra $extraX
                 $script:libFlowCur.AutoSize = $false
                 $script:libFlowCur.Padding = New-Object System.Windows.Forms.Padding($padLeft, 8, 0, 8)
                 $script:libFlowCur.Width = $avail
@@ -76594,6 +77176,7 @@ function Show-SteamLibraryBrowser {
         $awBranch = 'sections'
         $script:libFlowCur.SuspendLayout()
         try {
+            & $setLibTileExtra $extraX
             & $libRedistribute
             $awRedis = $awSw.ElapsedMilliseconds
             $flowsA = @(& $libFlowsOf $script:libFlowCur)
@@ -76808,8 +77391,8 @@ function Show-SteamLibraryBrowser {
             try { if ($script:libFlowCur.IsHandleCreated) { [Win32ScrollBarHelper]::SetRedraw($script:libFlowCur.Handle, $false); $redrawOff = $true } } catch {}
             $script:libFlowCur.SuspendLayout()
             try {
-                $scroll.Width = [Math]::Max(100, $dlg.ClientSize.Width - 24)
-                $scroll.Height = [Math]::Max(100, $dlg.ClientSize.Height - 108 - [int]$script:libBottomReserve)
+                $scroll.Width = [Math]::Max(100, $dlg.ClientSize.Width - 12)
+                $scroll.Height = [Math]::Max(100, $dlg.ClientSize.Height - 96 - $(if ([int]$script:libBottomReserve -gt 0) { [int]$script:libBottomReserve + 12 } else { 0 }))
                 # Панель вкладок всегда на всю ширину окна (иначе при 7 вкладках у последней обрезается счётчик).
                 try { $tabBar.Width = [Math]::Max(940, [int]$dlg.ClientSize.Width - 24); $tabBar.Invalidate() } catch {}
                 & $syncLibraryFlowWidth
@@ -77019,7 +77602,7 @@ function Show-SteamLibraryBrowser {
             if ([int]$script:libBottomReserve -ne $wantReserve) {
                 $script:libBottomReserve = $wantReserve
                 $pnlLibProgress.Visible = $show
-                $scroll.Height = [Math]::Max(100, $dlg.ClientSize.Height - 108 - [int]$script:libBottomReserve)
+                $scroll.Height = [Math]::Max(100, $dlg.ClientSize.Height - 96 - $(if ([int]$script:libBottomReserve -gt 0) { [int]$script:libBottomReserve + 12 } else { 0 }))
                 & $syncLibraryFlowWidth
                 & $stabilizeLibraryGridWidth
                 try { & $syncLibRestart } catch {}
@@ -78988,7 +79571,9 @@ function Show-SteamLibraryBrowser {
     # Создание / удаление коллекции из меню коллекций. $op: 'create' | 'delete'; $ckey - ключ 'col:<id>' (для удаления).
     # Подтверждение одно: удаление (и перезапуск Steam, если он запущен и режим автоматический); в ручном режиме - только удаление.
     $collStructChange = {
-        param([string]$op, [string]$ckey)
+        param([string]$op, [string]$ckey, [string]$presetName = '')
+        # $presetName: новое название уже введено в заголовке коллекции (правка на месте), окно названия не показываем.
+        $script:collRenameOk = $false
         if ($script:libCtxSaveBusy -or $script:libUpdRunning -or $script:libRestoreRunning -or $script:libImportRunning -or $script:libSaveRunning) { return }
         $script:libCtxSaveBusy = $true
         $steamWasRunning = $false
@@ -79016,7 +79601,7 @@ function Show-SteamLibraryBrowser {
                 if ($cid -eq 'favorite' -or $cid -eq 'hidden' -or $cid -eq '__vr') { return }
                 foreach ($cl in @($script:libCollList)) { if ($null -ne $cl -and [string]$cl.Key -eq $ckey) { $oldName = [string]$cl.Name; break } }
                 if ([string]::IsNullOrWhiteSpace($oldName)) { return }
-                $newName = Show-CollectionNameDialog $dlg $oldName (T 'coll_rename_title')
+                $newName = $(if (-not [string]::IsNullOrWhiteSpace($presetName)) { $presetName } else { Show-CollectionNameDialog $dlg $oldName (T 'coll_rename_title') })
                 if ([string]::IsNullOrWhiteSpace($newName)) { return }
                 $newName = ([string]$newName).Trim()
                 if ($newName -ceq $oldName) { return }
@@ -79114,6 +79699,7 @@ function Show-SteamLibraryBrowser {
             if ($errors.Count -gt 0) {
                 Show-AppMessageBox($dlg, (T 'coll_fail' @(($errors.ToArray() -join "`n"))), $global:appTitle, [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
             } else {
+                $script:collRenameOk = $true
                 $lblLibStatus.Text = $(if ($queueOnly) { T 'coll_queued' } elseif ($op -eq 'create') { T 'coll_created' @($cname) } elseif ($op -eq 'rename') { T 'coll_renamed' @($oldName, $cname) } else { T 'coll_deleted' @($cname) })
             }
         } catch {
@@ -79122,6 +79708,251 @@ function Show-SteamLibraryBrowser {
         } finally {
             try { $dlg.UseWaitCursor = $false } catch {}
             $script:libCtxSaveBusy = $false
+        }
+    }
+    # Правка названия коллекции прямо в строке меню коллекций (как в Steam): строка заменяется полем ввода с крестиком.
+    # Enter сохраняет, Esc и крестик закрывают поле без изменений; переименование выполняет $collStructChange с готовым названием.
+    $endCollMenuEdit = {
+        param([bool]$commit)
+        try {
+            $eItem = $script:libCollEditItem
+            if ($null -eq $eItem) { return }
+            $eHost = $script:libCollEditHost
+            $eTb = $script:libCollEditTb
+            $eOld = [string]$script:libCollEditOld
+            $eKey = [string]$eItem.Tag
+            $eName = ''
+            try { $eName = ([string]$eTb.Text).Replace("`r", ' ').Replace("`n", ' ').Trim() } catch {}
+            $script:libCollEditItem = $null
+            $script:libCollEditHost = $null
+            $script:libCollEditTb = $null
+            try { if ($null -ne $script:libCollEditWatchTimer) { $script:libCollEditWatchTimer.Stop() } } catch {}
+            $eMenu = $script:libCollMenu
+            try { if ($null -ne $eMenu) { Set-MenuWheelHasHost $eMenu $false } } catch {}
+            try { if ($null -ne $eMenu -and $null -ne $eHost) { $eMenu.Items.Remove($eHost) } } catch {}
+            try { if ($null -ne $eHost) { $eHost.Dispose() } } catch {}
+            try { $eItem.Visible = $true } catch {}
+            if ($commit -and $eName -and ($eName -cne $eOld)) {
+                # Переименование может задавать вопросы (закрыть Steam, дубль названия): меню закрываем и запускаем его чуть позже.
+                $script:libCollRenameJob = @{ Key = $eKey; Name = $eName }
+                try { if ($null -ne $eMenu -and -not $eMenu.IsDisposed) { $eMenu.Close() } } catch {}
+                if ($null -eq $script:libCollRenameTimer -or $script:libCollRenameTimer.IsDisposed) {
+                    $script:libCollRenameTimer = New-Object System.Windows.Forms.Timer
+                    $script:libCollRenameTimer.Interval = 40
+                    $script:libCollRenameTimer.Add_Tick({
+                        try { $script:libCollRenameTimer.Stop() } catch {}
+                        $rj = $script:libCollRenameJob
+                        $script:libCollRenameJob = $null
+                        if ($null -ne $rj) { try { & $collStructChange 'rename' ([string]$rj.Key) ([string]$rj.Name) } catch {} }
+                    })
+                }
+                $script:libCollRenameTimer.Stop()
+                $script:libCollRenameTimer.Start()
+            }
+        } catch {}
+    }
+    $startCollMenuEdit = {
+        param($item)
+        try {
+            $m = $script:libCollMenu
+            if ($null -eq $item -or $null -eq $m -or $m.IsDisposed) { return }
+            if ($null -ne $script:libCollEditItem) { & $endCollMenuEdit $false }
+            $key = [string]$item.Tag
+            $curName = ''
+            foreach ($cl in @($script:libCollList)) { if ($null -ne $cl -and [string]$cl.Key -eq $key) { $curName = [string]$cl.Name; break } }
+            if ([string]::IsNullOrWhiteSpace($curName)) { & $collStructChange 'rename' $key; return }
+            $iw = [int]$item.Width
+            $ih = [int]$item.Height
+            # Где у строки начинается текст (экранная X): поле потом выравнивается по ней, чтобы название не смещалось.
+            $script:libCollEditTextX = $null
+            try {
+                $ril = $item.GetType().GetProperty('InternalLayout', [System.Reflection.BindingFlags]'NonPublic,Instance').GetValue($item, $null)
+                $rtr = $ril.GetType().GetProperty('TextRectangle').GetValue($ril, $null)
+                $script:libCollEditTextX = [int]($m.PointToScreen((New-Object System.Drawing.Point(([int]$item.Bounds.X + [int]$rtr.X), 0))).X)
+            } catch {}
+            # Отрисовка меню сдвигает текст пунктов влево на SCFilterRenderer.TextShift, а GDI рисует текст со своим левым отступом (около 4 px),
+            # который у поля ввода меньше: цель для поля считаем с учётом обоих. Если текст встанет не вровень, меняется только $collEditPad.
+            $collEditPad = 4
+            try {
+                if ($null -ne $script:libCollEditTextX -and ($m.ShowImageMargin -or $m.ShowCheckMargin)) {
+                    $script:libCollEditTextX = [int]$script:libCollEditTextX - [int][SCFilterRenderer]::TextShift + $collEditPad
+                }
+            } catch {}
+            # Обычное поле ввода без рамки в узле меню: у штатного ToolStripTextBox свой внутренний отступ слева, и название съезжало бы вправо.
+            $tbx = New-Object System.Windows.Forms.TextBox
+            $tbx.BorderStyle = [System.Windows.Forms.BorderStyle]::None
+            $tbx.BackColor = [System.Drawing.Color]::FromArgb(13, 20, 28)
+            $tbx.ForeColor = $steamUi.Text
+            $tbx.Font = $m.Font
+            $tbx.MaxLength = 120
+            $tbx.Text = $curName
+            # Начальная ширина поля маленькая: меню считает ширину узла как ширину текста и прибавляет колонку значка, из-за чего оно раздувалось.
+            # Настоящую ширину поле получает в таймере ниже, когда размер меню уже зафиксирован.
+            $tbw = 24
+            $script:libCollEditIw = $iw
+            $script:libCollEditPass = 0
+            $tbx.Size = New-Object System.Drawing.Size($tbw, [int]$tbx.PreferredHeight)
+            # Поле и белый крестик (на месте карандаша) лежат на панели, которая ровно перекрывает исходную строку меню.
+            # Узел-носитель в меню остаётся узким (его размер не влияет на ширину меню), а сама панель ставится поверх строки по её границам.
+            $ib = $item.Bounds
+            $script:libCollEditRowRect = $ib
+            $hostH = [Math]::Max(($ih - 2), ([int]$tbx.PreferredHeight + 2))
+            $edBg = [System.Drawing.Color]::FromArgb(13, 20, 28)
+            $pnl = New-Object System.Windows.Forms.Panel
+            $pnl.BackColor = $edBg
+            $pnl.Size = New-Object System.Drawing.Size($tbw, $hostH)
+            $tbxLeft0 = 24
+            try { if ($null -ne $script:libCollEditTextX) { $tbxLeft0 = [Math]::Max(0, ([int]$script:libCollEditTextX - [int]($m.PointToScreen((New-Object System.Drawing.Point([int]$ib.X, 0))).X))) } } catch {}
+            $tbx.Location = New-Object System.Drawing.Point($tbxLeft0, 0)
+            $pnl.Controls.Add($tbx)
+            $xb = New-Object System.Windows.Forms.Panel
+            $xb.BackColor = $edBg
+            $xb.Size = New-Object System.Drawing.Size(26, 16)
+            $xb.Cursor = [System.Windows.Forms.Cursors]::Hand
+            $xb.Add_Paint({
+                param($xs, $xe)
+                try {
+                    $xg = $xe.Graphics
+                    $xg.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                    $xp = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 1.7)
+                    $xp.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+                    $xp.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+                    $xcx = $xs.Width / 2.0
+                    $xcy = $xs.Height / 2.0
+                    $xd = 3.6
+                    $xg.DrawLine($xp, ($xcx - $xd), ($xcy - $xd), ($xcx + $xd), ($xcy + $xd))
+                    $xg.DrawLine($xp, ($xcx + $xd), ($xcy - $xd), ($xcx - $xd), ($xcy + $xd))
+                    $xp.Dispose()
+                } catch {}
+            })
+            # Крестик отменяет правку и меню не закрывает: защита от закрытия включается сразу, а сама отмена (удаление поля) выполняется чуть позже,
+            # когда кнопка мыши уже отпущена.
+            $script:libCollEditCancelNow = {
+                try {
+                    $script:libCollKeepOpenUntil = [Environment]::TickCount + 800
+                    # Отпускание кнопки мыши после клика по крестику попадёт в строку, которая вот-вот вернётся на место (а там карандаш): этот клик строка игнорирует.
+                    $script:libCollSwallowUntil = [Environment]::TickCount + 600
+                    if ($null -eq $script:libCollEditCancelTimer -or $script:libCollEditCancelTimer.IsDisposed) {
+                        $script:libCollEditCancelTimer = New-Object System.Windows.Forms.Timer
+                        $script:libCollEditCancelTimer.Interval = 80
+                        $script:libCollEditCancelTimer.Add_Tick({
+                            try { $script:libCollEditCancelTimer.Stop() } catch {}
+                            try { & $endCollMenuEdit $false } catch {}
+                            try { $script:libCollKeepOpenUntil = [Environment]::TickCount + 400 } catch {}
+                        })
+                    }
+                    $script:libCollEditCancelTimer.Stop()
+                    $script:libCollEditCancelTimer.Start()
+                } catch {}
+            }
+            $xb.Add_MouseDown({ try { & $script:libCollEditCancelNow } catch {} })
+            $pnl.Controls.Add($xb)
+            $script:libCollEditPanel = $pnl
+            $script:libCollEditX = $xb
+            # Раскладка: панель по границам исходной строки, крестик там, где у строки карандаш (центр на GlyphZone + 5 px левее правого края), поле занимает остальное.
+            # Меню при своей раскладке может вернуть панель на место узла-носителя - события ниже сразу ставят её обратно.
+            $script:libCollEditLayBusy = $false
+            $script:libCollEditLayout = {
+                if ([bool]$script:libCollEditLayBusy) { return }
+                $script:libCollEditLayBusy = $true
+                try {
+                    $lpn = $script:libCollEditPanel; $lxc = $script:libCollEditX; $ltb = $script:libCollEditTb; $lr = $script:libCollEditRowRect
+                    if ($null -ne $lpn -and $null -ne $lxc -and $null -ne $ltb -and $null -ne $lr -and -not $lpn.IsDisposed) {
+                        # Панель на 1 px уже строки с каждой стороны: иначе она закрашивает левую и правую границу меню.
+                        if ($lpn.Left -ne ([int]$lr.X + 1) -or $lpn.Top -ne [int]$lr.Y -or $lpn.Width -ne ([int]$lr.Width - 2) -or $lpn.Height -ne [int]$lr.Height) {
+                            $lpn.SetBounds(([int]$lr.X + 1), [int]$lr.Y, ([int]$lr.Width - 2), [int]$lr.Height)
+                        }
+                        # Зона клика шире самого крестика (26 px на всю высоту строки): мимо крестика кликнуть трудно.
+                        $lxc.SetBounds(([int]$lr.Width - 33 - 13 - 1), 0, 26, [int]$lr.Height)
+                        $ltb.Top = [Math]::Max(0, [int](([int]$lr.Height - [int]$ltb.Height) / 2))
+                        $ltb.Width = [Math]::Max(20, ([int]$lxc.Left - 2 - [int]$ltb.Left))
+                    }
+                } catch {} finally { $script:libCollEditLayBusy = $false }
+            }
+            $pnl.Add_LocationChanged({ try { & $script:libCollEditLayout } catch {} })
+            $pnl.Add_SizeChanged({ try { & $script:libCollEditLayout } catch {} })
+            $edHost = New-Object System.Windows.Forms.ToolStripControlHost($pnl)
+            $edHost.AutoSize = $false
+            $edHost.Margin = New-Object System.Windows.Forms.Padding(3, 2, 6, 2)
+            $edHost.Padding = [System.Windows.Forms.Padding]::Empty
+            $edHost.BackColor = [System.Drawing.Color]::FromArgb(13, 20, 28)
+            $edHost.Size = New-Object System.Drawing.Size($tbw, [Math]::Max(($ih - 2), ([int]$tbx.PreferredHeight + 2)))
+            $tb = $tbx
+            $tbx.Add_KeyDown({
+                param($s, $e)
+                try {
+                    if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Enter) { $e.Handled = $true; $e.SuppressKeyPress = $true; & $endCollMenuEdit $true }
+                    elseif ($e.KeyCode -eq [System.Windows.Forms.Keys]::Escape) { $e.Handled = $true; $e.SuppressKeyPress = $true; & $endCollMenuEdit $false }
+                } catch {}
+            })
+            $script:libCollEditItem = $item
+            $script:libCollEditHost = $edHost
+            $script:libCollEditTb = $tb
+            $script:libCollEditOld = $curName
+            $script:libCollEditAt = [Environment]::TickCount
+            $idx = $m.Items.IndexOf($item)
+            $item.Visible = $false
+            $m.Items.Insert($idx, $edHost)
+            try { & $script:libCollEditLayout } catch {}
+            Set-MenuWheelHasHost $m $true
+            # Фокус полю отдаём чуть позже: меню ещё обрабатывает клик по карандашу.
+            if ($null -eq $script:libCollEditFocusTimer -or $script:libCollEditFocusTimer.IsDisposed) {
+                $script:libCollEditFocusTimer = New-Object System.Windows.Forms.Timer
+                $script:libCollEditFocusTimer.Interval = 30
+                $script:libCollEditFocusTimer.Add_Tick({
+                    try { $script:libCollEditFocusTimer.Stop() } catch {}
+                    try {
+                        if ($null -ne $script:libCollEditTb) {
+                            # Панель по границам строки; текст поля подгоняем на тот же уровень по X, где стоит текст остальных строк (несколько проходов после раскладки меню).
+                            $redo = $false
+                            try {
+                                & $script:libCollEditLayout
+                                $tx = $script:libCollEditTextX
+                                $tbc = $script:libCollEditTb
+                                if ([int]$script:libCollEditPass -eq 0) { $redo = $true }
+                                elseif ($null -ne $tx) {
+                                    $p0 = $tbc.PointToScreen((New-Object System.Drawing.Point(0, 0)))
+                                    $cx = [int]$p0.X + [int]$tbc.GetPositionFromCharIndex(0).X
+                                    $dl = [int]$tx - $cx
+                                    if ($dl -ne 0) {
+                                        $tbc.Left = [Math]::Max(0, ([int]$tbc.Left + $dl))
+                                        & $script:libCollEditLayout
+                                        $redo = $true
+                                    }
+                                }
+                            } catch {}
+                            $script:libCollEditPass = [int]$script:libCollEditPass + 1
+                            if ($redo -and [int]$script:libCollEditPass -lt 4) { $script:libCollEditFocusTimer.Start(); return }
+                            $script:libCollEditHost.Select()
+                            $script:libCollEditHost.Focus()
+                            $script:libCollEditTb.Focus()
+                            $script:libCollEditTb.SelectAll()
+                        }
+                    } catch {}
+                })
+            }
+            $script:libCollEditFocusTimer.Stop()
+            $script:libCollEditFocusTimer.Start()
+            # Пока идёт правка, меню само закрывается, если пользователь ушёл в другое окно (иначе оно остаётся поверх чужих окон).
+            if ($null -eq $script:libCollEditWatchTimer -or $script:libCollEditWatchTimer.IsDisposed) {
+                $script:libCollEditWatchTimer = New-Object System.Windows.Forms.Timer
+                $script:libCollEditWatchTimer.Interval = 250
+                $script:libCollEditWatchTimer.Add_Tick({
+                    try {
+                        if ($null -eq $script:libCollEditItem) { $script:libCollEditWatchTimer.Stop(); return }
+                        if (-not (Test-AppForeground)) {
+                            $wm = $script:libCollMenu
+                            & $endCollMenuEdit $false
+                            if ($null -ne $wm -and -not $wm.IsDisposed) { $wm.Close() }
+                        }
+                    } catch {}
+                })
+            }
+            $script:libCollEditWatchTimer.Stop()
+            $script:libCollEditWatchTimer.Start()
+        } catch {
+            try { & $endCollMenuEdit $false } catch {}
+            & $collStructChange 'rename' ([string]$item.Tag)
         }
     }
     $addCollMenuItem = {
@@ -79753,7 +80584,7 @@ function Show-SteamLibraryBrowser {
                 Show-EditorFrameManagerDialog $dlg
                 return
             }
-            $fTargets = @(@(& $getSelectedSteamEntries) | Where-Object { $null -ne $_ -and [string]$_.Kind -eq 'shortcut' })
+            $fTargets = @(@(& $getSelectedSteamEntries) | Where-Object { $null -ne $_ -and ([string]$_.Kind -eq 'shortcut' -or [string]$_.Kind -eq 'steam') })
             if ($fTargets.Count -eq 0) { return }
             try { & $hideLibHoverCardNow } catch {}
             $rlAll = $refreshLibraryAll
@@ -80562,7 +81393,7 @@ function Show-SteamLibraryBrowser {
                     # Вкладка лаунчера: плитка рисуется вручную (см. $paintLauncherTile).
                     $ltile = New-Object System.Windows.Forms.Panel
                     $ltile.Size = New-Object System.Drawing.Size([int]$script:libTileInnerW, [int]$script:libTileInnerH)
-                    $ltile.Margin = New-Object System.Windows.Forms.Padding([int]$script:libTileMargin)
+                    $ltile.Margin = New-Object System.Windows.Forms.Padding(([int]$script:libTileMargin + [int]$script:libTileExtraX), [int]$script:libTileMargin, ([int]$script:libTileMargin + [int]$script:libTileExtraX), [int]$script:libTileMargin)
                     $ltile.BackColor = [System.Drawing.Color]::FromArgb(20, 24, 28)
                     $ltile.Tag = $entry
                     $ltile.Cursor = [System.Windows.Forms.Cursors]::Default
@@ -80582,7 +81413,7 @@ function Show-SteamLibraryBrowser {
                 $tile = New-Object System.Windows.Forms.Panel
                 $tile.Size = New-Object System.Drawing.Size([int]$script:libTileInnerW, [int]$script:libTileInnerH)
                 $m = [int]$script:libTileMargin
-                $tile.Margin = New-Object System.Windows.Forms.Padding($m)
+                $tile.Margin = New-Object System.Windows.Forms.Padding(($m + [int]$script:libTileExtraX), $m, ($m + [int]$script:libTileExtraX), $m)
                 $tile.BackColor = [System.Drawing.Color]::FromArgb(20, 24, 28)
                 $tile.Cursor = [System.Windows.Forms.Cursors]::Hand
                 $tile.Tag = $entry
@@ -81014,7 +81845,7 @@ function Show-SteamLibraryBrowser {
                 $job.Pos = [int]$job.Pos + 1
                 try {
                     if (($en -is [System.Collections.IDictionary]) -and $en.Contains('__hdr')) {
-                        [void]$batch.Add(@{ k = [string]$en['k']; n = [string]$en['n']; h = $true })
+                        $hb = @{ k = [string]$en['k']; n = [string]$en['n']; h = $true }; if ($en.Contains('s')) { $hb['s'] = $true }; [void]$batch.Add($hb)
                     } elseif ([bool]$job.L) {
                         [void]$batch.Add((& $libWebLItem $en))
                     } else {
@@ -81037,7 +81868,7 @@ function Show-SteamLibraryBrowser {
                     }
                     if ($icm.Count -gt 0) { $msg['icons'] = $icm }
                 } catch {}
-                if ([bool]$job.Reset) { $msg['sig'] = [int]$job.Sig; $msg['em'] = [string]$job.Em }
+                if ([bool]$job.Reset) { $msg['sig'] = [int]$job.Sig; $msg['em'] = [string]$job.Em; if ([string]$job.EmIco) { $msg['emi'] = [string]$job.EmIco } }
                 if ([bool]$job.Reset) { try { Write-SgdbTimingLog ('LIBWEB tiles reset batch=' + [string]$batch.Count + ' last=' + [string]$isLast) } catch {} }
                 & $libWebSend $msg
                 if ([bool]$job.Reset) { $script:LibWebFirstBatch = $true; $script:LibWebFirstBatchEver = $true }
@@ -81099,10 +81930,30 @@ function Show-SteamLibraryBrowser {
             $listOut = New-Object System.Collections.Generic.List[object]
             $keys = New-Object System.Collections.Generic.List[string]
             $lastG = $null
+            # Пустые пользовательские коллекции тоже получают заголовок (без поиска), иначе только что созданную коллекцию не видно и её нельзя переименовать.
+            $ordArr = @($gdW.Order)
+            $oiE = 0
+            $emptyHdrOk = {
+                param([string]$ek)
+                if ($q) { return $false }
+                if (-not $ek.StartsWith('col:')) { return $false }
+                $cidE = $ek.Substring(4)
+                if ($cidE -eq 'favorite' -or $cidE -eq 'hidden' -or $cidE -eq '__vr') { return $false }
+                return $true
+            }
             for ($gi = 0; $gi -lt $vis.Count; $gi++) {
                 $gkc = [string]$gks[$gi]
                 if ($gkc -cne $lastG) {
                     $lastG = $gkc
+                    $gIdx = [array]::IndexOf($ordArr, $gkc)
+                    while ($gIdx -ge 0 -and $oiE -lt $gIdx) {
+                        $ek = [string]$ordArr[$oiE]; $oiE++
+                        if (-not $gcnt.ContainsKey($ek) -and (& $emptyHdrOk $ek)) {
+                            [void]$listOut.Add(@{ __hdr = $true; k = ('H|' + $ek); n = ([string]$gdW.Names[$ek] + '  (0)') })
+                            [void]$keys.Add('H|' + $ek + '|0')
+                        }
+                    }
+                    if ($gIdx -ge 0) { $oiE = $gIdx + 1 }
                     $gnm = [string]$gdW.Names[$gkc]
                     [void]$listOut.Add(@{ __hdr = $true; k = ('H|' + $gkc); n = ($gnm + '  (' + [string][int]$gcnt[$gkc] + ')') })
                     [void]$keys.Add('H|' + $gkc + '|' + [string][int]$gcnt[$gkc])
@@ -81110,12 +81961,34 @@ function Show-SteamLibraryBrowser {
                 [void]$listOut.Add($vis[$gi])
                 [void]$keys.Add([string]$gkc + '|' + [string]$vis[$gi].AppId + '/' + [string]$vis[$gi].Kind)
             }
+            while ($oiE -lt $ordArr.Count) {
+                $ek = [string]$ordArr[$oiE]; $oiE++
+                if (-not $gcnt.ContainsKey($ek) -and (& $emptyHdrOk $ek)) {
+                    [void]$listOut.Add(@{ __hdr = $true; k = ('H|' + $ek); n = ([string]$gdW.Names[$ek] + '  (0)') })
+                    [void]$keys.Add('H|' + $ek + '|0')
+                }
+            }
+        } elseif (-not $isL -and [string]$script:libCollSel -like 'col:*') {
+            # Выбрана одна коллекция (кнопка «Коллекции»): сверху её заголовок с карандашом, как в Steam (в том числе у пустой коллекции).
+            $selK = [string]$script:libCollSel
+            $selNm = ''
+            foreach ($clS in @($script:libCollList)) { if ($null -ne $clS -and [string]$clS.Key -eq $selK) { $selNm = [string]$clS.Name; break } }
+            if ($selNm) {
+                $listOut = New-Object System.Collections.Generic.List[object]
+                [void]$listOut.Add(@{ __hdr = $true; s = $true; k = ('H|' + $selK); n = ($selNm + '  (' + [string]$vis.Count + ')') })
+                foreach ($vv in $vis) { [void]$listOut.Add($vv) }
+                $keys.Insert(0, 'H|' + $selK + '|' + [string]$vis.Count + '|' + $selNm)
+            }
         }
         if ($gAct) { $script:libShownCount = [int]$uniq.Count } else { $script:libShownCount = [int]$vis.Count }
         if ($vis.Count -eq 0 -and -not $isL) { $lblCount.Text = (T 'lib_empty') } else { $lblCount.Text = (T 'lib_count' @($vis.Count)) }
         $emTxt = ''
-        if ($vis.Count -eq 0 -and $isL) { try { $emTxt = [string](T 'lib_empty_launcher') } catch {} }
-        $script:LibWebJob = @{ List = $listOut; Grp = $gAct; Pos = 0; Reset = $true; L = $isL; Em = $emTxt; Sig = ([string]::Join('|', $keys.ToArray())).GetHashCode() }
+        $emIco = ''
+        if ($vis.Count -eq 0 -and $isL) {
+            try { $emTxt = [string](T 'lib_empty_launcher') } catch {}
+            try { $emB64 = [string]$global:embeddedLauncherIconsB64[[string]$script:libActiveTab]; if ($emB64) { $emIco = 'data:image/png;base64,' + $emB64 } } catch {}
+        }
+        $script:LibWebJob = @{ List = $listOut; Grp = $gAct; Pos = 0; Reset = $true; L = $isL; Em = $emTxt; EmIco = $emIco; Sig = ([string]::Join('|', $keys.ToArray())).GetHashCode() }
         try { Write-SgdbTimingLog ('LIBWEB push tab=' + [string]$script:libActiveTab + ' n=' + [string]$vis.Count + ' ready=' + [string]$script:LibWebReady) } catch {}
         try { $libWebTimer.Stop(); $libWebTimer.Start() } catch {}
         try { & $updateSelectionUi } catch {}
@@ -81228,6 +82101,20 @@ function Show-SteamLibraryBrowser {
             $libWebActTimer.Stop()
             try {
                 $j = $libWebQ.Dequeue()
+                if ([string]$j.t -eq 'hrename') {
+                    # Название набрано прямо в заголовке коллекции (правка на месте): страница прислала новое имя, окно названия не нужно.
+                    $hrK = [string]$j.k
+                    $hrName = ''
+                    try { $hrName = [string]$j.name } catch {}
+                    $script:collRenameOk = $false
+                    try {
+                        if (-not ($script:libUpdRunning -or $script:libRestoreRunning -or $script:libSaveRunning -or $script:libImportRunning)) { & $collStructChange 'rename' $hrK $hrName }
+                    } finally {
+                        # Страница вернёт прежнее название в заголовке, если переименование не состоялось (отмена, ошибка, дубль).
+                        if ($hrName) { & $libWebSend @{ t = 'hrenend'; k = $hrK; ok = [bool]$script:collRenameOk } }
+                    }
+                    return
+                }
                 $en = $script:LibWebEntries[[string]$j.k]
                 $isLk = ([string]$j.k).StartsWith('L|')
                 if ($null -ne $en -and $isLk) {
@@ -81349,7 +82236,7 @@ function Show-SteamLibraryBrowser {
                         }
                     }
                 } catch {}
-            } elseif ($mt -eq 'open' -or $mt -eq 'sel' -or $mt -eq 'ctx') {
+            } elseif ($mt -eq 'open' -or $mt -eq 'sel' -or $mt -eq 'ctx' -or $mt -eq 'hrename') {
                 [void]$libWebQ.Enqueue($m)
                 try { $libWebActTimer.Start() } catch {}
             }
@@ -82170,7 +83057,7 @@ function Show-SteamLibraryBrowser {
                     if ([string]$script:libWrapTipText -ne $wrapTip) { $script:libWrapTipText = $wrapTip; $libToolTip.SetToolTip($btnSwapWrap, $wrapTip) }
                 } catch {}
                 try {
-                    $frSel = @(@($selS) | Where-Object { $null -ne $_ -and [string]$_.Kind -eq 'shortcut' }).Count
+                    $frSel = @(@($selS) | Where-Object { $null -ne $_ -and ([string]$_.Kind -eq 'shortcut' -or [string]$_.Kind -eq 'steam') }).Count
                     # Без выбранных игр кнопка открывает менеджер рамок.
                     $btnLibFrames.Enabled = $true
                     $noSelL = (@(@($selS) | Where-Object { $null -ne $_ }).Count -eq 0)
@@ -87141,6 +88028,12 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
             $script:EditorFrameState['ShortcutId'] = [string]$existingShortcut.ShortcutId
             $script:EditorFrameState.InitV = $false; $script:EditorFrameState.InitH = $false
             # БАГ-ФИКС: temp от ПРЕДЫДУЩЕЙ карточки ещё лежит на диске, а ShortcutId уже известен - любая проверка рамки (наведение на значок, подпись и т.д.) до Add_Shown читала бы чужой temp_p.jpg и теряла выбор рамки. Чистим сразу.
+            try { Clear-TempCoverFiles } catch {}
+        } elseif ($licensedMode -and ([string]$licensedAppId -match '^\d+$') -and $null -ne $script:EditorFrameState) {
+            # Лицензионная игра Steam: метки рамок в framed.json лежат под её App ID (как у ярлыка под его id), в том числе поставленные из окна библиотеки.
+            # Без id карточка не находила метку и показывала обложку с рамкой как обычную: выбор рамки не отмечался, а новая рамка легла бы поверх старой.
+            $script:EditorFrameState['ShortcutId'] = [string]$licensedAppId
+            $script:EditorFrameState.InitV = $false; $script:EditorFrameState.InitH = $false
             try { Clear-TempCoverFiles } catch {}
         }
     } catch {}
