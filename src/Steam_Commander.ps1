@@ -22626,6 +22626,7 @@ function Stop-MainCollInlineEdit([bool]$commit) {
         try { if ($null -ne $eMenu -and $null -ne $eHost) { $eMenu.Items.Remove($eHost) } } catch {}
         try { if ($null -ne $eHost) { $eHost.Dispose() } } catch {}
         try { $eItem.Visible = $true } catch {}
+        try { if ($null -ne $eMenu -and -not $eMenu.IsDisposed -and $eMenu.Visible) { [SCFilterRenderer]::WatchOutsideClick($eMenu) } } catch {}
         if ($commit -and $eName -and ($eName -cne $eOld)) {
             # Название ставится в очередь изменений чуть позже (оно может спросить про дубль названия), затем список перестраивается.
             $script:mainCollInlJob = @{ Key = $eKey; Name = $eName }
@@ -71025,9 +71026,111 @@ public class SCFilterRenderer : ToolStripProfessionalRenderer
         }
         g.SmoothingMode = old;
     }
+    // Меню после правки названия: поле ввода внутри меню забирает у него режим меню, и после закрытия поля клик по окну снаружи меню уже не закрывает.
+    // Пока меню под этим наблюдением, нажатие кнопки мыши вне меню (и вне его открытых подменю) закрывает его само.
+    private static readonly System.Collections.Generic.List<ToolStripDropDown> outsideWatch = new System.Collections.Generic.List<ToolStripDropDown>();
+    private static Timer outsideTimer;
+    private static bool InsideOpenDrop(ToolStripDropDown dd, Point p)
+    {
+        if (dd == null || dd.IsDisposed || !dd.Visible) return false;
+        if (dd.Bounds.Contains(p)) return true;
+        foreach (ToolStripItem it in dd.Items)
+        {
+            ToolStripDropDownItem di = it as ToolStripDropDownItem;
+            if (di != null && di.HasDropDownItems && di.DropDown.Visible && InsideOpenDrop(di.DropDown, p)) return true;
+        }
+        return false;
+    }
+    public static void WatchOutsideClick(ToolStripDropDown dd)
+    {
+        try
+        {
+            if (dd == null || dd.IsDisposed) return;
+            if (!outsideWatch.Contains(dd))
+            {
+                outsideWatch.Add(dd);
+                dd.Closed += delegate { try { outsideWatch.Remove(dd); } catch { } };
+            }
+            if (outsideTimer == null)
+            {
+                outsideTimer = new Timer();
+                outsideTimer.Interval = 30;
+                outsideTimer.Tick += delegate
+                {
+                    try
+                    {
+                        if (outsideWatch.Count == 0) { outsideTimer.Stop(); return; }
+                        if (Control.MouseButtons == MouseButtons.None) return;
+                        Point p = Cursor.Position;
+                        ToolStripDropDown[] all = outsideWatch.ToArray();
+                        foreach (ToolStripDropDown d in all)
+                        {
+                            if (d.IsDisposed || !d.Visible) { outsideWatch.Remove(d); continue; }
+                            if (InsideOpenDrop(d, p)) continue;
+                            d.Close(ToolStripDropDownCloseReason.AppClicked);
+                        }
+                    }
+                    catch { }
+                };
+            }
+            if (!outsideTimer.Enabled) outsideTimer.Start();
+        }
+        catch { }
+    }
+    // Открытое меню не должно оставаться поверх чужих окон: при уходе в другую программу (в том числе когда фокус был в браузерной сетке WebView2,
+    // и WinForms не получил смену активного приложения) все открытые меню закрываются. Меню попадает под наблюдение при первой отрисовке.
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern System.IntPtr GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern uint GetCurrentProcessId();
+    private static readonly System.Collections.Generic.List<ToolStripDropDown> guardOpen = new System.Collections.Generic.List<ToolStripDropDown>();
+    private static Timer guardTimer;
+    private static int guardAway;
+    private static bool GuardForegroundIsOurs()
+    {
+        try
+        {
+            System.IntPtr h = GetForegroundWindow();
+            if (h == System.IntPtr.Zero) return false;
+            uint pid; GetWindowThreadProcessId(h, out pid);
+            return pid == GetCurrentProcessId();
+        }
+        catch { return true; }
+    }
+    private static void GuardMenu(ToolStripDropDown dd)
+    {
+        try
+        {
+            if (dd == null || !dd.Visible || guardOpen.Contains(dd)) return;
+            guardOpen.Add(dd);
+            dd.Closed += delegate { try { guardOpen.Remove(dd); } catch { } };
+            if (guardTimer == null)
+            {
+                guardTimer = new Timer();
+                guardTimer.Interval = 250;
+                guardTimer.Tick += delegate
+                {
+                    try
+                    {
+                        if (guardOpen.Count == 0) { guardAway = 0; guardTimer.Stop(); return; }
+                        if (GuardForegroundIsOurs()) { guardAway = 0; return; }
+                        // Два тика подряд (около полсекунды), чтобы не закрыть меню в момент смены активного окна внутри программы.
+                        guardAway++;
+                        if (guardAway < 2) return;
+                        guardAway = 0;
+                        ToolStripDropDown[] all = guardOpen.ToArray();
+                        foreach (ToolStripDropDown d in all) { try { if (!d.IsDisposed && d.Visible) d.Close(ToolStripDropDownCloseReason.AppFocusChange); } catch { } }
+                    }
+                    catch { }
+                };
+            }
+            guardAway = 0;
+            if (!guardTimer.Enabled) guardTimer.Start();
+        }
+        catch { }
+    }
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
     {
-        if (e.ToolStrip is ToolStripDropDown) { using (SolidBrush b = new SolidBrush(SCFilterColors.MenuBg)) { e.Graphics.FillRectangle(b, e.AffectedBounds); } }
+        if (e.ToolStrip is ToolStripDropDown) { GuardMenu((ToolStripDropDown)e.ToolStrip); using (SolidBrush b = new SolidBrush(SCFilterColors.MenuBg)) { e.Graphics.FillRectangle(b, e.AffectedBounds); } }
         else { base.OnRenderToolStripBackground(e); }
     }
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
@@ -79732,6 +79835,7 @@ function Show-SteamLibraryBrowser {
             try { if ($null -ne $eMenu -and $null -ne $eHost) { $eMenu.Items.Remove($eHost) } } catch {}
             try { if ($null -ne $eHost) { $eHost.Dispose() } } catch {}
             try { $eItem.Visible = $true } catch {}
+            try { if ($null -ne $eMenu -and -not $eMenu.IsDisposed -and $eMenu.Visible) { [SCFilterRenderer]::WatchOutsideClick($eMenu) } } catch {}
             if ($commit -and $eName -and ($eName -cne $eOld)) {
                 # Переименование может задавать вопросы (закрыть Steam, дубль названия): меню закрываем и запускаем его чуть позже.
                 $script:libCollRenameJob = @{ Key = $eKey; Name = $eName }
