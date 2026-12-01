@@ -6,6 +6,30 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.4.1] - 2026-12-01
+
+### Added
+* **Creating a collection right in the row of the collections menu.** The row *Create collection...* in the collections menu (library window and the collection editor of the main window) turns into an empty input field, like the pencil of an ordinary row. *Enter* creates the collection (in the main window the name goes to the queue of pending changes), *Esc* and the white cross cancel. The green plus stays on the right of the field and works as *Enter*, so the collection can be created with the mouse. The menu does not close on the click on the row and does not flicker while the name is typed. The old name window remains as a fallback if the field could not be started (for example, when the row is pressed from the keyboard).
+* **The *Editor* tile in the emulator / wrapper picker window.** The last tile of the window opens the same emulators / wrappers editor as in the library window (the outline pencil icon follows the theme colour and turns to the accent colour under the cursor). The chosen emulator or wrapper is not changed; after the editor is closed the panels and the buttons are updated if the *ROMs* / *Wrappers* mode is on. The picker window now opens even when the list is empty, with the *Editor* tile alone, so the first emulator or wrapper can be added at once; before, the user got the message that there is nothing to choose. The tile name is translated into all languages of the program.
+
+### Improved
+* **Open menus close when the window under them changes.** A drop-down menu is closed at once if the window that it was opened in changes its size, position or state (for example, on leaving the full-screen mode). The watcher of the menus works with a 100 ms step (it was 250 ms) and keeps the same delay for switching to another program.
+* **The menu is closed before the grid of the library window is rebuilt.** The rebuild takes up to a second, and the menu used to hang in the old place all that time.
+* **The size of a collections menu is fixed while a name is being edited.** The recalculation of the size because of the input field made the menu flicker and changed its height. The field has the height of the row now and keeps its margins.
+* **The *Restart Steam* button of the library window** stands in a panel exactly the size of the button, 12 px above the bottom edge of the window. The strip with the background is gone, so the tiles are seen around the button.
+
+### Fixed
+* **The *Wrapper* field in the game card was covered and looked empty.** The label with the collections of the game (the line of the card parameters) lay in the same place on the right as the wrapper field, on top of it, so the field showed neither the name nor the arrow and did not react to the mouse. The label is removed from the card; the collections are still shown by the tooltip of the collections button next to the App ID.
+* **A click on the row that returns after the cross was pressed started the editing again.** The time in which the release of the mouse button over the row is ignored is longer now (1.5 s instead of 0.6 s), and a real press on the row cancels this protection at once.
+* **A row of the collections menu that is being edited could be shown again** by the menu while the field was open. It stays hidden until the editing ends.
+* **A menu that was closed by the watcher could be kept open by the handlers of closing.** A forced close (a changed window, a rebuild of the grid) is no longer cancelled by them.
+
+### Changed
+* The line with the collections is removed from the parameters row of the game card.
+* Application version is now 2.4.1.
+
+---
+
 ## [2.4.0] - 2026-12-01
 
 ### Added
