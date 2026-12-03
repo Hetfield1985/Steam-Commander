@@ -6,6 +6,34 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.4.2] - 2026-12-03
+
+### Added
+* **Game language in the game card.** A square button with the two letters of the current language (EN, RU, ...) stands in the *Launch* row under the collections button. The language is read from the emulator config next to the game; the tooltip shows the source (Goldberg, gbe_fork, CODEX / RUNE, SKIDROW, ALI213, 3DM, SmartSteamEmu, FLT, DARKSiDERS, OnlineFix, TENOKE, Uplay R2, Epic, Battle.net and others) and, if the game has copies of the config (for example a crack copy in `_crack`), their number. A click opens the list of languages; the language is written when the game is added or saved. The same language is written to the copies of the config, so it is not lost if a copy is put back. Before the first change of an existing file a copy `<name>.sc_backup` is made once. The button is in every card of an ordinary game, including the cards of batch adding; it is not shown for ROMs.
+* **Search of the config.** The folder of the EXE and the folders above it up to the game folder are checked first; if nothing is found, the subfolders of the game are searched (including the deep Unreal Engine folders such as `Engine\Binaries\ThirdParty\Steamworks`) with a limit on time and on the number of folders. If no config is found, the button shows a dash and the menu offers *Choose config file...* (the file can be picked by hand; it becomes the only source) and *Show config file* (opens Explorer).
+* **Language of licensed Steam games.** For a purchased game the language is read from and written to the `UserConfig` block of `appmanifest_<AppId>.acf` (the source is *Steam*). Steam rewrites the manifest while it runs, so it is closed for the time of writing and started again after the card is closed; the tooltip warns about it.
+* **Settings: *Game language*.** A new row between the *EXE* and *API keys* blocks: the checkbox *Change when adding* and the list of languages (30 languages; the list is available only when the checkbox is on). When the option is on, a newly added game gets the chosen language in the emulator config; if the list was not touched, the interface language of the program is used. When the interface language is changed in the settings, the game language follows it (it can be changed by hand afterwards). Already added games are not affected. A language chosen by hand in the card of a new game is more important than this setting.
+* **Player name from the Steam profile.** With *Change when adding* on, the player name in the emulator configs (`UserName`, `PlayerName`, `user`, ...) is replaced with the name of the Steam profile chosen in the settings. Only an existing key is changed, no new lines are added, Goldberg is skipped. The name is also replaced when the language of an already added game is changed by hand in the card.
+* **Spinner of the logo in the cover picker.** In the *Hero + logo* layout the logo slot is hidden, so its loading spinner was not seen. It is now a transparent layer over the Hero preview, at the place where the logo will be (half the size of the cover spinner, mouse clicks pass through it), and it follows the position and the scale of the logo while it is loading.
+* **Caption of system dialogs.** The file/folder pickers and message boxes (window class `#32770`) get the colour of the program title bar instead of the system accent colour. The caption is painted again while the dialog is open, because the dialog repaints it itself after it is shown.
+
+### Improved
+* **The interface language is switched in the settings at once.** A choice in the language list translates the settings window and the main window immediately; *Cancel* or closing without saving returns the previous language.
+* **Settings opened from the library.** If the library is in the normal (not maximized) state, the settings open instead of it, exactly in its place, and the library comes back when they are closed. If the library is maximized, the settings open as a separate window over it and the cross closes only the settings, without saving.
+* **Left block of the settings fields is laid out by the labels.** The left edge of the fields is taken from the longest label among all interface languages (custom `.lang` files too), the right edge is the edge of the left column, so the labels do not run onto the fields in any language and the buttons are pressed to the edge.
+* **Faster opening of the settings.** The slim manifest is not downloaded again while the cache is younger than 6 hours. The timeouts of the request are 15 s, the manifest is read in blocks with a total limit of 40 s and with a check of cancelling.
+* **Animated covers of SteamGridDB** are recognised by the WebM thumbnail that the site gives for animated variants, even when the file itself is an APNG with the `.png` address.
+
+### Fixed
+* **The colour of the title bar was wrong.** The colour was assembled with shifts over `[byte]` and only the red channel was left; it is converted with `ColorTranslator` now.
+* **The program could hang in memory after the window was closed.** `Dispose()` of a running runspace waited for a network or disk call to return, so the process stayed alive and the mutex of the single instance was not released. The pipeline is stopped with `BeginStop`, and the process is ended by force after everything is saved.
+* **Closing the settings could freeze** while the manifest was being downloaded on a slow channel.
+
+### Changed
+* Application version is now 2.4.2.
+
+---
+
 ## [2.4.1] - 2026-12-01
 
 ### Added
