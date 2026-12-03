@@ -80,6 +80,7 @@ $script:LibWebGrid = $true
 #    замеров после завершения отладки удаляется, а не остаётся в программе.
 # ===========================================================================
 # Единый журнал диагностики (файл SteamCommander_diagnostics.log в папке программы). $true - включить.
+# ВРЕМЕННО включено для отладки поиска языка игры (после отладки вернуть $false).
 $script:SgdbTimingLog = $false
 # Диагностика мгновенно мелькающих окон консоли/терминала (cmd, conhost, Windows Terminal). Работает только вместе с
 # $script:SgdbTimingLog = $true; пишет в тот же журнал строки CONSOLE-FLASH. $true - включить; по умолчанию выключено,
@@ -6275,7 +6276,7 @@ Set-SplashProgress 0.52
 # Единая версия приложения — используется в заголовке главного окна, в
 # подписи внизу окна настроек и в User-Agent HTTP-запросов. Меняйте только
 # здесь при выпуске новой версии.
-$global:appVersion = "2.4.1"
+$global:appVersion = "2.4.2"
 $global:appTitle = "Steam Commander"
 # Ссылки на исходный код и поддержку автора (окно «Поддержать» в настройках). Меняйте только здесь.
 $global:appRepoUrl = "https://github.com/Hetfield1985/Steam-Commander"
@@ -6773,6 +6774,9 @@ frames_underlay = 'Подложка'
         set_use_exe_icons = 'Использовать иконки из EXE'
         set_offer_launchers_tip = 'Учитывать лаунчеры (например, Launcher.exe) при автоматическом поиске EXE игры. По умолчанию выключено: выбирается сам exe игры.'
         set_use_exe_icons_tip = 'Использовать иконку из EXE игры вместо иконки Steam. На ROM-игры не действует.'
+        set_game_lang = 'Язык игры'
+        set_game_lang_chk = 'Менять при добавлении'
+        set_game_lang_tip = 'Если включено, у новых добавляемых игр язык в конфиге эмулятора (steam_emu.ini и др.) ставится выбранный здесь. По умолчанию - язык интерфейса. Уже добавленных игр не касается.'
         icon_exe_back_tip = 'Вернуть иконку, которая была до EXE'
         key_valid = 'API-ключ действителен.'
         key_invalid_default = 'API-ключ недействителен или не прошёл проверку.'
@@ -7038,6 +7042,16 @@ frames_underlay = 'Подложка'
         wrap_swap_rom = 'это ROM-ярлык, врапперы к нему не применяются'
         wrap_revert_none = 'игра не запускается через враппер'
         card_wrapper_tip = 'Враппер запуска: игра запускается через другую программу (например, Virtual Desktop)'
+        card_game_lang = 'Язык игры'
+        card_game_lang_tip = 'Язык игры. Источник: {0}'
+        card_game_lang_tip_more = 'Язык игры. Источник: {0} (также найден: {1})'
+        card_game_lang_keep = 'Не менять'
+        card_game_lang_none = 'Язык игры: конфиг не найден. Файл можно указать вручную (список языков)'
+        card_game_lang_show = 'Показать файл конфига'
+        card_game_lang_pick = 'Указать файл конфига…'
+        card_game_lang_pick_title = 'Выберите конфиг языка игры'
+        card_game_lang_fail = 'Не удалось изменить язык игры: {0}'
+        card_game_lang_steam_running = 'Закройте Steam, чтобы изменить язык лицензионной игры'
         slot_vertical = '1. Вертикальная'
         slot_horizontal = '2. Горизонтальная'
         slot_hero = '3. Hero / фон'
@@ -7786,6 +7800,9 @@ frames_underlay = 'Backdrop'
         set_use_exe_icons = 'Use icons from EXE'
         set_offer_launchers_tip = 'Include game launchers (such as Launcher.exe) when the EXE is detected automatically. Off by default: the game exe itself is chosen.'
         set_use_exe_icons_tip = 'Take the game icon from its EXE instead of the Steam icon. Does not apply to ROM games.'
+        set_game_lang = 'Game language'
+        set_game_lang_chk = 'Change when adding'
+        set_game_lang_tip = 'When enabled, newly added games get the language selected here written to the emulator config (steam_emu.ini etc.). Defaults to the program language. Already added games are not affected.'
         icon_exe_back_tip = 'Restore the icon that was used before EXE'
         key_valid = 'API key is valid.'
         key_invalid_default = 'API key is invalid or failed the check.'
@@ -8051,6 +8068,16 @@ frames_underlay = 'Backdrop'
         wrap_swap_rom = 'ROM shortcut, wrappers do not apply'
         wrap_revert_none = 'the game is not launched through a wrapper'
         card_wrapper_tip = 'Launch wrapper: the game starts through another program (for example, Virtual Desktop)'
+        card_game_lang = 'Game language'
+        card_game_lang_tip = 'Game language. Source: {0}'
+        card_game_lang_tip_more = 'Game language. Source: {0} (also found: {1})'
+        card_game_lang_keep = 'Keep as is'
+        card_game_lang_none = 'Game language: no config found. You can pick the file manually (language list)'
+        card_game_lang_show = 'Show config file'
+        card_game_lang_pick = 'Choose config file…'
+        card_game_lang_pick_title = 'Choose the game language config'
+        card_game_lang_fail = 'Could not change the game language: {0}'
+        card_game_lang_steam_running = 'Close Steam to change the language of a Steam game'
         slot_vertical = '1. Vertical'
         slot_horizontal = '2. Horizontal'
         slot_hero = '3. Hero / background'
@@ -8626,6 +8653,9 @@ frames_underlay = 'Backdrop'
         set_use_exe_icons = '使用 EXE 中的图标'
         set_offer_launchers_tip = '自动查找 EXE 时也考虑游戏启动器（如 Launcher.exe）。默认关闭：优先选择游戏本体的 exe。'
         set_use_exe_icons_tip = '使用游戏 EXE 中的图标，而不是 Steam 图标。不适用于 ROM 游戏。'
+        set_game_lang = '游戏语言'
+        set_game_lang_chk = '添加时更改'
+        set_game_lang_tip = '启用后，新添加的游戏会把此处选择的语言写入模拟器配置（steam_emu.ini 等）。默认使用程序界面语言。不影响已添加的游戏。'
         icon_exe_back_tip = '恢复使用 EXE 之前的图标'
         sw_section = 'Steam Web API（本地游戏数据库）'
         api_keys_section = 'API 密钥'
@@ -9183,6 +9213,12 @@ frames_underlay = 'Backdrop'
         wrap_swap_rom = 'ROM 快捷方式，不适用包装器'
         wrap_revert_none = '游戏不是通过包装器启动的'
         card_wrapper_tip = '启动包装器：游戏通过另一个程序启动（例如 Virtual Desktop）'
+        card_game_lang = '游戏语言'
+        card_game_lang_tip = '游戏语言。来源：{0}'
+        card_game_lang_tip_more = '游戏语言。来源：{0}（另外发现：{1}）'
+        card_game_lang_keep = '不更改'
+        card_game_lang_fail = '无法更改游戏语言：{0}'
+        card_game_lang_steam_running = '请先关闭 Steam，再更改 Steam 游戏的语言'
         hd_saves_found = '已定义存档：{0}。'
         rom_chk_multidisc = '多光盘 (m3u)'
         rom_chk_multidisc_tip = '通过单个 m3u 启动。光盘顺序：{0}'
@@ -9633,6 +9669,9 @@ frames_underlay = '底图'
         set_use_exe_icons = 'Usar iconos del EXE'
         set_offer_launchers_tip = 'Incluye lanzadores de juegos (como Launcher.exe) en la búsqueda automática del EXE. Desactivado por defecto: se elige el exe del propio juego.'
         set_use_exe_icons_tip = 'Usa el icono del EXE del juego en lugar del icono de Steam. No se aplica a los juegos de ROM.'
+        set_game_lang = 'Idioma del juego'
+        set_game_lang_chk = 'Cambiar al añadir'
+        set_game_lang_tip = 'Si está activado, los juegos nuevos reciben el idioma elegido aquí en la configuración del emulador (steam_emu.ini, etc.). Por defecto, el idioma del programa. No afecta a los juegos ya añadidos.'
         icon_exe_back_tip = 'Restaurar el icono que había antes del EXE'
         sw_section = 'Steam Web API (base de datos local de juegos)'
         api_keys_section = 'Claves API'
@@ -10190,6 +10229,12 @@ frames_underlay = '底图'
         wrap_swap_rom = 'acceso directo de ROM, los wrappers no se aplican'
         wrap_revert_none = 'el juego no se inicia mediante un wrapper'
         card_wrapper_tip = 'Wrapper de inicio: el juego se inicia mediante otro programa (por ejemplo, Virtual Desktop)'
+        card_game_lang = 'Idioma del juego'
+        card_game_lang_tip = 'Idioma del juego. Origen: {0}'
+        card_game_lang_tip_more = 'Idioma del juego. Origen: {0} (también encontrado: {1})'
+        card_game_lang_keep = 'No cambiar'
+        card_game_lang_fail = 'No se pudo cambiar el idioma del juego: {0}'
+        card_game_lang_steam_running = 'Cierra Steam para cambiar el idioma de un juego de Steam'
         hd_saves_found = 'Partidas definidas: {0}.'
         rom_chk_multidisc = 'Multidisco (m3u)'
         rom_chk_multidisc_tip = 'Inicio mediante un solo m3u. Discos en orden: {0}'
@@ -10640,6 +10685,9 @@ frames_underlay = 'Fondo de muestra'
         set_use_exe_icons = 'Usar ícones do EXE'
         set_offer_launchers_tip = 'Inclui launchers de jogos (como Launcher.exe) na busca automática do EXE. Desativado por padrão: é escolhido o exe do próprio jogo.'
         set_use_exe_icons_tip = 'Usa o ícone do EXE do jogo em vez do ícone do Steam. Não se aplica a jogos de ROM.'
+        set_game_lang = 'Idioma do jogo'
+        set_game_lang_chk = 'Alterar ao adicionar'
+        set_game_lang_tip = 'Se ativado, os jogos novos recebem o idioma escolhido aqui na configuração do emulador (steam_emu.ini etc.). Por padrão, o idioma do programa. Não afeta jogos já adicionados.'
         icon_exe_back_tip = 'Restaurar o ícone que havia antes do EXE'
         sw_section = 'Steam Web API (banco de dados local de jogos)'
         api_keys_section = 'Chaves de API'
@@ -11197,6 +11245,12 @@ frames_underlay = 'Fondo de muestra'
         wrap_swap_rom = 'atalho de ROM, wrappers não se aplicam'
         wrap_revert_none = 'o jogo não é iniciado por um wrapper'
         card_wrapper_tip = 'Wrapper de inicialização: o jogo inicia por outro programa (por exemplo, Virtual Desktop)'
+        card_game_lang = 'Idioma do jogo'
+        card_game_lang_tip = 'Idioma do jogo. Origem: {0}'
+        card_game_lang_tip_more = 'Idioma do jogo. Origem: {0} (também encontrado: {1})'
+        card_game_lang_keep = 'Não alterar'
+        card_game_lang_fail = 'Não foi possível alterar o idioma do jogo: {0}'
+        card_game_lang_steam_running = 'Feche o Steam para alterar o idioma de um jogo da Steam'
         hd_saves_found = 'Saves definidos: {0}.'
         rom_chk_multidisc = 'Multidisco (m3u)'
         rom_chk_multidisc_tip = 'Inicia por um único m3u. Discos em ordem: {0}'
@@ -11647,6 +11701,9 @@ frames_underlay = 'Fundo de amostra'
         set_use_exe_icons = 'Symbole aus der EXE verwenden'
         set_offer_launchers_tip = 'Berücksichtigt Spiele-Launcher (z. B. Launcher.exe) bei der automatischen EXE-Suche. Standardmäßig aus: Es wird die exe des Spiels gewählt.'
         set_use_exe_icons_tip = 'Verwendet das Symbol aus der EXE des Spiels statt des Steam-Symbols. Gilt nicht für ROM-Spiele.'
+        set_game_lang = 'Spielsprache'
+        set_game_lang_chk = 'Beim Hinzufügen ändern'
+        set_game_lang_tip = 'Wenn aktiviert, wird bei neu hinzugefügten Spielen die hier gewählte Sprache in die Emulator-Konfiguration (steam_emu.ini usw.) geschrieben. Standard ist die Programmsprache. Bereits hinzugefügte Spiele sind nicht betroffen.'
         icon_exe_back_tip = 'Symbol von vor der EXE wiederherstellen'
         sw_section = 'Steam Web API (lokale Spieldatenbank)'
         api_keys_section = 'API-Schlüssel'
@@ -12204,6 +12261,12 @@ frames_underlay = 'Fundo de amostra'
         wrap_swap_rom = 'ROM-Verknüpfung, Wrapper gelten nicht'
         wrap_revert_none = 'das Spiel startet nicht über einen Wrapper'
         card_wrapper_tip = 'Start-Wrapper: Das Spiel startet über ein anderes Programm (z. B. Virtual Desktop)'
+        card_game_lang = 'Spielsprache'
+        card_game_lang_tip = 'Spielsprache. Quelle: {0}'
+        card_game_lang_tip_more = 'Spielsprache. Quelle: {0} (auch gefunden: {1})'
+        card_game_lang_keep = 'Nicht ändern'
+        card_game_lang_fail = 'Spielsprache konnte nicht geändert werden: {0}'
+        card_game_lang_steam_running = 'Beende Steam, um die Sprache eines Steam-Spiels zu ändern'
         hd_saves_found = 'Spielstände festgelegt: {0}.'
         rom_chk_multidisc = 'Mehrere Discs (m3u)'
         rom_chk_multidisc_tip = 'Start über eine m3u. Discs der Reihe nach: {0}'
@@ -12648,6 +12711,11 @@ $global:suggestGameLaunchers = $false
 # Если включено, иконка игры берётся из её EXE (а не из Steam). Кнопка EXE на
 # миниатюре иконки в карточке игры переключает иконку туда и обратно.
 $global:useExeIcons = $false
+# Язык игры для НОВЫХ игр (Настройки -> «Язык игры»). Включено - при добавлении новой игры язык в конфиге эмулятора
+# (steam_emu.ini и т.п.) ставится в $global:newGameLang. Уже добавленных игр настройка не касается.
+$global:newGameLangEnabled = $false
+# Код языка Steam (english, russian, ...). Пусто - язык интерфейса программы.
+$global:newGameLang = ''
 # Если включено, при добавлении игры в Steam (вручную или автоимпортом) библиотеки апскейлеров в папке игры
 # обновляются до версий, выбранных в «Библиотеках апскейлеров» (Настройки). Более новые версии в игре не трогаются.
 $global:autoUpdateUpscalers = $false
@@ -14709,6 +14777,8 @@ function Load-Configuration {
                     $global:startupOpen = if ($suo -eq 'library') { 'library' } else { 'panels' }
                 }
                 if ($line.StartsWith("useExeIcons=")) { $global:useExeIcons = ([string]$line.Substring(12).Trim()).ToLowerInvariant() -eq "true" }
+                if ($line.StartsWith("newGameLangEnabled=")) { $global:newGameLangEnabled = ([string]$line.Substring(19).Trim()).ToLowerInvariant() -eq "true" }
+                if ($line.StartsWith("newGameLang=")) { $global:newGameLang = ([string]$line.Substring(12).Trim()).ToLowerInvariant() }
                 if ($line.StartsWith("autoUpdateUpscalers=")) { $global:autoUpdateUpscalers = ([string]$line.Substring(20).Trim()).ToLowerInvariant() -eq "true" }
                 if ($line.StartsWith("logoSteamFramesPreview=")) { $global:logoSteamFramesPreview = ([string]$line.Substring("logoSteamFramesPreview=".Length).Trim()).ToLowerInvariant() -eq "true" }
                 if ($line.StartsWith("logoDefaultEnabled=")) { $global:logoDefaultEnabled = ([string]$line.Substring("logoDefaultEnabled=".Length).Trim()).ToLowerInvariant() -eq "true" }
@@ -17177,10 +17247,147 @@ public static class ScTitleBar
 }
 '@ -ErrorAction Stop
     }
-    $tbCap = [int]($steamUi.Bg.R -bor ($steamUi.Bg.G -shl 8) -bor ($steamUi.Bg.B -shl 16))
+    # COLORREF (0x00BBGGRR) через ColorTranslator: сдвиги -shl над [byte] в PowerShell давали 0 (оставался только канал R).
+    $tbCap = [int][System.Drawing.ColorTranslator]::ToWin32($steamUi.Bg)
     $tbTxt = 0x00FFFFFF   # чисто белый текст заголовка
     $tbBrd = $tbCap
     [ScTitleBar]::Install($tbCap, $tbTxt, $tbBrd)
+} catch {}
+
+# Системные диалоги (выбор файла/папки, MessageBox - класс окна #32770) хук CBT не красит: Windows оформляет их шапку сама
+# (акцентным цветом системы). Отдельный тип (его сбой не затрагивает ScTitleBar): следит за сменой активного окна процесса
+# (WinEvent, колбэк на потоке окон) и красит такие диалоги цветом шапки программы; ещё два повтора через 150 и 500 мс -
+# на случай, если оболочка перерисует шапку после показа.
+try {
+    if (-not ('ScDialogCaption' -as [type])) {
+        Add-Type -ReferencedAssemblies @('System.Windows.Forms') -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+public static class ScDialogCaption
+{
+    private delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int idObj, int idChild, uint thr, uint time);
+    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint evMin, uint evMax, IntPtr mod, WinEventProc proc, uint pid, uint tid, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, StringBuilder sb, int n);
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
+    private static WinEventProc _wep;
+    private static IntPtr _wh = IntPtr.Zero;
+    private static Timer _retry;
+    private static List<IntPtr> _pend = new List<IntPtr>();
+    private static int _step;
+    private static int _cap, _txt;
+    private delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] private static extern bool EnumThreadWindows(uint tid, EnumProc p, IntPtr l);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    private static Timer _poll;
+    public static int LastResult = -1;   // код возврата DwmSetWindowAttribute для цвета шапки диалога (0 - принято)
+    private static Dictionary<IntPtr, int> _seen = new Dictionary<IntPtr, int>();
+
+    // Надёжный путь: раз в 150 мс (таймер потока окон тикает и пока открыт системный диалог) ищем видимые диалоги #32770
+    // этого потока и красим каждый несколько раз подряд - оболочка может перекрасить шапку уже после показа окна.
+    private static void Poll()
+    {
+        try
+        {
+            List<IntPtr> found = new List<IntPtr>();
+            EnumThreadWindows(GetCurrentThreadId(), delegate(IntPtr h, IntPtr l)
+            {
+                try
+                {
+                    if (IsWindowVisible(h))
+                    {
+                        StringBuilder sb = new StringBuilder(64);
+                        GetClassName(h, sb, 64);
+                        if (sb.ToString() == "#32770") found.Add(h);
+                    }
+                }
+                catch {}
+                return true;
+            }, IntPtr.Zero);
+            foreach (IntPtr h in found)
+            {
+                int n;
+                if (!_seen.TryGetValue(h, out n)) n = 0;
+                // Первые 6 тиков - каждый тик, дальше - раз в ~450 мс, пока диалог открыт: сам диалог (IFileDialog) перекрашивает шапку
+                // системным акцентным цветом уже после показа, поэтому одноразовой покраски недостаточно.
+                if (n < 6 || (n % 3) == 0) Paint(h);
+                if (n < 1000000) _seen[h] = n + 1;
+            }
+            foreach (IntPtr k in new List<IntPtr>(_seen.Keys)) { if (!found.Contains(k)) _seen.Remove(k); }
+        }
+        catch {}
+    }
+
+    // capRgb, txtRgb - COLORREF (0x00BBGGRR).
+    public static void Install(int capRgb, int txtRgb)
+    {
+        try
+        {
+            if (_wh != IntPtr.Zero) return;
+            _cap = capRgb; _txt = txtRgb;
+            _wep = new WinEventProc(OnForeground);
+            _wh = SetWinEventHook(3, 3, IntPtr.Zero, _wep, (uint)Process.GetCurrentProcess().Id, 0, 0);   // EVENT_SYSTEM_FOREGROUND
+            _poll = new Timer();
+            _poll.Interval = 150;
+            _poll.Tick += delegate { Poll(); };
+            _poll.Start();
+        }
+        catch {}
+    }
+
+    private static void Paint(IntPtr h)
+    {
+        try
+        {
+            int cap = _cap, txt = _txt, brd = _cap, dark = 1;
+            if (DwmSetWindowAttribute(h, 20, ref dark, 4) != 0) DwmSetWindowAttribute(h, 19, ref dark, 4);
+            LastResult = DwmSetWindowAttribute(h, 35, ref cap, 4);   // DWMWA_CAPTION_COLOR
+            DwmSetWindowAttribute(h, 36, ref txt, 4);   // DWMWA_TEXT_COLOR
+            DwmSetWindowAttribute(h, 34, ref brd, 4);   // DWMWA_BORDER_COLOR
+        }
+        catch {}
+    }
+
+    private static void OnForeground(IntPtr hook, uint ev, IntPtr hwnd, int idObj, int idChild, uint thr, uint time)
+    {
+        try
+        {
+            if (hwnd == IntPtr.Zero || idObj != 0) return;
+            StringBuilder sb = new StringBuilder(64);
+            GetClassName(hwnd, sb, 64);
+            if (sb.ToString() != "#32770") return;
+            Paint(hwnd);
+            if (!_pend.Contains(hwnd)) _pend.Add(hwnd);
+            _step = 0;
+            if (_retry == null)
+            {
+                _retry = new Timer();
+                _retry.Tick += delegate
+                {
+                    try
+                    {
+                        foreach (IntPtr h in _pend.ToArray()) Paint(h);
+                        _step++;
+                        if (_step == 1) _retry.Interval = 350;
+                        else { _retry.Stop(); _pend.Clear(); }
+                    }
+                    catch { try { _retry.Stop(); } catch {} }
+                };
+            }
+            _retry.Stop();
+            _retry.Interval = 150;
+            _retry.Start();
+        }
+        catch {}
+    }
+}
+'@ -ErrorAction Stop
+    }
+    if ($null -ne $tbCap) { [ScDialogCaption]::Install($tbCap, $tbTxt) }
 } catch {}
 
 # Небольшое тематическое окно подтверждения (Да/Нет) в стиле самого
@@ -25411,6 +25618,8 @@ function Save-Configuration {
             "steamGridDbApiKey=$($global:steamGridDbApiKey)",
             "suggestGameLaunchers=$($global:suggestGameLaunchers)",
             "useExeIcons=$($global:useExeIcons)",
+            "newGameLangEnabled=$($global:newGameLangEnabled)",
+            "newGameLang=$($global:newGameLang)",
             "autoUpdateUpscalers=$($global:autoUpdateUpscalers)",
             "steamRestartMode=$($global:steamRestartMode)",
             "startupOpen=$($global:startupOpen)",
@@ -40903,6 +41112,8 @@ function Add-GameToSteamQuietly ($game) {
         try { Set-GameFolderForShortcut $finalExe $finalLaunchQ ([string]$game.Path) } catch {}
         # «Обновлять при добавлении»: апскейлеры новой игры — до версий, выбранных в Настройках.
         try { if (-not [bool]$script:romsModeEnabled) { Invoke-UpscalerAutoUpdateForNewGame ([string]$game.Path) } } catch {}
+        # «Язык игры - Для новых игр» (Настройки): язык в конфиге эмулятора новой игры.
+        try { if (-not [bool]$script:romsModeEnabled) { Invoke-NewGameLangApply $(if ($null -ne $chosenExe) { [string]$chosenExe.FullName } else { '' }) ([string]$game.Path) } } catch {}
 
         if (Test-CoversValid) {
             # Общее «по умолчанию» выключено - берём положение логотипа разработчика (PICS) по App ID найденной игры;
@@ -43672,6 +43883,11 @@ function Test-SgdbItemAnimated ($Item) {
     $tt = @()
     try { $tt = @($Item.types | Where-Object { $null -ne $_ }) } catch {}
     if ($tt -contains 'animated') { return $true }
+    # Сайт отдаёт для анимированных вариантов WebM-миниатюру, даже когда сам файл - APNG (mime image/png, адрес .png): это надёжный признак.
+    $ath = ''
+    try { $ath = [string]$Item.thumb } catch {}
+    if ($ath -eq '') { try { $ath = [string]$Item.grid_url_thumbnail } catch {} }
+    if ($ath -match '(?i)\.webm(\?|$)') { return $true }
     $am = ''; $au = ''
     try { $am = [string]$Item.mime } catch {}
     try { $au = [string]$Item.url } catch {}
@@ -45272,6 +45488,7 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
         $tt = @()
         try { $tt = @($it.types | Where-Object { $null -ne $_ }) } catch {}
         $isAnim = ($tt -contains 'animated')
+        if (-not $isAnim) { $isAnim = [bool](Test-SgdbItemAnimated $it) }
         if (-not $isAnim) {
             $am = ''; $au = ''
             try { $am = [string]$it.mime } catch {}
@@ -46229,6 +46446,7 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
         try { $tt=@($it.types | Where-Object { $null -ne $_ }) } catch {}
         $isAnim=($tt -contains 'animated')
         # Поля types может не быть (ответ API v2) или оно может не содержать 'animated': тогда определяем анимацию по формату файла.
+        if(-not $isAnim){ $isAnim=[bool](Test-SgdbItemAnimated $it) }
         if(-not $isAnim){
             $am=''; $au=''
             try { $am=[string]$it.mime } catch {}
@@ -52402,6 +52620,30 @@ function Add-EditorFrameControls($slots, $owner) {
     }
 }
 
+function Update-EditorLogoSpinnerBounds($logoSlot) {
+    # Спиннер загрузки логотипа ставится на место будущего логотипа (выбранное положение из состояния карточки; для ещё
+    # не загруженного логотипа берётся условная рамка 2:1, привязанная так же, как настоящий логотип).
+    # Размер фиксированный и не зависит от масштаба логотипа: вдвое меньше обычного спиннера обложки (56 -> 28).
+    # Слой остаётся прозрачным и прозрачным для мыши.
+    try {
+        if ($null -eq $logoSlot -or $null -eq $logoSlot.Loading) { return }
+        $hs = $logoSlot.ComposeHero
+        if ($null -eq $hs -or $null -eq $hs.Picture) { return }
+        $pb = $hs.Picture
+        $back = Get-EditorComposeBackRect $pb.Image $pb.ClientSize
+        if ($back.Width -le 0) { return }
+        $ph = [PSCustomObject]@{ Width = 2; Height = 1 }
+        $r = Get-EditorLogoRect $ph $back $hs.EditorState
+        if ($r.Width -le 0) { return }
+        $side = [int][math]::Ceiling(28.0 / 0.55)   # спиннер рисует дугу диаметром 55% стороны слоя
+        $cx = [double]$r.X + [double]$r.Width / 2.0
+        $cy = [double]$r.Y + [double]$r.Height / 2.0
+        $nb = New-Object System.Drawing.Rectangle -ArgumentList ([int][math]::Round($cx - $side / 2.0)), ([int][math]::Round($cy - $side / 2.0)), $side, $side
+        $sp = $logoSlot.Loading
+        if ($sp.Bounds -ne $nb) { $sp.Bounds = $nb }
+    } catch {}
+}
+
 function Set-EditorSlotLoading($slot, [bool]$loading) {
     try {
         if ($null -eq $slot) { return }
@@ -52410,12 +52652,25 @@ function Set-EditorSlotLoading($slot, [bool]$loading) {
             # Крест на время загрузки всегда прячем.
             try { $slot.Missing.Visible = $false; $slot.Picture.Visible = $true } catch {}
             if ($null -eq $slot.Loading) {
-                $spin = New-CoverSpinner $slot.Picture $steamUi.Accent 56
-                $spin.Dock = 'None'
-                $spin.Location = $slot.Picture.Location
-                $spin.Size = $slot.Picture.Size
-                $spin.BackColor = $steamUi.Input
-                $slot.Panel.Controls.Add($spin)
+                # В компоновке «Hero + логотип» панель слота Logo скрыта, и спиннер на ней не виден. Поэтому для логотипа
+                # спиннер кладём прозрачным слоем поверх превью Hero (клики проходят насквозь): пока грузится фон, его
+                # непрозрачный спиннер закрывает этот слой, а когда фон загрузился, а логотип ещё нет, крутится он.
+                $composeHero = $null
+                if ($script:LogoComposeEnabled) { try { if ($null -ne $slot.PSObject.Properties['ComposeHero']) { $composeHero = $slot.ComposeHero } } catch {} }
+                if ($null -ne $composeHero -and $null -ne $composeHero.Picture) {
+                    $spin = New-CoverSpinner $composeHero.Picture $steamUi.Accent 28
+                    $spin.Dock = 'None'
+                    $composeHero.Picture.Controls.Add($spin)
+                    $slot.Loading = $spin
+                    Update-EditorLogoSpinnerBounds $slot
+                } else {
+                    $spin = New-CoverSpinner $slot.Picture $steamUi.Accent 56
+                    $spin.Dock = 'None'
+                    $spin.Location = $slot.Picture.Location
+                    $spin.Size = $slot.Picture.Size
+                    $spin.BackColor = $steamUi.Input
+                    $slot.Panel.Controls.Add($spin)
+                }
                 $slot.Loading = $spin
             }
             Set-CoverSpinnerState $slot.Loading 'loading'
@@ -52454,7 +52709,11 @@ function Start-EditorLoading($slots, $form) {
                         # вообще: символ так и висел неподвижно.
                         $t = $this
                         foreach($slot in $t.Tag.Slots.Values) {
-                            if ($null -ne $slot.Loading) { Step-CoverSpinner $slot.Loading }
+                            if ($null -ne $slot.Loading) {
+                                # Спиннер логотипа стоит там, где будет сам логотип: положение и размер могут измениться во время загрузки.
+                                if ($null -ne $slot.PSObject.Properties['ComposeHero']) { Update-EditorLogoSpinnerBounds $slot }
+                                Step-CoverSpinner $slot.Loading
+                            }
                         }
                     } catch {}
                 })
@@ -59261,14 +59520,36 @@ $script:upscalerWorker = {
     }
     if ($mode -eq 'manifest') {
         try {
+            # Кэш моложе 6 часов - сеть не трогаем (раньше манифест качался и разбирался при каждом открытии настроек).
+            $cacheFile = [System.IO.Path]::Combine($root, 'manifest_slim.json')
+            if ([System.IO.File]::Exists($cacheFile)) {
+                $cfi = New-Object System.IO.FileInfo($cacheFile)
+                if ($cfi.Length -gt 1024 -and ([DateTime]::UtcNow - $cfi.LastWriteTimeUtc).TotalHours -lt 6) {
+                    $state['Ok'] = $true; $state['Done'] = $true
+                    return
+                }
+            }
             Add-Type -AssemblyName System.Web.Extensions
             $req = [System.Net.HttpWebRequest]::Create($url)
             $req.UserAgent = 'SteamCommander'
-            $req.Timeout = 30000
-            $req.ReadWriteTimeout = 60000
+            $req.Timeout = 15000
+            $req.ReadWriteTimeout = 15000
             $resp = $req.GetResponse()
-            $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)
-            try { $txt = $sr.ReadToEnd() } finally { $sr.Dispose(); $resp.Close() }
+            # Читаем блоками с общим лимитом 40 с и проверкой отмены: при медленном/режущем канале ReadToEnd мог висеть минутами
+            # и не давал процессу завершиться после закрытия окна.
+            $deadline = [DateTime]::UtcNow.AddSeconds(40)
+            $ms = New-Object System.IO.MemoryStream
+            try {
+                $rin = $resp.GetResponseStream()
+                $rbuf = New-Object byte[] 65536
+                while (($rn = $rin.Read($rbuf, 0, $rbuf.Length)) -gt 0) {
+                    if ($state['Cancel']) { throw 'cancelled' }
+                    if ([DateTime]::UtcNow -gt $deadline) { throw 'manifest download timeout' }
+                    $ms.Write($rbuf, 0, $rn)
+                }
+                $txt = [System.Text.Encoding]::UTF8.GetString($ms.ToArray())
+            } finally { $ms.Dispose(); $resp.Close() }
+            if ($state['Cancel']) { throw 'cancelled' }
             $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer
             $ser.MaxJsonLength = [int]::MaxValue
             $ser.RecursionLimit = 100
@@ -59293,8 +59574,11 @@ $script:upscalerWorker = {
             $tmp = [System.IO.Path]::Combine($root, 'manifest_slim.json.tmp')
             $dst = [System.IO.Path]::Combine($root, 'manifest_slim.json')
             # JSON пишем вручную: JavaScriptSerializer.Serialize падал на объектах, обёрнутых в PSObject
+            $jBad = [char[]](@(0..31) + 34 + 92)
             $jEsc = {
                 param($v)
+                $fs0 = [string]$v
+                if ($fs0.IndexOfAny($jBad) -lt 0) { return ('"' + $fs0 + '"') }
                 $sb2 = New-Object System.Text.StringBuilder
                 [void]$sb2.Append('"')
                 foreach ($ch in ([string]$v).ToCharArray()) {
@@ -60154,8 +60438,8 @@ function Add-UpscalerLibraryControls ($owner, $container) {
             $ctx.Timer.Stop()
             if ($null -ne $ctx.Run) {
                 $ctx.Run.State['Cancel'] = $true
-                try { $ctx.Run.Ps.Dispose() } catch {}
-                try { $ctx.Run.Rs.Dispose() } catch {}
+                # Dispose() синхронно ждёт остановки конвейера и вешал закрытие окна; BeginStop не блокирует.
+                try { [void]$ctx.Run.Ps.BeginStop($null, $null) } catch {}
             }
             $ctx.Timer.Dispose()
         } catch {}
@@ -60852,8 +61136,11 @@ function Show-ProgramSettingsDialog {
     }
     $originalSteamInstallPath = [string]$global:steamInstallPath
     $originalSteamUserId = [string]$global:steamUserId
+    $originalLanguage = [string]$global:language   # для отката, если язык переключили в окне, но не сохранили
     $originalSuggestGameLaunchers = [bool]$global:suggestGameLaunchers
     $originalUseExeIcons = [bool]$global:useExeIcons
+    $originalNewGameLangEnabled = [bool]$global:newGameLangEnabled
+    $originalNewGameLang = [string]$global:newGameLang
     $originalSteamRestartMode = [string]$global:steamRestartMode
     $originalStartupOpen = [string]$global:startupOpen
     # ВАЖНО: обработчики событий (Add_Click/Add_FormClosed) выполняются в дочерней
@@ -60905,6 +61192,11 @@ function Show-ProgramSettingsDialog {
     $settingsOwnerForm = $script:settingsOwnerOverride
     $settingsFromLib = $false
     try { $settingsFromLib = ($null -ne $settingsOwnerForm) -and (-not $settingsOwnerForm.IsDisposed) } catch {}
+    # Из библиотеки: если она в обычном (не развёрнутом) состоянии - настройки открываются ВМЕСТО неё (библиотека прячется,
+    # крестик закрывает программу). Если библиотека развёрнута на весь экран - настройки отдельным окном поверх неё,
+    # библиотеку не трогаем, крестик закрывает только настройки без сохранения.
+    $settingsReplaceLib = $false
+    try { $settingsReplaceLib = $settingsFromLib -and ($settingsOwnerForm.WindowState -eq [System.Windows.Forms.FormWindowState]::Normal) } catch {}
     $mainFormWasVisible = (-not $settingsFromLib) -and ($form -ne $null) -and $form.Visible
     # Бесшовный переход (как у библиотеки): главное окно не прячем, а настройки открываем поверх него —
     # окно настроек строится невидимым (Opacity = 0), затем в Add_Shown появляется ровно по центру главного,
@@ -61317,10 +61609,59 @@ function Show-ProgramSettingsDialog {
     $dlg.Controls.Add($pnlUpscalers)
     try { Add-UpscalerLibraryControls $dlg $pnlUpscalers } catch { try { Write-LauncherLog ('Add-UpscalerLibraryControls: ' + $_.Exception.Message) } catch {} }
 
+    # ---- Геометрия левого блока полей (Steam / EXE / Язык игры / API-ключи) ----
+    # Правый край блока — правый край левой колонки (граница таблицы бэкапов и кнопки «папка языков»):
+    # кнопки справа (папка/обновить) прижаты к нему, поля заканчиваются перед ними.
+    # Левый край полей — по самой длинной подписи среди ВСЕХ языков интерфейса (включая пользовательские .lang)
+    # плюс место под значок состояния перед полем; так подписи не залезают на поля ни на одном языке.
+    $stColRight = [int]$script:settingsLeftColumnWidth
+    $stBtnW = 28
+    $stBtnX = $stColRight - $stBtnW
+    $stFieldRight = $stBtnX - 8
+    $stBadgeZone = 26
+    $stFontLbl = New-Object System.Drawing.Font('Segoe UI', 9)
+    $stFontHdr = New-Object System.Drawing.Font('Segoe UI Semibold', 10.5)
+    $stMeasureAll = {
+        param([string]$Key, $Font)
+        $mx = 0
+        try {
+            $mf = [System.Windows.Forms.TextFormatFlags]::NoPadding -bor [System.Windows.Forms.TextFormatFlags]::SingleLine
+            foreach ($lc in @($script:I18n.Keys)) {
+                $tbl = $script:I18n[$lc]
+                if ($null -ne $tbl -and $tbl.ContainsKey($Key)) {
+                    $tw = [System.Windows.Forms.TextRenderer]::MeasureText([string]$tbl[$Key], $Font, (New-Object System.Drawing.Size(1000, 40)), $mf).Width
+                    if ($tw -gt $mx) { $mx = $tw }
+                }
+            }
+        } catch {}
+        return [int]$mx
+    }
+    $stSlack = 6
+    $stWBadgeLbl = [Math]::Max([int](& $stMeasureAll 'set_steam_folder' $stFontLbl), [int](& $stMeasureAll 'set_profile' $stFontLbl))
+    $stWBadgeLbl = [Math]::Max($stWBadgeLbl, [System.Windows.Forms.TextRenderer]::MeasureText('SteamGridDB', $stFontLbl).Width)
+    $stWPlainLbl = [Math]::Max([int](& $stMeasureAll 'set_region' $stFontLbl), [int](& $stMeasureAll 'set_steam_restart' $stFontLbl))
+    $stWHdrLbl = [Math]::Max([int](& $stMeasureAll 'set_exe_filter' $stFontHdr), [int](& $stMeasureAll 'set_game_lang' $stFontHdr))
+    $stFieldX = [int][Math]::Max(120, [Math]::Max(20 + $stWBadgeLbl + $stSlack + $stBadgeZone, [Math]::Max(20 + $stWPlainLbl + $stSlack + 10, 20 + $stWHdrLbl + $stSlack + 10)))
+    $stFieldW = $stFieldRight - $stFieldX
+    $stHintW = $stColRight - $stFieldX
+    $stLblWPlain = $stFieldX - 20 - 6
+    $stLblWBadge = $stFieldX - 20 - ($stBadgeZone + 2)
+    $stBadgeX = $stFieldX - 24
+    # Ряд EXE: две галочки; вторая — так, чтобы обе подписи (на любом языке) помещались.
+    $stW1 = [int](& $stMeasureAll 'set_offer_launchers' $stFontLbl)
+    $stW2 = [int](& $stMeasureAll 'set_use_exe_icons' $stFontLbl)
+    $stChk2X = [int][Math]::Max(($stFieldX + 26 + $stW1 + 16), ($stColRight - (26 + $stW2 + $stSlack)))
+    $stLbl1W = $stChk2X - 4 - ($stFieldX + 26)
+    $stLbl2W = $stColRight - ($stChk2X + 26)
+    # Ряд «Язык игры»: список языка прижат к правому краю полей, подпись галочки — между галочкой и списком.
+    $stGlComboW = 126
+    $stGlComboX = $stFieldRight - $stGlComboW
+    $stGlChkLblW = $stGlComboX - 4 - ($stFieldX + 26)
+
     $steamPathLabel = New-Object System.Windows.Forms.Label
     $steamPathLabel.Text = (T 'set_steam_folder')
     $steamPathLabel.Location = New-Object System.Drawing.Point(20, 92)
-    $steamPathLabel.Size = New-Object System.Drawing.Size(80, 28)
+    $steamPathLabel.Size = New-Object System.Drawing.Size($stLblWBadge, 28)
     $steamPathLabel.ForeColor = $steamUi.Muted
     $steamPathLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
     $dlg.Controls.Add($steamPathLabel)
@@ -61328,7 +61669,7 @@ function Show-ProgramSettingsDialog {
     # Значок ошибки — красный !, если папка Steam не найдена (или в ней нет
     # steam.exe). Тот же значок, что используется для ключей API, стоит
     # непосредственно перед полем ввода и обновляется вживую при правке пути.
-    $steamPathValidationBadge = New-ConfidenceBadge $dlg 96 97
+    $steamPathValidationBadge = New-ConfidenceBadge $dlg $stBadgeX 97
 
     # Текст в однострочных полях: отступ слева как у выпадающих списков (≈12 px) и по центру по вертикали.
     # У TextBox с AutoSize = $false текст прижат к верху, поэтому высоту ставим по шрифту и центрируем в панели.
@@ -61342,8 +61683,8 @@ function Show-ProgramSettingsDialog {
     }
 
     $steamPathPanel = New-Object System.Windows.Forms.Panel
-    $steamPathPanel.Location = New-Object System.Drawing.Point(120, 92)
-    $steamPathPanel.Size = New-Object System.Drawing.Size(300, 28)
+    $steamPathPanel.Location = New-Object System.Drawing.Point($stFieldX, 92)
+    $steamPathPanel.Size = New-Object System.Drawing.Size($stFieldW, 28)
     $steamPathPanel.BackColor = $steamUi.Input
     $steamPathPanel.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
     $dlg.Controls.Add($steamPathPanel)
@@ -61361,7 +61702,7 @@ function Show-ProgramSettingsDialog {
     & $centerFieldText $txtSteamPath $steamPathPanel
 
     $btnBrowseSteamPath = New-Object System.Windows.Forms.Button
-    $btnBrowseSteamPath.Location = New-Object System.Drawing.Point(428, 92)
+    $btnBrowseSteamPath.Location = New-Object System.Drawing.Point($stBtnX, 92)
     $btnBrowseSteamPath.Size = New-Object System.Drawing.Size(90, 28)
     Set-BrowseIconButton $btnBrowseSteamPath
     $btnBrowseSteamPath.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
@@ -61374,18 +61715,18 @@ function Show-ProgramSettingsDialog {
     $steamProfileLabel = New-Object System.Windows.Forms.Label
     $steamProfileLabel.Text = (T 'set_profile')
     $steamProfileLabel.Location = New-Object System.Drawing.Point(20, 132)
-    $steamProfileLabel.Size = New-Object System.Drawing.Size(80, 28)
+    $steamProfileLabel.Size = New-Object System.Drawing.Size($stLblWBadge, 28)
     $steamProfileLabel.ForeColor = $steamUi.Muted
     $steamProfileLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
     $dlg.Controls.Add($steamProfileLabel)
 
     # Тот же значок ошибки, что и у пути Steam — показывается, если профиль
     # не выбран или выбранный userdata-профиль не найден на диске.
-    $steamProfileValidationBadge = New-ConfidenceBadge $dlg 96 137
+    $steamProfileValidationBadge = New-ConfidenceBadge $dlg $stBadgeX 137
 
     $pnlSteamProfile = New-Object System.Windows.Forms.Panel
-    $pnlSteamProfile.Location = New-Object System.Drawing.Point(120, 132)
-    $pnlSteamProfile.Size = New-Object System.Drawing.Size(300, 28)
+    $pnlSteamProfile.Location = New-Object System.Drawing.Point($stFieldX, 132)
+    $pnlSteamProfile.Size = New-Object System.Drawing.Size($stFieldW, 28)
     $pnlSteamProfile.BackColor = $steamUi.Input
     $pnlSteamProfile.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
     $dlg.Controls.Add($pnlSteamProfile)
@@ -61437,14 +61778,14 @@ function Show-ProgramSettingsDialog {
     $steamRegionLabel = New-Object System.Windows.Forms.Label
     $steamRegionLabel.Text = (T 'set_region')
     $steamRegionLabel.Location = New-Object System.Drawing.Point(20, 166)
-    $steamRegionLabel.Size = New-Object System.Drawing.Size(92, 28)
+    $steamRegionLabel.Size = New-Object System.Drawing.Size($stLblWPlain, 28)
     $steamRegionLabel.ForeColor = $steamUi.Muted
     $steamRegionLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
     $dlg.Controls.Add($steamRegionLabel)
 
     $pnlSteamRegion = New-Object System.Windows.Forms.Panel
-    $pnlSteamRegion.Location = New-Object System.Drawing.Point(120, 166)
-    $pnlSteamRegion.Size = New-Object System.Drawing.Size(300, 28)
+    $pnlSteamRegion.Location = New-Object System.Drawing.Point($stFieldX, 166)
+    $pnlSteamRegion.Size = New-Object System.Drawing.Size($stFieldW, 28)
     $pnlSteamRegion.BackColor = $steamUi.Input
     $pnlSteamRegion.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
     $dlg.Controls.Add($pnlSteamRegion)
@@ -61502,8 +61843,8 @@ function Show-ProgramSettingsDialog {
     # раньше использовалась подпись выбранного профиля на этом месте.
     $steamProfileHint = New-Object System.Windows.Forms.Label
     $steamProfileHint.Text = ''
-    $steamProfileHint.Location = New-Object System.Drawing.Point(120, 194)
-    $steamProfileHint.Size = New-Object System.Drawing.Size(400, 0)
+    $steamProfileHint.Location = New-Object System.Drawing.Point($stFieldX, 194)
+    $steamProfileHint.Size = New-Object System.Drawing.Size($stHintW, 0)
     $steamProfileHint.ForeColor = $steamUi.Accent
     $steamProfileHint.Visible = $false
     $dlg.Controls.Add($steamProfileHint)
@@ -61513,7 +61854,7 @@ function Show-ProgramSettingsDialog {
     # CheckBox здесь не используем, потому что его системная галочка выглядит бледно
     # и отличается от основной галочки программы.
     $chkSuggestLaunchers = New-Object System.Windows.Forms.Panel
-    $chkSuggestLaunchers.Location = New-Object System.Drawing.Point(120, 245)
+    $chkSuggestLaunchers.Location = New-Object System.Drawing.Point($stFieldX, 245)
     $chkSuggestLaunchers.Size = New-Object System.Drawing.Size(22, 22)
     $chkSuggestLaunchers.BackColor = $steamUi.Bg
     $chkSuggestLaunchers.Cursor = [System.Windows.Forms.Cursors]::Hand
@@ -61541,7 +61882,7 @@ function Show-ProgramSettingsDialog {
     $exeFilterLabel = New-Object System.Windows.Forms.Label
     $exeFilterLabel.Text = (T 'set_exe_filter')
     $exeFilterLabel.Location = New-Object System.Drawing.Point(20, 240)
-    $exeFilterLabel.Size = New-Object System.Drawing.Size(92, 32)
+    $exeFilterLabel.Size = New-Object System.Drawing.Size($stLblWPlain, 32)
     # Подпись «EXE» выделена как заголовки разделов («Steam», «API-ключи»): акцентный синий, тот же шрифт.
     $exeFilterLabel.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 10.5)
     $exeFilterLabel.ForeColor = $steamUi.Accent
@@ -61550,8 +61891,8 @@ function Show-ProgramSettingsDialog {
 
     $chkSuggestLaunchersLabel = New-Object System.Windows.Forms.Label
     $chkSuggestLaunchersLabel.Text = (T 'set_offer_launchers')
-    $chkSuggestLaunchersLabel.Location = New-Object System.Drawing.Point(146, 240)
-    $chkSuggestLaunchersLabel.Size = New-Object System.Drawing.Size(170, 32)
+    $chkSuggestLaunchersLabel.Location = New-Object System.Drawing.Point(($stFieldX + 26), 240)
+    $chkSuggestLaunchersLabel.Size = New-Object System.Drawing.Size($stLbl1W, 32)
     $chkSuggestLaunchersLabel.ForeColor = $steamUi.Muted
     $chkSuggestLaunchersLabel.BackColor = $steamUi.Bg
     $chkSuggestLaunchersLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
@@ -61571,7 +61912,7 @@ function Show-ProgramSettingsDialog {
     # Вторая галочка в блоке EXE: брать иконки игр из самого EXE (а не из Steam).
     # Оформление и логика те же, что у галочки «Предлагать лаунчеры» выше.
     $chkUseExeIcons = New-Object System.Windows.Forms.Panel
-    $chkUseExeIcons.Location = New-Object System.Drawing.Point(320, 245)
+    $chkUseExeIcons.Location = New-Object System.Drawing.Point($stChk2X, 245)
     $chkUseExeIcons.Size = New-Object System.Drawing.Size(22, 22)
     $chkUseExeIcons.BackColor = $steamUi.Bg
     $chkUseExeIcons.Cursor = [System.Windows.Forms.Cursors]::Hand
@@ -61597,8 +61938,8 @@ function Show-ProgramSettingsDialog {
 
     $chkUseExeIconsLabel = New-Object System.Windows.Forms.Label
     $chkUseExeIconsLabel.Text = (T 'set_use_exe_icons')
-    $chkUseExeIconsLabel.Location = New-Object System.Drawing.Point(346, 240)
-    $chkUseExeIconsLabel.Size = New-Object System.Drawing.Size(174, 32)
+    $chkUseExeIconsLabel.Location = New-Object System.Drawing.Point(($stChk2X + 26), 240)
+    $chkUseExeIconsLabel.Size = New-Object System.Drawing.Size($stLbl2W, 32)
     $chkUseExeIconsLabel.ForeColor = $steamUi.Muted
     $chkUseExeIconsLabel.BackColor = $steamUi.Bg
     $chkUseExeIconsLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
@@ -61623,15 +61964,15 @@ function Show-ProgramSettingsDialog {
     $steamRestartLabel = New-Object System.Windows.Forms.Label
     $steamRestartLabel.Text = (T 'set_steam_restart')
     $steamRestartLabel.Location = New-Object System.Drawing.Point(20, 204)
-    $steamRestartLabel.Size = New-Object System.Drawing.Size(92, 28)
+    $steamRestartLabel.Size = New-Object System.Drawing.Size($stLblWPlain, 28)
     $steamRestartLabel.ForeColor = $steamUi.Muted
     $steamRestartLabel.BackColor = $steamUi.Bg
     $steamRestartLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
     $dlg.Controls.Add($steamRestartLabel)
 
     $pnlSteamRestart = New-Object System.Windows.Forms.Panel
-    $pnlSteamRestart.Location = New-Object System.Drawing.Point(120, 204)
-    $pnlSteamRestart.Size = New-Object System.Drawing.Size(300, 28)
+    $pnlSteamRestart.Location = New-Object System.Drawing.Point($stFieldX, 204)
+    $pnlSteamRestart.Size = New-Object System.Drawing.Size($stFieldW, 28)
     $pnlSteamRestart.BackColor = $steamUi.Input
     $pnlSteamRestart.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
     $dlg.Controls.Add($pnlSteamRestart)
@@ -61670,9 +62011,140 @@ function Show-ProgramSettingsDialog {
         } finally { $bgBrush.Dispose(); $textBrush.Dispose() }
     })
 
+    # «Язык игры» (между блоком EXE и API-ключами): галочка включает смену языка у НОВЫХ добавляемых игр,
+    # список языка активен только при включённой галочке. По умолчанию выбран язык интерфейса программы.
+    $glRowTop = 276
+    $glState = @{ Touched = $false; Loading = $true }
+    $lblNewGameLang = New-Object System.Windows.Forms.Label
+    $lblNewGameLang.Text = (T 'set_game_lang')
+    $lblNewGameLang.Location = New-Object System.Drawing.Point(20, $glRowTop)
+    $lblNewGameLang.Size = New-Object System.Drawing.Size($stLblWPlain, 28)
+    # Подпись «Язык игры» оформлена как заголовки блоков («EXE», «API-ключи»): акцентный синий, тот же шрифт.
+    $lblNewGameLang.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 10.5)
+    $lblNewGameLang.ForeColor = $steamUi.Accent
+    $lblNewGameLang.BackColor = $steamUi.Bg
+    $lblNewGameLang.AutoEllipsis = $true
+    $lblNewGameLang.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+    $dlg.Controls.Add($lblNewGameLang)
+
+    $chkNewGameLang = New-Object System.Windows.Forms.Panel
+    $chkNewGameLang.Location = New-Object System.Drawing.Point($stFieldX, ($glRowTop + 3))
+    $chkNewGameLang.Size = New-Object System.Drawing.Size(22, 22)
+    $chkNewGameLang.BackColor = $steamUi.Bg
+    $chkNewGameLang.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $chkNewGameLang.Tag = [bool]$global:newGameLangEnabled
+    $chkNewGameLang.Add_Paint({
+        param($sender, $e)
+        $checked = [bool]$sender.Tag
+        $cbRect = New-Object System.Drawing.Rectangle(4, 4, 14, 14)
+        if ($checked) {
+            $cbBg = New-Object System.Drawing.SolidBrush($steamUi.Accent)
+            $e.Graphics.FillRectangle($cbBg, $cbRect)
+            $cbBg.Dispose()
+            $checkPen = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 1.6)
+            $e.Graphics.DrawLine($checkPen, $cbRect.X + 3, $cbRect.Y + 7, $cbRect.X + 6, $cbRect.Y + 10)
+            $e.Graphics.DrawLine($checkPen, $cbRect.X + 6, $cbRect.Y + 10, $cbRect.X + 11, $cbRect.Y + 3)
+            $checkPen.Dispose()
+        } else {
+            $cbPen = New-Object System.Drawing.Pen($steamUi.Muted, 1.2)
+            $e.Graphics.DrawRectangle($cbPen, $cbRect)
+            $cbPen.Dispose()
+        }
+    })
+    $dlg.Controls.Add($chkNewGameLang)
+
+    $chkNewGameLangLabel = New-Object System.Windows.Forms.Label
+    $chkNewGameLangLabel.Text = (T 'set_game_lang_chk')
+    $chkNewGameLangLabel.Location = New-Object System.Drawing.Point(($stFieldX + 26), $glRowTop)
+    $chkNewGameLangLabel.Size = New-Object System.Drawing.Size($stGlChkLblW, 28)
+    $chkNewGameLangLabel.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $chkNewGameLangLabel.ForeColor = $steamUi.Muted
+    $chkNewGameLangLabel.BackColor = $steamUi.Bg
+    $chkNewGameLangLabel.AutoEllipsis = $true
+    $chkNewGameLangLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+    $chkNewGameLangLabel.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $dlg.Controls.Add($chkNewGameLangLabel)
+
+    $pnlNewGameLang = New-Object System.Windows.Forms.Panel
+    $pnlNewGameLang.Location = New-Object System.Drawing.Point($stGlComboX, $glRowTop)
+    $pnlNewGameLang.Size = New-Object System.Drawing.Size($stGlComboW, 28)
+    $pnlNewGameLang.BackColor = $steamUi.Input
+    $pnlNewGameLang.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
+    $dlg.Controls.Add($pnlNewGameLang)
+
+    $cmbNewGameLang = New-Object SmartExeComboBox
+    $cmbNewGameLang.Dock = [System.Windows.Forms.DockStyle]::Fill
+    $cmbNewGameLang.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
+    $cmbNewGameLang.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
+    $cmbNewGameLang.CustomDropDown = $true
+    $cmbNewGameLang.ItemHeight = 20
+    $cmbNewGameLang.BackColor = $steamUi.Input
+    $cmbNewGameLang.ForeColor = $steamUi.Text
+    $cmbNewGameLang.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+    try { $cmbNewGameLang.BorderColor = $steamUi.Input } catch {}
+    $cmbNewGameLang.IntegralHeight = $false
+    $glCodes = New-Object System.Collections.ArrayList
+    foreach ($glItem in $script:GameLangList) { [void]$cmbNewGameLang.Items.Add([string]$glItem.Name); [void]$glCodes.Add([string]$glItem.Code) }
+    $cmbNewGameLang.Tag = $glCodes
+    $glStartIdx = $glCodes.IndexOf([string](Get-NewGameLangCode))
+    if ($glStartIdx -lt 0) { $glStartIdx = 0 }
+    $cmbNewGameLang.SelectedIndex = $glStartIdx
+    $pnlNewGameLang.Controls.Add($cmbNewGameLang)
+    # Недоступное состояние: Enabled не трогаем (Windows рисует отключённый комбобокс светлым), используем Dim.
+    $setNewGameLangState = {
+        param([bool]$On)
+        Set-SCFrameComboState $cmbNewGameLang $pnlNewGameLang $On
+    }
+    $cmbNewGameLang.Add_DrawItem({
+        param($sender,$e)
+        if($e.Index -lt 0){ return }
+        $isSelected = (($e.State -band [System.Windows.Forms.DrawItemState]::Selected) -ne 0)
+        $bg = if($isSelected){ $steamUi.Selected } else { $steamUi.Input }
+        $fg = if($isSelected){ [System.Drawing.Color]::White } else { $steamUi.Text }
+        if ($sender.Dim) { $bg = $sender.BackColor; $fg = $sender.DimColor }
+        $bgBrush = New-Object System.Drawing.SolidBrush($bg)
+        try {
+            $e.Graphics.FillRectangle($bgBrush,$e.Bounds)
+            $ctFlags = [System.Windows.Forms.TextFormatFlags]::Left -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor [System.Windows.Forms.TextFormatFlags]::NoPadding -bor [System.Windows.Forms.TextFormatFlags]::SingleLine
+            $ctRect = New-Object System.Drawing.Rectangle(($e.Bounds.X + 12), $e.Bounds.Y, [Math]::Max(10, $e.Bounds.Width - 12 - 4), $e.Bounds.Height)
+            [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string]$sender.Items[$e.Index], $sender.Font, $ctRect, $fg, $ctFlags)
+        } finally { $bgBrush.Dispose() }
+    })
+    # Явный выбор языка пользователем запоминается; пока он не менял список, сохраняется «язык интерфейса» (пусто).
+    $cmbNewGameLang.Add_SelectedIndexChanged({ if (-not [bool]$glState.Loading) { $glState.Touched = $true } })
+    $glState.Loading = $false
+    & $setNewGameLangState ([bool]$chkNewGameLang.Tag)
+    $toggleNewGameLang = {
+        $chkNewGameLang.Tag = -not [bool]$chkNewGameLang.Tag
+        $chkNewGameLang.Invalidate()
+        & $setNewGameLangState ([bool]$chkNewGameLang.Tag)
+    }
+    $chkNewGameLang.Add_Click($toggleNewGameLang)
+    $chkNewGameLangLabel.Add_Click($toggleNewGameLang)
+    # Смена языка интерфейса меняет и «Язык игры» (если галочка включена). После этого язык можно выбрать вручную любой другой.
+    $cmbLanguage.Add_SelectionChangeCommitted({
+        try {
+            if (-not [bool]$chkNewGameLang.Tag) { return }
+            $li = $cmbLanguage.SelectedIndex
+            if ($li -lt 0 -or $li -ge $script:languageList.Count) { return }
+            $steamCode = ([string]$script:languageList[$li].Steam).Trim().ToLowerInvariant()
+            if ([string]::IsNullOrWhiteSpace($steamCode)) { return }
+            $gi = $glCodes.IndexOf($steamCode)
+            if ($gi -lt 0) { return }
+            if ($cmbNewGameLang.SelectedIndex -eq $gi) { return }
+            # Программная смена не считается выбором пользователя: пока он список не трогал, остаётся «язык интерфейса» (пусто).
+            $glWasTouched = [bool]$glState.Touched
+            $glState.Loading = $true
+            try { $cmbNewGameLang.SelectedIndex = $gi } finally { $glState.Loading = $false }
+            $glState.Touched = $glWasTouched
+            try { $cmbNewGameLang.Invalidate(); $pnlNewGameLang.Invalidate() } catch {}
+        } catch {}
+    })
+    foreach ($tipCtl in @($lblNewGameLang, $chkNewGameLang, $chkNewGameLangLabel)) { try { $langToolTip.SetToolTip($tipCtl, (T 'set_game_lang_tip')) } catch {} }
+
     $section = New-Object System.Windows.Forms.Label
     $section.Text = (T 'api_keys_section')
-    $section.Location = New-Object System.Drawing.Point(20, 282)
+    $section.Location = New-Object System.Drawing.Point(20, 316)
     $section.Size = New-Object System.Drawing.Size(500, 25)
     $section.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 10.5)
     $section.ForeColor = $steamUi.Accent
@@ -61681,7 +62153,7 @@ function Show-ProgramSettingsDialog {
     $keyLabel = New-Object System.Windows.Forms.Label
     $keyLabel.Text = 'SteamGridDB'
     $keyLabel.Location = New-Object System.Drawing.Point(20, 316)
-    $keyLabel.Size = New-Object System.Drawing.Size(78, 28)
+    $keyLabel.Size = New-Object System.Drawing.Size($stLblWBadge, 28)
     $keyLabel.ForeColor = $steamUi.Muted
     $keyLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
     $dlg.Controls.Add($keyLabel)
@@ -61689,11 +62161,11 @@ function Show-ProgramSettingsDialog {
     # Значок состояния API-ключа — точно такой же, как в карточке игры:
     # зелёная галочка для валидного ключа, красный ! для невалидного.
     # Он находится непосредственно перед полем ввода.
-    $apiKeyValidationBadge = New-ConfidenceBadge $dlg 96 321
+    $apiKeyValidationBadge = New-ConfidenceBadge $dlg $stBadgeX 321
 
     $keyPanel = New-Object System.Windows.Forms.Panel
-    $keyPanel.Location = New-Object System.Drawing.Point(120, 316)
-    $keyPanel.Size = New-Object System.Drawing.Size(300, 28)
+    $keyPanel.Location = New-Object System.Drawing.Point($stFieldX, 316)
+    $keyPanel.Size = New-Object System.Drawing.Size($stFieldW, 28)
     $keyPanel.BackColor = $steamUi.Input
     $keyPanel.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
     $dlg.Controls.Add($keyPanel)
@@ -61785,8 +62257,8 @@ function Show-ProgramSettingsDialog {
     # Видна только пока поле пустое; когда ключ введён — состояние показывает
     # значок рядом с полем (см. $applySettingsLayout ниже).
     $hint = New-Object System.Windows.Forms.LinkLabel
-    $hint.Location = New-Object System.Drawing.Point(120, 348)
-    $hint.Size = New-Object System.Drawing.Size(400, 30)
+    $hint.Location = New-Object System.Drawing.Point($stFieldX, 348)
+    $hint.Size = New-Object System.Drawing.Size($stHintW, 30)
     $hint.Font = New-Object System.Drawing.Font('Segoe UI', 8.5)
     $hint.ForeColor = $steamUi.Muted
     $hint.LinkColor = $steamUi.Accent
@@ -61815,17 +62287,17 @@ function Show-ProgramSettingsDialog {
     $swKeyLabel = New-Object System.Windows.Forms.Label
     $swKeyLabel.Text = 'Steam'
     $swKeyLabel.Location = New-Object System.Drawing.Point(20, 404)
-    $swKeyLabel.Size = New-Object System.Drawing.Size(78, 28)
+    $swKeyLabel.Size = New-Object System.Drawing.Size($stLblWBadge, 28)
     $swKeyLabel.ForeColor = $steamUi.Muted
     $swKeyLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
     $dlg.Controls.Add($swKeyLabel)
     try { $langToolTip.SetToolTip($swKeyLabel, (T 'sw_section')) } catch {}
 
-    $swKeyValidationBadge = New-ConfidenceBadge $dlg 96 349
+    $swKeyValidationBadge = New-ConfidenceBadge $dlg $stBadgeX 349
 
     $swKeyPanel = New-Object System.Windows.Forms.Panel
-    $swKeyPanel.Location = New-Object System.Drawing.Point(120, 404)
-    $swKeyPanel.Size = New-Object System.Drawing.Size(300, 28)
+    $swKeyPanel.Location = New-Object System.Drawing.Point($stFieldX, 404)
+    $swKeyPanel.Size = New-Object System.Drawing.Size($stFieldW, 28)
     $swKeyPanel.BackColor = $steamUi.Input
     $swKeyPanel.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
     $dlg.Controls.Add($swKeyPanel)
@@ -61931,8 +62403,8 @@ function Show-ProgramSettingsDialog {
     # Пока поле ключа пустое, под ним стоит подсказка по ключу; когда ключ введён,
     # на её месте показывается строка состояния локальной базы ($dbStatusLabel).
     $swHint = New-Object System.Windows.Forms.LinkLabel
-    $swHint.Location = New-Object System.Drawing.Point(120, 436)
-    $swHint.Size = New-Object System.Drawing.Size(400, 52)
+    $swHint.Location = New-Object System.Drawing.Point($stFieldX, 436)
+    $swHint.Size = New-Object System.Drawing.Size($stHintW, 52)
     $swHint.Font = New-Object System.Drawing.Font('Segoe UI', 8.5)
     $swHint.ForeColor = $steamUi.Muted
     $swHint.LinkColor = $steamUi.Accent
@@ -61955,7 +62427,7 @@ function Show-ProgramSettingsDialog {
     $btnUpdateDb = New-Object System.Windows.Forms.Button
     $btnUpdateDb.Text = ''
     $btnUpdateDb.Padding = New-Object System.Windows.Forms.Padding(0)
-    $btnUpdateDb.Location = New-Object System.Drawing.Point(428, 344)
+    $btnUpdateDb.Location = New-Object System.Drawing.Point($stBtnX, 344)
     $btnUpdateDb.Size = New-Object System.Drawing.Size(28, 28)
     $btnUpdateDb.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
     $btnUpdateDb.FlatAppearance.BorderColor = $steamUi.Border
@@ -62019,8 +62491,8 @@ function Show-ProgramSettingsDialog {
     # Стоит вплотную под полем Steam Web API-ключа (там же, где подсказка $swHint;
     # что из двух видно, решает $applySettingsLayout). Текст прижат к верху,
     # чтобы не «проваливаться» вниз от поля.
-    $dbStatusLabel.Location = New-Object System.Drawing.Point(120, 436)
-    $dbStatusLabel.Size = New-Object System.Drawing.Size(400, 18)
+    $dbStatusLabel.Location = New-Object System.Drawing.Point($stFieldX, 436)
+    $dbStatusLabel.Size = New-Object System.Drawing.Size($stHintW, 18)
     $dbStatusLabel.Font = New-Object System.Drawing.Font('Segoe UI', 8.5)
     $dbStatusLabel.ForeColor = $steamUi.Muted
     $dbStatusLabel.AutoEllipsis = $true
@@ -62412,10 +62884,11 @@ function Show-ProgramSettingsDialog {
         $hint.Visible = $sgEmpty
 
         # Ряд SteamGridDB — на постоянном месте; ряд Steam сдвигается вслед за подсказкой под ним.
-        $sgTop = 316
+        $sgTop = 350
         $swTop = if ($sgEmpty) { $sgTop + 30 + $hint.Height + 4 } else { $sgTop + 34 }
         $keyLabel.Top = $sgTop
         $keyPanel.Top = $sgTop
+        $apiKeyValidationBadge.Top = $sgTop + 5
         $hint.Top = $sgTop + 30
 
         $swKeyLabel.Top = $swTop
@@ -62969,6 +63442,10 @@ function Show-ProgramSettingsDialog {
             $launchersSettingChanged = ([bool]$global:suggestGameLaunchers -ne [bool]$chkSuggestLaunchers.Tag)
             $global:suggestGameLaunchers = [bool]$chkSuggestLaunchers.Tag
             $global:useExeIcons = [bool]$chkUseExeIcons.Tag
+            $global:newGameLangEnabled = [bool]$chkNewGameLang.Tag
+            try {
+                if ([bool]$glState.Touched -and $cmbNewGameLang.SelectedIndex -ge 0) { $global:newGameLang = [string]$glCodes[$cmbNewGameLang.SelectedIndex] }
+            } catch {}
             try { if ($null -ne $script:upscalerAutoChk) { $global:autoUpdateUpscalers = [bool]$script:upscalerAutoChk.Tag } } catch {}
             try { if ($null -ne $script:saveFolderState) { $global:saveBackupFolderPath = ([string]$script:saveFolderState.Path).Trim() } } catch {}
             $global:steamRestartMode = $(if ($cmbSteamRestart.SelectedIndex -eq 1) { 'manual' } else { 'auto' })
@@ -63084,9 +63561,27 @@ function Show-ProgramSettingsDialog {
             $dlg.Opacity = 1
             try { $form.Opacity = 0; $form.UseWaitCursor = $false } catch {}
         } elseif ($settingsFromLib) {
-            # Из библиотеки главное окно не трогаем: окно уже отрисовано (Invoke-PaintNow выше) - просто проявляем его.
+            if ($settingsReplaceLib) {
+                # Вместо библиотеки: встаём ровно на её место (если размеры разные - по центру), затем одним кадром прячем её.
+                try {
+                    $lb = $settingsOwnerForm.Bounds
+                    if ($dlg.Width -eq $lb.Width -and $dlg.Height -eq $lb.Height) {
+                        $dlg.Location = $lb.Location
+                    } else {
+                        $waL = [System.Windows.Forms.Screen]::FromControl($settingsOwnerForm).WorkingArea
+                        $lx = [int]($lb.Left + ($lb.Width - $dlg.Width) / 2)
+                        $ly = [int]($lb.Top + ($lb.Height - $dlg.Height) / 2)
+                        if (($lx + $dlg.Width) -gt $waL.Right) { $lx = $waL.Right - $dlg.Width }
+                        if (($ly + $dlg.Height) -gt $waL.Bottom) { $ly = $waL.Bottom - $dlg.Height }
+                        if ($lx -lt $waL.Left) { $lx = $waL.Left }
+                        if ($ly -lt $waL.Top) { $ly = $waL.Top }
+                        $dlg.Location = New-Object System.Drawing.Point($lx, $ly)
+                    }
+                } catch {}
+            }
             try { Invoke-PaintNow $dlg } catch {}
             $dlg.Opacity = 1
+            if ($settingsReplaceLib) { try { $settingsOwnerForm.Opacity = 0 } catch {} }
         }
         try {
             $txtKey.SelectionLength = 0
@@ -63118,16 +63613,24 @@ function Show-ProgramSettingsDialog {
     })
 
     $dlg.Add_FormClosing({
-        if ($settingsSeamless) {
-            # Настройки — тот же экран программы, что и главное окно: крестик/Alt+F4 закрывает программу целиком
-            # (как в библиотеке). Кнопки «Сохранить»/«Отмена» и Esc ставят ButtonClose и лишь возвращают главное окно.
+        # Настройки — тот же экран программы, что и главное окно (или окно библиотеки, если открыты ВМЕСТО неё):
+        # крестик/Alt+F4 закрывает программу целиком (как в библиотеке). Кнопки «Сохранить»/«Отмена» и Esc
+        # ставят ButtonClose и лишь возвращают предыдущее окно (главное или библиотеку).
+        # Если настройки открыты из библиотеки отдельным окном поверх неё ($settingsReplaceLib = $false), крестик закрывает
+        # только настройки без сохранения.
+        if ($settingsSeamless -or $settingsReplaceLib) {
             if (-not $settingsState.ButtonClose -and $_.CloseReason -eq [System.Windows.Forms.CloseReason]::UserClosing) {
                 $settingsState.ExitRequested = $true
                 try { [System.Windows.Forms.Application]::Exit() } catch {}
                 return
             }
+        }
+        if ($settingsSeamless) {
             # Главное окно возвращается, пока настройки ещё на экране: на месте закрывшегося окна сразу «проявляется» оно.
             try { $form.Opacity = 1; $form.UseWaitCursor = $false } catch {}
+        } elseif ($settingsReplaceLib -and -not $settingsState.ExitRequested) {
+            # Так же возвращаем окно библиотеки, которое было спрятано на время настроек.
+            try { $settingsOwnerForm.Opacity = 1 } catch {}
         }
     })
 
@@ -63138,8 +63641,17 @@ function Show-ProgramSettingsDialog {
                 $global:steamUserId = $originalSteamUserId
                 $global:suggestGameLaunchers = $originalSuggestGameLaunchers
                 $global:useExeIcons = $originalUseExeIcons
+                $global:newGameLangEnabled = $originalNewGameLangEnabled
+                $global:newGameLang = $originalNewGameLang
                 $global:steamRestartMode = $originalSteamRestartMode
                 $global:startupOpen = $originalStartupOpen
+                # Язык переключается в окне настроек сразу, поэтому при «Отмена»/закрытии без сохранения возвращаем прежний.
+                try {
+                    if ([string]$global:language -ne $originalLanguage) {
+                        $global:language = $originalLanguage
+                        try { Apply-Localization } catch {}
+                    }
+                } catch {}
                 $global:steamGridDbApiKeyValid = $keySnap.SgdbValid
                 $global:steamGridDbApiKeyCheck = $keySnap.SgdbCheck
                 $global:steamApiKeyValid = $keySnap.SteamValid
@@ -63210,6 +63722,7 @@ function Show-ProgramSettingsDialog {
             try { $langToolTip.SetToolTip($swKeyLabel, (T 'sw_section')) } catch {}
             foreach ($tipCtl in @($chkSuggestLaunchers, $chkSuggestLaunchersLabel)) { try { $langToolTip.SetToolTip($tipCtl, (T 'set_offer_launchers_tip')) } catch {} }
             foreach ($tipCtl in @($chkUseExeIcons, $chkUseExeIconsLabel)) { try { $langToolTip.SetToolTip($tipCtl, (T 'set_use_exe_icons_tip')) } catch {} }
+            foreach ($tipCtl in @($lblNewGameLang, $chkNewGameLang, $chkNewGameLangLabel)) { try { $langToolTip.SetToolTip($tipCtl, (T 'set_game_lang_tip')) } catch {} }
             try { $dbStatusTip.SetToolTip($btnUpdateDb, (T 'sw_db_update_btn')) } catch {}
             try { $backupFolderTip.SetToolTip($btnBrowseBackupFolder, (T 'set_backup_current' @((Get-BackupFolderPath)))) } catch {}
             try { $lblBackupPath.Text = (T 'set_backup_current' @((Get-BackupFolderPath))) } catch {}
@@ -63241,6 +63754,8 @@ function Show-ProgramSettingsDialog {
             try { $dlg.ResumeLayout($true) } catch {}
         }
     }
+    # Выбор языка в списке сразу переводит окно настроек (и главное окно); «Отмена» вернёт прежний язык (см. FormClosed).
+    $cmbLanguage.Add_SelectionChangeCommitted({ try { & $applyLiveLanguage } catch {} })
     try { Initialize-FormForSmallScreen -Form $dlg -Owner $(if ($settingsSeamless) { $form } else { $null }) } catch {}
     try {
         if ($settingsSeamless) { try { Enable-SCCascadeClose $dlg $true } catch {}; $dlg.ShowDialog($form) | Out-Null } elseif ($settingsFromLib) { $dlg.ShowDialog($settingsOwnerForm) | Out-Null } else { $dlg.ShowDialog() | Out-Null }
@@ -63249,6 +63764,11 @@ function Show-ProgramSettingsDialog {
             # Страховка: если окно не дошло до Add_Shown (ошибка при показе) — главное окно не должно остаться невидимым.
             if (-not $settingsState.ExitRequested) {
                 try { $form.Opacity = 1; $form.UseWaitCursor = $false; $form.Activate() } catch {}
+            }
+        } elseif ($settingsReplaceLib) {
+            # Страховка: библиотека не должна остаться невидимой, если окно закрылось нештатно.
+            if (-not $settingsState.ExitRequested) {
+                try { $settingsOwnerForm.Opacity = 1; $settingsOwnerForm.Activate() } catch {}
             }
         } elseif ($mainFormWasVisible) {
             try {
@@ -73523,7 +74043,7 @@ window.chrome.webview.addEventListener('message',function(e){
       var dk=it.dk||it.k;
       if(it.h){
         var hh=all.get(dk);
-        if(hh&&hh._ed){hh._it=it;}else if(!hh||hh._sg!==it.n){hh=mkH(it);hh._sg=it.n;hh._it=it;all.set(dk,hh);}
+        if(hh&&hh._ed){hh._it=it;}else if(!hh||hh._sg!==(it.n+(it.s?'\u0001s':''))){hh=mkH(it);hh._sg=it.n+(it.s?'\u0001s':'');hh._it=it;all.set(dk,hh);}
         if(buf){buf.push(hh);}else{f.appendChild(hh);}
         return;
       }
@@ -85492,6 +86012,617 @@ function New-CoverMetaExtra ($editorState, $btnCoverLang, [string]$idValue, [str
     return $extra
 }
 
+# ===========================================================================
+# ЯЗЫК ИГРЫ (эмуляторы Steam): чтение и запись языка в конфиге эмулятора рядом с игрой.
+# Поддержано: Goldberg (steam_settings\force_language.txt), gbe_fork (steam_settings\configs.user.ini, [user::general] language),
+# CODEX / RUNE (steam_emu.ini), SKIDROW (SKIDROW.ini), ALI213 (ALI213.ini), 3DM (3DMGAME.ini), SmartSteamEmu (SmartSteamEmu.ini): ключ Language; FLT (flt.ini, [GameSettings]: Language, UserName); DARKSiDERS (ds.ini, список языков из комментария файла), SKIDROW (steam_api64.ini, PlayerName), VALVE (valve.ini, PlayerName), OnlineFix (OnlineFix.ini, [Main]: Language, имени игрока нет); TENOKE (tenoke.ini, [TENOKE]: language = "russian", имя игрока - ключ user).
+# Перед первой правкой существующего файла рядом кладётся копия <имя>.sc_backup (один раз, с исходным содержимым).
+# Steam не затрагивается: конфиги эмуляторов лежат в папке игры.
+# ===========================================================================
+$script:GameLangList = @(
+    [PSCustomObject]@{ Code = 'english'; Short = 'EN'; Name = 'English' }
+    [PSCustomObject]@{ Code = 'russian'; Short = 'RU'; Name = 'Русский' }
+    [PSCustomObject]@{ Code = 'german'; Short = 'DE'; Name = 'Deutsch' }
+    [PSCustomObject]@{ Code = 'french'; Short = 'FR'; Name = 'Français' }
+    [PSCustomObject]@{ Code = 'spanish'; Short = 'ES'; Name = 'Español (España)' }
+    [PSCustomObject]@{ Code = 'latam'; Short = 'LA'; Name = 'Español (Latinoamérica)' }
+    [PSCustomObject]@{ Code = 'brazilian'; Short = 'BR'; Name = 'Português (Brasil)' }
+    [PSCustomObject]@{ Code = 'portuguese'; Short = 'PT'; Name = 'Português' }
+    [PSCustomObject]@{ Code = 'italian'; Short = 'IT'; Name = 'Italiano' }
+    [PSCustomObject]@{ Code = 'polish'; Short = 'PL'; Name = 'Polski' }
+    [PSCustomObject]@{ Code = 'turkish'; Short = 'TR'; Name = 'Türkçe' }
+    [PSCustomObject]@{ Code = 'ukrainian'; Short = 'UA'; Name = 'Українська' }
+    [PSCustomObject]@{ Code = 'czech'; Short = 'CS'; Name = 'Čeština' }
+    [PSCustomObject]@{ Code = 'hungarian'; Short = 'HU'; Name = 'Magyar' }
+    [PSCustomObject]@{ Code = 'dutch'; Short = 'NL'; Name = 'Nederlands' }
+    [PSCustomObject]@{ Code = 'swedish'; Short = 'SV'; Name = 'Svenska' }
+    [PSCustomObject]@{ Code = 'norwegian'; Short = 'NO'; Name = 'Norsk' }
+    [PSCustomObject]@{ Code = 'danish'; Short = 'DA'; Name = 'Dansk' }
+    [PSCustomObject]@{ Code = 'finnish'; Short = 'FI'; Name = 'Suomi' }
+    [PSCustomObject]@{ Code = 'greek'; Short = 'EL'; Name = 'Ελληνικά' }
+    [PSCustomObject]@{ Code = 'bulgarian'; Short = 'BG'; Name = 'Български' }
+    [PSCustomObject]@{ Code = 'romanian'; Short = 'RO'; Name = 'Română' }
+    [PSCustomObject]@{ Code = 'arabic'; Short = 'AR'; Name = 'العربية' }
+    [PSCustomObject]@{ Code = 'thai'; Short = 'TH'; Name = 'ไทย' }
+    [PSCustomObject]@{ Code = 'vietnamese'; Short = 'VI'; Name = 'Tiếng Việt' }
+    [PSCustomObject]@{ Code = 'indonesian'; Short = 'ID'; Name = 'Bahasa Indonesia' }
+    [PSCustomObject]@{ Code = 'japanese'; Short = 'JA'; Name = '日本語' }
+    [PSCustomObject]@{ Code = 'koreana'; Short = 'KO'; Name = '한국어' }
+    [PSCustomObject]@{ Code = 'schinese'; Short = 'ZH'; Name = '简体中文' }
+    [PSCustomObject]@{ Code = 'tchinese'; Short = 'TW'; Name = '繁體中文' }
+)
+# Другие написания, которые встречаются в конфигах, приводятся к названиям языков Steam.
+$script:GameLangAlias = @{ 'korean' = 'koreana'; 'chinese' = 'schinese'; 'simplifiedchinese' = 'schinese'; 'traditionalchinese' = 'tchinese'; 'ukraine' = 'ukrainian' }
+# Язык игры для новых игр: выбранный в Настройках, а если не выбран - язык интерфейса программы.
+function Get-NewGameLangCode {
+    $c = ([string]$global:newGameLang).Trim().ToLowerInvariant()
+    $e = $null
+    if ($c.Length -gt 0) { $e = Get-GameLangEntry $c }
+    if ($null -ne $e) { return [string]$e.Code }
+    $map = @{ 'ru' = 'russian'; 'en' = 'english'; 'zh' = 'schinese'; 'es' = 'spanish'; 'pt' = 'brazilian'; 'de' = 'german' }
+    $ui = ([string]$global:language).Trim().ToLowerInvariant()
+    if ($map.ContainsKey($ui)) { return [string]$map[$ui] }
+    return 'english'
+}
+# Конфиги эмуляторов с ключом Language (в папке рядом с steam_api.dll или выше, до папки игры).
+$script:GameLangIniFiles = @(
+    @{ File = 'steam_emu.ini'; Name = 'CODEX / RUNE' }
+    @{ File = 'SKIDROW.ini'; Name = 'SKIDROW' }
+    @{ File = 'ALI213.ini'; Name = 'ALI213' }
+    @{ File = '3DMGAME.ini'; Name = '3DM' }
+    @{ File = 'SmartSteamEmu.ini'; Name = 'SmartSteamEmu' }
+    @{ File = 'CODEX.ini'; Name = 'CODEX' }
+    @{ File = 'upc_r2.ini'; Name = 'Uplay R2'; Locale = $true }
+    @{ File = 'tenoke.ini'; Name = 'TENOKE' }
+    @{ File = 'ms_emu.json'; Name = 'RUNE (GDK)'; Locale = $true }
+    @{ File = 'epic_emu.ini'; Name = 'CODEX (Epic)'; Locale = $true }
+    @{ File = 'steam_api.ini'; Name = 'RLD!' }
+    @{ File = 'flt.ini'; Name = 'FLT' }
+    @{ File = 'ds.ini'; Name = 'DARKSiDERS'; Allowed = @('danish', 'dutch', 'english', 'finnish', 'french', 'german', 'italian', 'norwegian', 'polish', 'portuguese', 'russian', 'schinese', 'spanish', 'swedish', 'tchinese') }
+    @{ File = 'steam_api64.ini'; Name = 'SKIDROW (64)' }
+    @{ File = 'valve.ini'; Name = 'VALVE' }
+    @{ File = 'OnlineFix.ini'; Name = 'OnlineFix' }
+    @{ File = 'SteamConfig.ini'; Name = 'SteamConfig'; Allowed = @('english', 'german', 'french', 'italian', 'koreana', 'spanish', 'schinese', 'tchinese', 'russian', 'thai', 'japanese', 'portuguese', 'polish', 'danish', 'dutch', 'finnish', 'norwegian', 'swedish', 'hungarian', 'czech', 'romanian', 'turkish') }
+    @{ File = 'bnet_emu.ini'; Name = 'RUNE (Battle.net)'; Key = 'Locale'; AudioKey = 'LocaleAudio' }
+)
+# Эмулятор Uplay R2 (upc_r2.ini) хранит язык в формате локали (ru-RU). Список допустимых значений взят из комментария
+# «;Valid languages» самого файла; языков вне списка (турецкий, чешский и др.) эмулятор не поддерживает.
+$script:GameLangLocale = @{
+    'english' = 'en-US'; 'russian' = 'ru-RU'; 'german' = 'de-DE'; 'french' = 'fr-FR'; 'spanish' = 'es-ES'; 'latam' = 'es-MX'
+    'brazilian' = 'pt-BR'; 'portuguese' = 'pt-PT'; 'italian' = 'it-IT'; 'polish' = 'pl-PL'; 'japanese' = 'ja-JP'; 'koreana' = 'ko-KR'
+    'schinese' = 'zh-CN'; 'tchinese' = 'zh-TW'; 'dutch' = 'nl-NL'; 'danish' = 'da-DK'; 'finnish' = 'fi-FI'; 'thai' = 'th-TH'
+    'swedish' = 'sv-SE'; 'norwegian' = 'no-NO'; 'greek' = 'el-GR'; 'romanian' = 'ro-RO'; 'arabic' = 'ar-SA'
+}
+# Эмулятор Epic (epic_emu.ini) хранит язык двумя буквами (Language=en). Подтверждено только значение en из самого файла; остальные коды -
+# стандартные ISO 639-1 для языков без региональных вариантов. Языки с вариантами (бразильский португальский, латиноамериканский
+# испанский, китайский) не включены: какой код ждёт эмулятор, неизвестно.
+$script:GameLangIso2 = @{
+    'english' = 'en'; 'russian' = 'ru'; 'german' = 'de'; 'french' = 'fr'; 'spanish' = 'es'; 'italian' = 'it'; 'polish' = 'pl'
+    'japanese' = 'ja'; 'koreana' = 'ko'; 'turkish' = 'tr'; 'ukrainian' = 'uk'; 'czech' = 'cs'; 'hungarian' = 'hu'; 'dutch' = 'nl'
+    'swedish' = 'sv'; 'danish' = 'da'; 'finnish' = 'fi'; 'greek' = 'el'; 'bulgarian' = 'bg'; 'romanian' = 'ro'; 'arabic' = 'ar'
+    'thai' = 'th'; 'vietnamese' = 'vi'; 'indonesian' = 'id'
+}
+$script:GameLangIso2Sources = @('CODEX (Epic)')
+function ConvertTo-GameLangLocale ([string]$Code, [string]$SourceName = '') {
+    $k = ([string]$Code).Trim().ToLowerInvariant()
+    if ($script:GameLangIso2Sources -contains $SourceName) {
+        if ($script:GameLangIso2.ContainsKey($k)) { return [string]$script:GameLangIso2[$k] }
+        return ''
+    }
+    if ($script:GameLangLocale.ContainsKey($k)) { return [string]$script:GameLangLocale[$k] }
+    return ''
+}
+function ConvertFrom-GameLangLocale ([string]$Loc) {
+    $l = ([string]$Loc).Trim()
+    foreach ($k in $script:GameLangLocale.Keys) { if ([string]$script:GameLangLocale[$k] -ieq $l) { return [string]$k } }
+    foreach ($k in $script:GameLangIso2.Keys) { if ([string]$script:GameLangIso2[$k] -ieq $l) { return [string]$k } }
+    return $l
+}
+
+function Get-GameLangEntry ([string]$Code) {
+    $c = ([string]$Code).Trim().ToLowerInvariant()
+    if ($script:GameLangAlias.ContainsKey($c)) { $c = [string]$script:GameLangAlias[$c] }
+    foreach ($e in $script:GameLangList) { if ([string]$e.Code -eq $c) { return $e } }
+    return $null
+}
+
+# Две буквы для кнопки: известный язык - его код, неизвестное значение - первые две буквы, пусто - тире.
+function Get-GameLangShort ([string]$Code) {
+    $c = ([string]$Code).Trim()
+    if ($c.Length -eq 0) { return [string][char]0x2013 }
+    $e = Get-GameLangEntry $c
+    if ($null -ne $e) { return [string]$e.Short }
+    $u = $c.ToUpperInvariant()
+    if ($u.Length -gt 2) { $u = $u.Substring(0, 2) }
+    return $u
+}
+
+# Читает файл с сохранением кодировки (UTF-8 с BOM/без, UTF-16, иначе системная ANSI), чтобы записать его обратно так же.
+function Read-GameLangFile ([string]$Path) {
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    $skip = 0
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { $enc = New-Object System.Text.UTF8Encoding($true); $skip = 3 }
+    elseif ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { $enc = New-Object System.Text.UnicodeEncoding($false, $true); $skip = 2 }
+    elseif ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) { $enc = New-Object System.Text.UnicodeEncoding($true, $true); $skip = 2 }
+    else {
+        try {
+            $strict = New-Object System.Text.UTF8Encoding($false, $true)
+            [void]$strict.GetString($bytes)
+            $enc = New-Object System.Text.UTF8Encoding($false)
+        } catch { $enc = [System.Text.Encoding]::Default }
+    }
+    return [PSCustomObject]@{ Text = $enc.GetString($bytes, $skip, ($bytes.Length - $skip)); Enc = $enc }
+}
+
+# То же для JSON-конфигов эмуляторов (ms_emu.json: "Language": "en-US", "Gamertag": "RUNE"). Файл может начинаться с блока /* ... */,
+# поэтому поиск идёт после него. Меняется первое совпадение ключа, остальной текст не трогается.
+function Invoke-GameLangJson ([string]$Text, [string]$Key, $NewValue) {
+    $start = 0
+    $cm = [regex]::Match($Text, '^\s*/\*.*?\*/', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    if ($cm.Success) { $start = $cm.Index + $cm.Length }
+    $rx = New-Object System.Text.RegularExpressions.Regex(('("' + [regex]::Escape($Key) + '"\s*:\s*")((?:[^"\\]|\\.)*)(")'), [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    $m = $rx.Match($Text, $start)
+    if (-not $m.Success) { return [PSCustomObject]@{ Found = $false; Value = ''; Text = $Text } }
+    $g = $m.Groups[2]
+    $val = $g.Value
+    try { $val = [regex]::Unescape($g.Value) } catch {}
+    if ($null -ne $NewValue) {
+        $esc = ([string]$NewValue).Replace('\', '\\').Replace('"', '\"')
+        return [PSCustomObject]@{ Found = $true; Value = $val; Text = ($Text.Substring(0, $g.Index) + $esc + $Text.Substring($g.Index + $g.Length)) }
+    }
+    return [PSCustomObject]@{ Found = $true; Value = $val; Text = $Text }
+}
+
+# Читает или меняет ключ в тексте ini. Section = '' - ключ в любой секции (первое совпадение), при добавлении - в [Settings].
+# NewValue = $null - только чтение. Остальной текст, переводы строк и комментарии не меняются.
+# Если текст - JSON (начинается с { или с блока /* */ и затем {), работа передаётся в Invoke-GameLangJson.
+function Invoke-GameLangIni ([string]$Text, [string]$Key, [string]$Section, $NewValue) {
+    if ($Section -eq '' -and $Text -match '^\s*(/\*[\s\S]*?\*/\s*)?\{') { return (Invoke-GameLangJson $Text $Key $NewValue) }
+    $eol = $(if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" })
+    $lines = New-Object System.Collections.Generic.List[string]
+    foreach ($ln in [regex]::Split($Text, "\r?\n")) { [void]$lines.Add($ln) }
+    $insSec = $(if ($Section -ne '') { $Section } else { 'Settings' })
+    $rxKey = New-Object System.Text.RegularExpressions.Regex(('^([ \t]*' + [regex]::Escape($Key) + '[ \t]*=[ \t]*)(.*?)([ \t]*)$'), [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    $cur = ''; $secIdx = -1; $found = $false; $value = ''
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $ln = [string]$lines[$i]
+        $t = $ln.Trim()
+        if ($t.Length -eq 0 -or $t.StartsWith(';') -or $t.StartsWith('#')) { continue }
+        if ($t.StartsWith('[')) {
+            $close = $t.IndexOf(']')
+            if ($close -gt 0) { $cur = $t.Substring(1, $close - 1).Trim() } else { $cur = '' }
+            if ($secIdx -lt 0 -and $cur -ieq $insSec) { $secIdx = $i }
+            continue
+        }
+        if ($Section -ne '' -and $cur -ine $Section) { continue }
+        $m = $rxKey.Match($ln)
+        if ($m.Success) {
+            $found = $true
+            $rest = $m.Groups[2].Value
+            $q = ''; $tail = ''
+            # Значение в кавычках (TENOKE: language = "russian" # комментарий): читается без кавычек, при записи кавычки и хвост строки сохраняются.
+            $qm = [regex]::Match($rest, '^"([^"]*)"(.*)$')
+            if ($qm.Success) { $q = '"'; $value = $qm.Groups[1].Value.Trim(); $tail = $qm.Groups[2].Value }
+            else {
+                $value = $rest.Trim()
+                # Комментарий в конце строки отделяется только у ключа языка (в именах игрока # может быть частью имени).
+                if ($Key -ieq 'language') {
+                    $cm = [regex]::Match($rest, '^([^\s#;]+)([ \t]+[#;].*)$')
+                    if ($cm.Success) { $value = $cm.Groups[1].Value; $tail = $cm.Groups[2].Value }
+                }
+            }
+            if ($null -ne $NewValue) {
+                $nv = [string]$NewValue
+                if ($q -ne '') { $nv = $nv.Replace('"', "'") }
+                $lines[$i] = $m.Groups[1].Value + $q + $nv + $q + $tail + $m.Groups[3].Value
+            }
+            break
+        }
+    }
+    if (-not $found -and $null -ne $NewValue) {
+        $newLine = $Key + '=' + [string]$NewValue
+        if ($secIdx -ge 0) { $lines.Insert($secIdx + 1, $newLine) }
+        else {
+            $end = $lines.Count
+            while ($end -gt 0 -and ([string]$lines[$end - 1]).Trim() -eq '') { $end-- }
+            $lines.Insert($end, $newLine)
+            $lines.Insert($end, '[' + $insSec + ']')
+            if ($end -gt 0) { $lines.Insert($end, '') }
+        }
+    }
+    return [PSCustomObject]@{ Found = $found; Value = $value; Text = ($lines -join $eol) }
+}
+
+# Открывает Проводник с выделенным файлом конфига (нет файла - открывает его папку).
+function Show-GameLangFileInExplorer ($Source) {
+    try {
+        $f = [string]$Source.File
+        if (-not [string]::IsNullOrEmpty($f) -and [System.IO.File]::Exists($f)) {
+            Start-Process -FilePath 'explorer.exe' -ArgumentList ('/select,"' + $f + '"')
+            return
+        }
+        $d = ''
+        try { $d = [System.IO.Path]::GetDirectoryName($f) } catch {}
+        if ([string]::IsNullOrEmpty($d) -or -not [System.IO.Directory]::Exists($d)) { $d = [string]$Source.Dir }
+        if (-not [string]::IsNullOrEmpty($d) -and [System.IO.Directory]::Exists($d)) { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') }
+    } catch {}
+}
+
+# Источник языка из файла, выбранного вручную. Формат определяется по имени (как при автопоиске); незнакомый файл читается как ini с ключом Language.
+function New-GameLangSourceFromFile ([string]$Path) {
+    $name = [System.IO.Path]::GetFileName($Path)
+    $dir = [System.IO.Path]::GetDirectoryName($Path)
+    $kind = 'ini'; $disp = [System.IO.Path]::GetFileNameWithoutExtension($Path); $loc = $false; $v = ''; $lkey = 'Language'; $akey = ''
+    try {
+        if ($name -ieq 'configs.user.ini') {
+            $kind = 'gbe'; $disp = 'gbe_fork'
+            $r = Read-GameLangFile $Path; $v = [string](Invoke-GameLangIni $r.Text 'language' 'user::general' $null).Value
+        } elseif ($name -ieq 'force_language.txt') {
+            $kind = 'goldberg'; $disp = 'Goldberg'
+            $r = Read-GameLangFile $Path; $v = (([string]$r.Text -split "\r?\n")[0]).Trim()
+        } else {
+            foreach ($d in $script:GameLangIniFiles) { if ([string]$d.File -ieq $name) { $disp = [string]$d.Name; $loc = [bool]$d.Locale; if ($d.Key) { $lkey = [string]$d.Key }; if ($d.AudioKey) { $akey = [string]$d.AudioKey }; break } }
+            $r = Read-GameLangFile $Path; $v = [string](Invoke-GameLangIni $r.Text $lkey '' $null).Value
+            if ($loc) { $v = ConvertFrom-GameLangLocale $v }
+        }
+    } catch {}
+    return [PSCustomObject]@{ Name = $disp; Kind = $kind; File = $Path; Dir = $dir; Value = $v; Locale = $loc; Key = $lkey; AudioKey = $akey }
+}
+
+# Конфиги эмуляторов Steam в одной папке (значение языка читается сразу).
+function Get-GameLangSourcesInDir ([string]$Dir) {
+    $out = New-Object System.Collections.Generic.List[object]
+    try {
+        $ss = [System.IO.Path]::Combine($Dir, 'steam_settings')
+        if ([System.IO.Directory]::Exists($ss)) {
+            $gbeIni = [System.IO.Path]::Combine($ss, 'configs.user.ini')
+            if ([System.IO.File]::Exists($gbeIni)) {
+                $v = ''
+                try { $r = Read-GameLangFile $gbeIni; $v = [string](Invoke-GameLangIni $r.Text 'language' 'user::general' $null).Value } catch {}
+                [void]$out.Add([PSCustomObject]@{ Name = 'gbe_fork'; Kind = 'gbe'; File = $gbeIni; Dir = $Dir; Value = $v })
+            } else {
+                $fl = [System.IO.Path]::Combine($ss, 'force_language.txt')
+                $v = ''
+                try {
+                    if ([System.IO.File]::Exists($fl)) { $r = Read-GameLangFile $fl; $v = (([string]$r.Text -split "\r?\n")[0]).Trim() }
+                } catch {}
+                [void]$out.Add([PSCustomObject]@{ Name = 'Goldberg'; Kind = 'goldberg'; File = $fl; Dir = $Dir; Value = $v })
+            }
+        }
+        foreach ($d in $script:GameLangIniFiles) {
+            $p = [System.IO.Path]::Combine($Dir, [string]$d.File)
+            if (-not [System.IO.File]::Exists($p)) { continue }
+            $v = ''
+            $lkey = 'Language'; if ($d.Key) { $lkey = [string]$d.Key }
+            $akey = ''; if ($d.AudioKey) { $akey = [string]$d.AudioKey }
+            try { $r = Read-GameLangFile $p; $v = [string](Invoke-GameLangIni $r.Text $lkey '' $null).Value } catch {}
+            $isLoc = [bool]$d.Locale
+            if ($isLoc) { $v = ConvertFrom-GameLangLocale $v }
+            [void]$out.Add([PSCustomObject]@{ Name = [string]$d.Name; Kind = 'ini'; File = $p; Dir = $Dir; Value = $v; Locale = $isLoc; Key = $lkey; AudioKey = $akey })
+        }
+    } catch {}
+    # Не @($out): для List[object] в этой среде оно падает («Типы аргумента не совпадают»).
+    return $out.ToArray()
+}
+
+# Ищет конфиги эмуляторов: папка exe и выше до папки игры; если не нашли - небольшой обход подпапок игры (глубина 3, до 250 папок).
+# Первый элемент результата - основной источник (ближайший к exe), остальные показываются в подсказке.
+function Find-GameLangSources ([string]$ExePath, [string]$GamePath) {
+    $res = New-Object System.Collections.Generic.List[object]
+    $seen = @{}
+    $root = ''
+    $swAll = [System.Diagnostics.Stopwatch]::StartNew()
+    $dbgNote = ''
+    try {
+        try { if ($GamePath -and [System.IO.Directory]::Exists($GamePath)) { $root = [System.IO.Path]::GetFullPath($GamePath).TrimEnd('\') } } catch {}
+        $exeDir = ''
+        try { $exeDir = [System.IO.Path]::GetDirectoryName($ExePath) } catch {}
+        if ([string]::IsNullOrEmpty($exeDir)) { return @() }
+        # У ярлыка «папка игры» - это папка запуска (StartDir), а то и пустое значение: тогда за основу берём папку exe.
+        if ($root -eq '') { $root = $exeDir.TrimEnd('\') }
+        $underRoot = $exeDir.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)
+        $maxUp = $(if ($underRoot) { 8 } else { 3 })
+        $d = $exeDir; $n = 0
+        while ($d -and $n -le $maxUp) {
+            $seen[$d.ToLowerInvariant()] = $true
+            foreach ($s in @(Get-GameLangSourcesInDir $d)) { [void]$res.Add($s) }
+            if ($res.Count -gt 0) { break }
+            if ($underRoot -and $d.TrimEnd('\') -ieq $root) { break }
+            $d = [System.IO.Path]::GetDirectoryName($d)
+            $n++
+        }
+        # Обход подпапок. Конфиг эмулятора лежит рядом с steam_api*.dll и у игр на Unreal Engine бывает очень глубоко
+        # (Engine\Binaries\ThirdParty\Steamworks\Steamv165\Win64), поэтому глубина большая, а чтобы окно не зависало -
+        # ограничение по времени и числу папок. Папки с «говорящими» именами (Engine, Binaries, Steamworks, Win64...) идут первыми.
+        # Собираем ВСЕ найденные конфиги (например, рабочий и копию кряка в _crack).
+        $rxPrio = '(?i)^(engine|binaries|thirdparty|steamworks|steamv\d+|steam|win64|win32|x64|x86|bin|bin64|bin32|plugins|redist|_commonredist|retail|shipping)$'
+        $walk = {
+            param([string]$start, [int]$limitMs)
+            $hiQ = New-Object System.Collections.Generic.Queue[object]
+            $loQ = New-Object System.Collections.Generic.Queue[object]
+            $loQ.Enqueue(@{ Dir = $start; Depth = 0 })
+            $swWalk = [System.Diagnostics.Stopwatch]::StartNew()
+            $cnt = 0
+            $walkLimit = $limitMs
+            $firstAt = $(if ($res.Count -gt 0) { 0 } else { -1 })
+            while (($hiQ.Count -gt 0 -or $loQ.Count -gt 0) -and $cnt -lt 6000 -and $swWalk.ElapsedMilliseconds -lt $walkLimit) {
+                $item = $(if ($hiQ.Count -gt 0) { $hiQ.Dequeue() } else { $loQ.Dequeue() })
+                $cd = [string]$item.Dir
+                $cnt++
+                if (-not $seen.ContainsKey($cd.ToLowerInvariant())) {
+                    $seen[$cd.ToLowerInvariant()] = $true
+                    foreach ($ws in @(Get-GameLangSourcesInDir $cd)) { [void]$res.Add($ws) }
+                    # После первой находки ещё 700 мс на остальные конфиги (копии).
+                    if ($firstAt -lt 0 -and $res.Count -gt 0) { $firstAt = [int]$swWalk.ElapsedMilliseconds; $walkLimit = [Math]::Min($walkLimit, $firstAt + 700) }
+                }
+                if ([int]$item.Depth -lt 10) {
+                    try {
+                        foreach ($sd in [System.IO.Directory]::GetDirectories($cd)) {
+                            # Ссылки и junction не обходим (возможны петли).
+                            try { if (([System.IO.File]::GetAttributes($sd) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue } } catch {}
+                            $nxt = @{ Dir = $sd; Depth = ([int]$item.Depth + 1) }
+                            if ([System.IO.Path]::GetFileName($sd) -match $rxPrio) { $hiQ.Enqueue($nxt) } else { $loQ.Enqueue($nxt) }
+                        }
+                    } catch {}
+                }
+            }
+        }
+        & $walk $root $(if ($res.Count -gt 0) { 900 } else { 1800 })
+        # Ничего не нашлось: папка запуска ярлыка может лежать глубже корня игры (например, GameName\Binaries\Win64).
+        # Поднимаемся к корню: сама папка проверяется на конфиги, а если в ней есть папка Engine (Unreal Engine) - обходим её целиком.
+        # Выше папки третьего уровня (диск\Games\Игра) не идём, иначе пришлось бы обходить всю папку с играми.
+        if ($res.Count -eq 0) {
+            $anc = $root
+            for ($up = 0; $up -lt 5 -and $res.Count -eq 0; $up++) {
+                $anc = [System.IO.Path]::GetDirectoryName($anc)
+                if ([string]::IsNullOrEmpty($anc)) { break }
+                if ((@($anc.TrimEnd('\') -split '\\')).Count -lt 3) { break }
+                if (-not $seen.ContainsKey($anc.ToLowerInvariant())) {
+                    $seen[$anc.ToLowerInvariant()] = $true
+                    foreach ($s in @(Get-GameLangSourcesInDir $anc)) { [void]$res.Add($s) }
+                    if ($res.Count -gt 0) { $dbgNote = ' up=' + $anc; break }
+                }
+                if ([System.IO.Directory]::Exists([System.IO.Path]::Combine($anc, 'Engine'))) {
+                    & $walk $anc 1800
+                    $dbgNote = ' ueRoot=' + $anc
+                    break
+                }
+            }
+        }
+    } catch { $dbgNote += ' ERR=' + $_.Exception.Message }
+    # Рабочие конфиги идут первыми (ближайший к exe - основной), копии из папок вроде _crack / backup - в конце.
+    $ordered = $res.ToArray()
+    try {
+        $rxCopy = '(?i)(^|[\\/_ .-])(crack|nocd|no-cd|bak|backup|backups|orig|original)([\\/_ .-]|$)'
+        $good = New-Object System.Collections.Generic.List[object]
+        $bad = New-Object System.Collections.Generic.List[object]
+        foreach ($r in $res) {
+            $rel = [string]$r.Dir
+            if ($root -ne '' -and $rel.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { $rel = $rel.Substring($root.Length) }
+            if ($rel -match $rxCopy) { [void]$bad.Add($r) } else { [void]$good.Add($r) }
+        }
+        $ordered = ($good.ToArray() + $bad.ToArray())
+    } catch {}
+    try { Write-SgdbTimingLog ('GameLang search: exe=' + $ExePath + ' gamePath=' + $GamePath + ' root=' + $root + ' found=' + $ordered.Count + ' ms=' + $swAll.ElapsedMilliseconds + $dbgNote) } catch {}
+    return @($ordered)
+}
+
+# Читает или меняет "language" в блоке манифеста Steam (Section: UserConfig / MountedConfig). NewValue = $null - только чтение.
+# Меняется только UserConfig: Steam сам подтянет файлы выбранного языка при следующем запуске.
+function Invoke-GameLangAcf ([string]$Text, [string]$Section, $NewValue) {
+    $eol = $(if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" })
+    $rxHead = New-Object System.Text.RegularExpressions.Regex(('(?im)^[ \t]*"' + [regex]::Escape($Section) + '"[ \t]*\r?\n[ \t]*\{'))
+    $m = $rxHead.Match($Text)
+    if (-not $m.Success) {
+        if ($null -eq $NewValue) { return [PSCustomObject]@{ Found = $false; Value = ''; Text = $Text } }
+        # Блока нет: добавляем его перед последней закрывающей скобкой манифеста.
+        $last = $Text.LastIndexOf('}')
+        if ($last -lt 0) { return [PSCustomObject]@{ Found = $false; Value = ''; Text = $Text } }
+        $ins = "`t" + '"' + $Section + '"' + $eol + "`t{" + $eol + "`t`t" + '"language"' + "`t`t" + '"' + [string]$NewValue + '"' + $eol + "`t}" + $eol
+        return [PSCustomObject]@{ Found = $false; Value = ''; Text = ($Text.Substring(0, $last) + $ins + $Text.Substring($last)) }
+    }
+    $open = $m.Index + $m.Length - 1
+    $depth = 0; $close = -1
+    for ($i = $open; $i -lt $Text.Length; $i++) {
+        $ch = [string]$Text[$i]
+        if ($ch -eq '{') { $depth++ }
+        elseif ($ch -eq '}') { $depth--; if ($depth -eq 0) { $close = $i; break } }
+    }
+    if ($close -lt 0) { return [PSCustomObject]@{ Found = $false; Value = ''; Text = $Text } }
+    $body = $Text.Substring($open + 1, $close - $open - 1)
+    $rxLang = New-Object System.Text.RegularExpressions.Regex('("language"[ \t]+")([^"]*)(")', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    $lm = $rxLang.Match($body)
+    if ($lm.Success) {
+        $val = $lm.Groups[2].Value.Trim()
+        if ($null -ne $NewValue) {
+            $g = $lm.Groups[2]
+            $body2 = $body.Substring(0, $g.Index) + [string]$NewValue + $body.Substring($g.Index + $g.Length)
+            return [PSCustomObject]@{ Found = $true; Value = $val; Text = ($Text.Substring(0, $open + 1) + $body2 + $Text.Substring($close)) }
+        }
+        return [PSCustomObject]@{ Found = $true; Value = $val; Text = $Text }
+    }
+    if ($null -ne $NewValue) {
+        $line = $eol + "`t`t" + '"language"' + "`t`t" + '"' + [string]$NewValue + '"'
+        return [PSCustomObject]@{ Found = $false; Value = ''; Text = ($Text.Substring(0, $open + 1) + $line + $Text.Substring($open + 1)) }
+    }
+    return [PSCustomObject]@{ Found = $false; Value = ''; Text = $Text }
+}
+
+# Лицензионная игра: манифест appmanifest_<AppId>.acf (steamapps рядом с папкой игры, затем все библиотеки Steam).
+function Find-GameLangSteamSource ([string]$AppId, [string]$GamePath) {
+    try {
+        if ($AppId -notmatch '^\d+$') { return @() }
+        $cands = New-Object System.Collections.Generic.List[string]
+        try {
+            $common = [System.IO.Path]::GetDirectoryName(([string]$GamePath).TrimEnd('\'))
+            if ($common -and ([System.IO.Path]::GetFileName($common) -ieq 'common')) { [void]$cands.Add([System.IO.Path]::GetDirectoryName($common)) }
+        } catch {}
+        foreach ($r in @(Get-SteamLibraryFolders)) { [void]$cands.Add([string]$r) }
+        foreach ($apps in $cands) {
+            if ([string]::IsNullOrEmpty($apps)) { continue }
+            $f = [System.IO.Path]::Combine($apps, ('appmanifest_' + $AppId + '.acf'))
+            if (-not [System.IO.File]::Exists($f)) { continue }
+            $v = ''
+            try {
+                $r = Read-GameLangFile $f
+                $v = [string](Invoke-GameLangAcf $r.Text 'UserConfig' $null).Value
+                if ($v.Length -eq 0) { $v = [string](Invoke-GameLangAcf $r.Text 'MountedConfig' $null).Value }
+            } catch {}
+            return @([PSCustomObject]@{ Name = 'Steam'; Kind = 'acf'; File = $f; Dir = $apps; Value = $v })
+        }
+    } catch {}
+    return @()
+}
+
+# Записывает язык в конфиг эмулятора. Возвращает пустую строку при успехе, иначе текст ошибки.
+function Set-GameLangValue ($Source, [string]$Code) {
+    try {
+        $path = [string]$Source.File
+        $lc = ([string]$Code).Trim().ToLowerInvariant()
+        if ($lc -notmatch '^[a-z]{2,20}$') { return 'invalid language code' }
+        $wr = $lc
+        # Эмуляторы с ограниченным списком языков (Allowed в $script:GameLangIniFiles, список взят из комментария в самом конфиге).
+        if ([string]$Source.Kind -eq 'ini') {
+            $fn = [System.IO.Path]::GetFileName($path)
+            foreach ($d in $script:GameLangIniFiles) {
+                if ([string]$d.File -ieq $fn) {
+                    if ($d.Allowed -and (@($d.Allowed) -notcontains $lc)) { return 'language is not supported by this emulator' }
+                    break
+                }
+            }
+        }
+        if ([string]$Source.Kind -eq 'ini' -and [bool]$Source.Locale) {
+            $wr = ConvertTo-GameLangLocale $lc ([string]$Source.Name)
+            if ($wr -eq '') { return 'language is not supported by this emulator' }
+        }
+        $ro = $false
+        if ([System.IO.File]::Exists($path)) {
+            $bak = $path + '.sc_backup'
+            if (-not [System.IO.File]::Exists($bak)) { try { [System.IO.File]::Copy($path, $bak) } catch {} }
+            $attr = [System.IO.File]::GetAttributes($path)
+            if (($attr -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
+                $ro = $true
+                [System.IO.File]::SetAttributes($path, ($attr -bxor [System.IO.FileAttributes]::ReadOnly))
+            }
+        }
+        try {
+            if ([string]$Source.Kind -eq 'goldberg') {
+                [System.IO.File]::WriteAllText($path, $lc, (New-Object System.Text.UTF8Encoding($false)))
+            } else {
+                $r = Read-GameLangFile $path
+                if ([string]$Source.Kind -eq 'gbe') { $u = Invoke-GameLangIni $r.Text 'language' 'user::general' $lc }
+                elseif ([string]$Source.Kind -eq 'acf') { $u = Invoke-GameLangAcf $r.Text 'UserConfig' $lc }
+                else {
+                    $lkey = 'Language'; if ($Source.Key) { $lkey = [string]$Source.Key }
+                    $u = Invoke-GameLangIni $r.Text $lkey '' $wr
+                    # Язык озвучки (bnet_emu.ini: LocaleAudio) меняется вместе с текстом, только если до правки совпадал с ним;
+                    # так раздельно выбранная озвучка (текст на русском, голос на английском) не затирается.
+                    if ($Source.AudioKey) {
+                        $curT = Invoke-GameLangIni $r.Text $lkey '' $null
+                        $curA = Invoke-GameLangIni $r.Text ([string]$Source.AudioKey) '' $null
+                        if ([bool]$curT.Found -and [bool]$curA.Found -and ([string]$curT.Value -ieq [string]$curA.Value)) {
+                            $u = Invoke-GameLangIni ([string]$u.Text) ([string]$Source.AudioKey) '' $wr
+                        }
+                    }
+                }
+                [System.IO.File]::WriteAllText($path, [string]$u.Text, $r.Enc)
+            }
+        } finally {
+            if ($ro) { try { [System.IO.File]::SetAttributes($path, ([System.IO.File]::GetAttributes($path) -bor [System.IO.FileAttributes]::ReadOnly)) } catch {} }
+        }
+        return ''
+    } catch { return [string]$_.Exception.Message }
+}
+
+# Имя профиля Steam, выбранного в Настройках (то, что в скобках у «Профиль»): сначала имя профиля, затем логин аккаунта.
+function Get-SteamProfileUserName {
+    try {
+        $id = [string]$global:steamUserId
+        if ([string]::IsNullOrWhiteSpace($id)) { return '' }
+        $pr = @(Get-SteamUserProfiles) | Where-Object { [string]$_.Id -eq $id } | Select-Object -First 1
+        if ($null -eq $pr) { return '' }
+        $n = ([string]$pr.Name).Trim()
+        if ([string]::IsNullOrWhiteSpace($n)) { $n = ([string]$pr.AccountName).Trim() }
+        return (($n -replace '[\r\n]+', ' ').Trim())
+    } catch { return '' }
+}
+
+# Меняет имя игрока в конфиге эмулятора. Меняется только уже существующий ключ (новые строки не добавляются), Goldberg пропускается.
+# Возвращает $true, если файл изменён.
+function Set-GameUserNameValue ($Source, [string]$Name) {
+    try {
+        if ([string]::IsNullOrWhiteSpace($Name)) { return $false }
+        $kind = [string]$Source.Kind
+        if ($kind -eq 'acf' -or $kind -eq 'goldberg') { return $false }
+        $path = [string]$Source.File
+        if (-not [System.IO.File]::Exists($path)) { return $false }
+        $keys = @(); $sec = ''
+        if ($kind -eq 'gbe') { $keys = @('account_name'); $sec = 'user::general' }
+        else {
+            switch -Wildcard ([string]$Source.Name) {
+                'ALI213'        { $keys = @('PlayerName', 'PersonaName') }
+                'SmartSteamEmu' { $keys = @('PlayerName', 'PersonaName') }
+                'TENOKE'        { $keys = @('user') }
+                'SteamConfig'   { $keys = @('PlayerName') }
+                'SKIDROW (64)'  { $keys = @('PlayerName') }
+                'VALVE'         { $keys = @('PlayerName') }
+                'OnlineFix'     { $keys = @() }
+                'RUNE (GDK)'    { $keys = @('Gamertag') }
+                default         { $keys = @('UserName') }
+            }
+        }
+        $r = Read-GameLangFile $path
+        $isUni = (($r.Enc -is [System.Text.UTF8Encoding]) -or ($r.Enc -is [System.Text.UnicodeEncoding]))
+        if (-not $isUni -and ($Name -match '[^\x00-\x7F]')) { return $false }
+        foreach ($k in $keys) {
+            $cur = Invoke-GameLangIni $r.Text $k $sec $null
+            if (-not [bool]$cur.Found) { continue }
+            if ([string]$cur.Value -ceq $Name) { return $false }
+            $bak = $path + '.sc_backup'
+            if (-not [System.IO.File]::Exists($bak)) { try { [System.IO.File]::Copy($path, $bak) } catch {} }
+            $ro = $false
+            $attr = [System.IO.File]::GetAttributes($path)
+            if (($attr -band [System.IO.FileAttributes]::ReadOnly) -ne 0) { $ro = $true; [System.IO.File]::SetAttributes($path, ($attr -bxor [System.IO.FileAttributes]::ReadOnly)) }
+            try {
+                $u = Invoke-GameLangIni $r.Text $k $sec $Name
+                [System.IO.File]::WriteAllText($path, [string]$u.Text, $r.Enc)
+            } finally {
+                if ($ro) { try { [System.IO.File]::SetAttributes($path, ([System.IO.File]::GetAttributes($path) -bor [System.IO.FileAttributes]::ReadOnly)) } catch {} }
+            }
+            return $true
+        }
+    } catch { try { Write-SgdbTimingLog ('GameLang username ERROR: ' + $_.Exception.Message) } catch {} }
+    return $false
+}
+
+# «Язык игры - Менять при добавлении» (Настройки): при добавлении НОВОЙ игры в конфиги эмулятора рядом с игрой
+# (steam_emu.ini и др.) пишется язык из Настроек (по умолчанию - язык интерфейса) и имя игрока заменяется на имя профиля Steam.
+# $NameOnly - язык уже записан карточкой (выбран вручную), меняется только имя.
+# Уже добавленные игры настройка не касается. Манифесты Steam (acf) не затрагиваются. Никогда не бросает исключений.
+function Invoke-NewGameLangApply ([string]$ExePath, [string]$GamePath, [bool]$NameOnly = $false) {
+    try {
+        if (-not [bool]$global:newGameLangEnabled) { return }
+        $exe = ([string]$ExePath).Trim().Trim('"')
+        if ([string]::IsNullOrWhiteSpace($exe) -or -not [System.IO.File]::Exists($exe)) { return }
+        $code = Get-NewGameLangCode
+        $userName = Get-SteamProfileUserName
+        $srcs = @(Find-GameLangSources $exe ([string]$GamePath))
+        $done = 0; $named = 0
+        foreach ($s in $srcs) {
+            try {
+                if ([string]$s.Kind -eq 'acf') { continue }
+                if (-not $NameOnly -and -not ([string]$s.Value -ieq $code)) {
+                    $err = Set-GameLangValue $s $code
+                    if ([string]::IsNullOrEmpty($err)) { $done++ }
+                    else { try { Write-SgdbTimingLog ('NewGameLang ERROR: ' + [string]$s.File + ' -> ' + [string]$err) } catch {} }
+                }
+                if (Set-GameUserNameValue $s $userName) { $named++ }
+            } catch {}
+        }
+        try { Write-SgdbTimingLog ('NewGameLang: exe=' + $exe + ' code=' + $code + ' user=' + $userName + ' sources=' + $srcs.Count + ' written=' + $done + ' named=' + $named) } catch {}
+    } catch {}
+}
+
 function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode = $false, $batchHost = $null, $libraryEntry = $null, $ownerWin = $null, [bool]$IsRomEntry = $false, $LauncherEntry = $null) {
     # Окно-владелец карточки: если её открыли из библиотеки — это окно
     # библиотеки (карточка должна блокировать именно его и после закрытия
@@ -85997,6 +87128,241 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
     $btnBrowseExe.BackColor=$steamUi.Panel; $btnBrowseExe.ForeColor=$steamUi.Text
     $btnBrowseExe.Cursor=[System.Windows.Forms.Cursors]::Hand
     $dlg.Controls.Add($btnBrowseExe)
+
+    # ===== Язык игры (эмуляторы Steam): заголовок и квадратная кнопка в строке «Запуск», под кнопкой коллекций (x 832). =====
+    # На кнопке - две буквы текущего языка из конфига эмулятора рядом с игрой, при наведении - источник (Goldberg, CODEX и т.д.).
+    # Клик открывает список языков; запись в конфиг - при «Добавить»/«Сохранить». Только у обычной игры, у которой такой конфиг найден;
+    # в ROM и пакете не показывается. У лицензионной игры язык берётся из манифеста Steam (источник «Steam»).
+    # Кнопка языка есть во всех карточках обычных игр, в том числе в карточках пакетного добавления (только ROM без неё).
+    $gameLangEnabled = (-not $IsRomEntry)
+    $gameLangState = [PSCustomObject]@{ Sources = @(); Primary = $null; Init = ''; Sel = ''; Touched = $false; ExeKey = '' }
+    $gameLangTip = New-SCToolTip
+    $lblGameLang = New-Object System.Windows.Forms.Label
+    $lblGameLang.Name = 'EditorGameLangLabel'
+    $lblGameLang.Text = (T 'card_game_lang')
+    $lblGameLang.Location = New-Object System.Drawing.Point(706, 50)
+    $lblGameLang.Size = New-Object System.Drawing.Size(120, 28)
+    $lblGameLang.ForeColor = $steamUi.Muted
+    $lblGameLang.TextAlign = [System.Drawing.ContentAlignment]::MiddleRight
+    $lblGameLang.AutoEllipsis = $true
+    $lblGameLang.Visible = $false
+    $dlg.Controls.Add($lblGameLang)
+
+    $btnGameLang = New-Object System.Windows.Forms.Button
+    $btnGameLang.Name = 'EditorGameLangButton'
+    $btnGameLang.Size = New-Object System.Drawing.Size(28, 28)
+    $btnGameLang.Location = New-Object System.Drawing.Point(832, 49)
+    $btnGameLang.FlatStyle = 'Flat'
+    $btnGameLang.FlatAppearance.BorderColor = $steamUi.Border
+    $btnGameLang.FlatAppearance.BorderSize = 1
+    $btnGameLang.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(35,78,106)
+    $btnGameLang.UseVisualStyleBackColor = $false
+    $btnGameLang.BackColor = [System.Drawing.Color]::FromArgb(25,55,75)
+    $btnGameLang.ForeColor = $steamUi.Text
+    $btnGameLang.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $btnGameLang.Padding = New-Object System.Windows.Forms.Padding(0)
+    $btnGameLang.TabStop = $false
+    $btnGameLang.Text = ''
+    $btnGameLang.Tag = ''
+    $btnGameLang.AccessibleName = (T 'card_game_lang')
+    $btnGameLang.Visible = $false
+    $btnGameLang.Add_Paint({
+        param($s, $e)
+        try {
+            $g = $e.Graphics
+            $w = [int]$s.ClientSize.Width; $h = [int]$s.ClientSize.Height
+            $hot = $false
+            try { $hot = ($s.Enabled -and $s.ClientRectangle.Contains($s.PointToClient([System.Windows.Forms.Cursor]::Position))) } catch {}
+            $bg = if ($hot) { $s.FlatAppearance.MouseOverBackColor } else { $s.BackColor }
+            $bb = New-Object System.Drawing.SolidBrush($bg)
+            try { $g.FillRectangle($bb, 1, 1, ($w - 2), ($h - 2)) } finally { $bb.Dispose() }
+            # Выбранный, но ещё не записанный язык подсвечивается так же, как при наведении.
+            $pending = ([bool]$gameLangState.Touched -and ([string]$gameLangState.Sel -ne [string]$gameLangState.Init))
+            $col = if ($hot -or $pending) { $steamUi.Accent2 } else { $steamUi.Text }
+            $fnt = New-Object System.Drawing.Font('Segoe UI Semibold', 9)
+            try {
+                $fl = [System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::NoPadding -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix
+                [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$s.Tag, $fnt, (New-Object System.Drawing.Rectangle(0, 0, $w, $h)), $col, $fl)
+            } finally { $fnt.Dispose() }
+        } catch {}
+    }.GetNewClosure())
+    $dlg.Controls.Add($btnGameLang)
+
+    # Обновляет вид кнопки, заголовка и подсказки по текущему состоянию. Нет конфига эмулятора - оба элемента скрыты.
+    $applyGameLangUi = {
+        try {
+            $p = $gameLangState.Primary
+            $vis = $gameLangEnabled
+            $lblGameLang.Visible = $vis
+            $btnGameLang.Visible = $vis
+            if (-not $vis) { return }
+            if ($null -eq $p) {
+                # Конфиг не найден: на кнопке тире, а в меню остаётся ручной выбор файла.
+                $btnGameLang.Tag = (Get-GameLangShort '')
+                $noneTip = (T 'card_game_lang_none')
+                $gameLangTip.SetToolTip($btnGameLang, $noneTip)
+                $gameLangTip.SetToolTip($lblGameLang, $noneTip)
+                $btnGameLang.Invalidate()
+                return
+            }
+            $btnGameLang.Tag = (Get-GameLangShort ([string]$gameLangState.Sel))
+            $others = @(@($gameLangState.Sources | Select-Object -Skip 1 | ForEach-Object { [string]$_.Name }) | Where-Object { $_ -ne [string]$p.Name } | Select-Object -Unique)
+            # Копии того же эмулятора (рабочий конфиг и копия кряка): показываем число копий, например «CODEX / RUNE +1».
+            $copyCnt = @(@($gameLangState.Sources | Select-Object -Skip 1) | Where-Object { [string]$_.Name -eq [string]$p.Name }).Count
+            $pName = [string]$p.Name
+            if ($copyCnt -gt 0) { $pName += ' +' + [string]$copyCnt }
+            $tipText = $(if ($others.Count -gt 0) { (T 'card_game_lang_tip_more' @($pName, ($others -join ', '))) } else { (T 'card_game_lang_tip' @($pName)) })
+            $gameLangTip.SetToolTip($btnGameLang, $tipText)
+            $gameLangTip.SetToolTip($lblGameLang, $tipText)
+            $btnGameLang.Invalidate()
+        } catch {}
+    }
+    # Перечитывает конфиги при смене exe (и при открытии карточки). Выбор языка сбрасывается: у другой папки другой конфиг.
+    $refreshGameLang = {
+        try {
+            try { Write-SgdbTimingLog ('GameLang refresh: enabled=' + [string]$gameLangEnabled + ' licensed=' + [string]$licensedMode + ' rom=' + [string]$IsRomEntry + ' batch=' + [string]$batchMode + ' exeCand=' + $(if ($null -eq $exeCandidates) { 'null' } else { [string]@($exeCandidates).Count }) + ' idx=' + [string]$cmbExe.SelectedIndex + ' gamePath=' + [string]$gamePath) } catch {}
+            if (-not $gameLangEnabled) { return }
+            $pth = ''
+            if ($licensedMode) { $pth = 'steam:' + [string]$licensedAppId }
+            else {
+                if ($null -eq $exeCandidates) { return }
+                try {
+                    $ix = [int]$cmbExe.SelectedIndex
+                    if ($ix -ge 0 -and $ix -lt @($exeCandidates).Count) { $pth = [string]$exeCandidates[$ix].FullName }
+                } catch {}
+            }
+            if ($pth -eq [string]$gameLangState.ExeKey) { return }
+            $gameLangState.ExeKey = $pth
+            $srcs = @()
+            if ($pth) {
+                if ($licensedMode) { $srcs = @(Find-GameLangSteamSource ([string]$licensedAppId) ([string]$gamePath)) }
+                else { $srcs = @(Find-GameLangSources $pth ([string]$gamePath)) }
+            }
+            $gameLangState.Sources = $srcs
+            $gameLangState.Primary = $(if ($srcs.Count -gt 0) { $srcs[0] } else { $null })
+            $gameLangState.Init = $(if ($null -ne $gameLangState.Primary) { [string]$gameLangState.Primary.Value } else { '' })
+            $gameLangState.Sel = [string]$gameLangState.Init
+            $gameLangState.Touched = $false
+            # Новая игра (не редактирование) и включено «Язык игры - Для новых игр»: кнопка сразу показывает язык из Настроек,
+            # он запишется в конфиг при «Добавить». Язык можно сменить вручную; без галочки показывается текущий язык конфига.
+            if ((-not $editMode) -and (-not $licensedMode) -and [bool]$global:newGameLangEnabled -and $null -ne $gameLangState.Primary -and [string]$gameLangState.Primary.Kind -ne 'acf') {
+                $glNew = [string](Get-NewGameLangCode)
+                if ($glNew -and $glNew -ine [string]$gameLangState.Init) { $gameLangState.Sel = $glNew; $gameLangState.Touched = $true }
+            }
+            try { Write-SgdbTimingLog ('GameLang refresh result: pth=' + $pth + ' sources=' + @($srcs).Count + ' primary=' + $(if ($null -ne $gameLangState.Primary) { [string]$gameLangState.Primary.Name + ' | ' + [string]$gameLangState.Primary.File + ' | value=' + [string]$gameLangState.Primary.Value } else { 'none' })) } catch {}
+            & $applyGameLangUi
+        } catch { try { Write-SgdbTimingLog ('GameLang refresh ERROR: ' + $_.Exception.Message + ' @line ' + [string]$_.InvocationInfo.ScriptLineNumber) } catch {} }
+    }
+    $cmbExe.Add_SelectedIndexChanged({ & $refreshGameLang })
+    $dlg.Add_Shown({ try { & $refreshGameLang } catch {} })
+
+    $btnGameLang.Add_Click({
+        try {
+            # Повторный клик по кнопке: список уже закрылся сам (клик вне списка) - заново не открываем.
+            if ($script:gameLangClosedByBtnAt -and (([Environment]::TickCount - [int]$script:gameLangClosedByBtnAt) -lt 400)) {
+                $script:gameLangClosedByBtnAt = 0
+                return
+            }
+            $hasPrimary = ($null -ne $gameLangState.Primary)
+            $gmenu = (New-PanelCtxMenu)
+            $gmenu.Name = 'scgamelang'
+            $gmenu.BackColor = [System.Drawing.Color]::FromArgb(22, 28, 36)
+            $gmenu.ShowCheckMargin = $true
+            $gmenu.ShowImageMargin = $false
+            $gmenu.Add_Closing({
+                param($snd, $ea)
+                try {
+                    if ($ea.CloseReason -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::AppClicked) {
+                        $scr = $btnGameLang.RectangleToScreen($btnGameLang.ClientRectangle)
+                        if ($scr.Contains([System.Windows.Forms.Control]::MousePosition)) { $script:gameLangClosedByBtnAt = [Environment]::TickCount }
+                    }
+                } catch {}
+            })
+            $selNow = [string]$gameLangState.Sel
+            $selEntry = Get-GameLangEntry $selNow
+            $items = New-Object System.Collections.Generic.List[object]
+            # Значение из конфига, которого нет в списке: показываем как есть, чтобы его можно было вернуть.
+            if ($selNow.Trim().Length -gt 0 -and $null -eq $selEntry) {
+                [void]$items.Add([PSCustomObject]@{ Code = $selNow.Trim(); Name = $selNow.Trim() })
+            }
+            foreach ($gl in $script:GameLangList) { [void]$items.Add($gl) }
+            foreach ($gl in $items) {
+                $mi = New-Object System.Windows.Forms.ToolStripMenuItem
+                $mi.Text = ([string]$gl.Name).Replace('&', '&&')
+                $mi.Tag = [string]$gl.Code
+                $mi.BackColor = [System.Drawing.Color]::FromArgb(22, 28, 36)
+                $mi.ForeColor = $steamUi.Text
+                $isCur = $(if ($null -ne $selEntry) { [string]$gl.Code -eq [string]$selEntry.Code } else { [string]$gl.Code -ieq $selNow.Trim() })
+                Set-SCMenuCheckVisual $mi $(if ($isCur -and $hasPrimary) { 'mark' } else { 'none' })
+                if (-not $hasPrimary) { $mi.Enabled = $false; $mi.ForeColor = $steamUi.Muted }
+                $mi.Add_Click({
+                    param($snd, $ea)
+                    try {
+                        $gameLangState.Sel = [string]$snd.Tag
+                        $gameLangState.Touched = $true
+                        & $applyGameLangUi
+                    } catch {}
+                })
+                [void]$gmenu.Items.Add($mi)
+            }
+            [void]$gmenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+            $miShow = New-Object System.Windows.Forms.ToolStripMenuItem
+            $miShow.Text = (T 'card_game_lang_show')
+            $miShow.BackColor = [System.Drawing.Color]::FromArgb(22, 28, 36)
+            $miShow.ForeColor = $(if ($hasPrimary) { $steamUi.Text } else { $steamUi.Muted })
+            $miShow.Enabled = $hasPrimary
+            Set-SCMenuCheckVisual $miShow 'none'
+            $miShow.Add_Click({
+                param($snd, $ea)
+                try { Show-GameLangFileInExplorer $gameLangState.Primary } catch {}
+            })
+            [void]$gmenu.Items.Add($miShow)
+            $miPick = New-Object System.Windows.Forms.ToolStripMenuItem
+            $miPick.Text = (T 'card_game_lang_pick')
+            $miPick.BackColor = [System.Drawing.Color]::FromArgb(22, 28, 36)
+            $miPick.ForeColor = $steamUi.Text
+            Set-SCMenuCheckVisual $miPick 'none'
+            $miPick.Add_Click({
+                param($snd, $ea)
+                try {
+                    $ofd = New-Object System.Windows.Forms.OpenFileDialog
+                    try {
+                        $ofd.Title = (T 'card_game_lang_pick_title')
+                        $ofd.Filter = 'INI / TXT (*.ini;*.txt)|*.ini;*.txt|*.*|*.*'
+                        $ofd.CheckFileExists = $true
+                        $sd = ''
+                        try { if ($null -ne $gameLangState.Primary) { $sd = [System.IO.Path]::GetDirectoryName([string]$gameLangState.Primary.File) } } catch {}
+                        if ([string]::IsNullOrEmpty($sd) -or -not [System.IO.Directory]::Exists($sd)) { $sd = [string]$gamePath }
+                        if (-not [string]::IsNullOrEmpty($sd) -and [System.IO.Directory]::Exists($sd)) { $ofd.InitialDirectory = $sd }
+                        if ($ofd.ShowDialog($dlg) -eq [System.Windows.Forms.DialogResult]::OK) {
+                            $ns = New-GameLangSourceFromFile ([string]$ofd.FileName)
+                            # Файл выбран вручную: он единственный источник, найденные автоматически (возможно, ошибочные) не трогаем.
+                            $gameLangState.Sources = @($ns)
+                            $gameLangState.Primary = $ns
+                            $gameLangState.Init = [string]$ns.Value
+                            $gameLangState.Sel = [string]$ns.Value
+                            $gameLangState.Touched = $false
+                            & $applyGameLangUi
+                        }
+                    } finally { $ofd.Dispose() }
+                } catch {}
+            })
+            [void]$gmenu.Items.Add($miPick)
+            $gmenu.MinimumSize = New-Object System.Drawing.Size(200, 0)
+            try { Enable-MenuWheelScroll $gmenu 18 } catch {}
+            # Кнопка у правого края карточки: список вниз и влево, правый край списка по правому краю кнопки.
+            $gmenu.Add_Opened({
+                param($snd, $ea)
+                try {
+                    $bs = $btnGameLang.RectangleToScreen($btnGameLang.ClientRectangle)
+                    $snd.Left = $bs.Right - $snd.Width
+                } catch {}
+            })
+            $gmenu.Show($btnGameLang, (New-Object System.Drawing.Point($btnGameLang.Width, $btnGameLang.Height)), [System.Windows.Forms.ToolStripDropDownDirection]::BelowLeft)
+        } catch {
+            try { Write-LauncherLog ('gameLang menu: ' + $_.Exception.Message + ' | ' + [string]$_.ScriptStackTrace) } catch {}
+        }
+    })
 
     # --- Режим ROMs: вместо EXE-пикера показываем выбор эмулятора --------
     # Поле "Запуск" превращается в поле "Эмулятор" с выпадающим списком уже
@@ -87853,18 +89219,13 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
                 $pnlExe.BackColor = $disabledFill
             } catch {}
             try { $cmbExe.Invalidate(); $cmbExe.Refresh() } catch {}
-            # Скрываем «Обзор...» у EXE
+            # У лицензионной игры «Обзор...» не меняет EXE, а открывает папку с запускаемым файлом.
             try {
-                $btnBrowseExe.Enabled = $false
-                $btnBrowseExe.Visible = $false
+                $btnBrowseExe.Enabled = $true
+                $btnBrowseExe.Visible = $true
+                if ($null -eq $script:browseIconTip) { $script:browseIconTip = New-SCToolTip }
+                $script:browseIconTip.SetToolTip($btnBrowseExe, (T 'sdet_open_folder'))
             } catch {}
-            foreach ($c in @($dlg.Controls)) {
-                try {
-                    if ($c -is [System.Windows.Forms.Button] -and (@($script:I18n.Values | ForEach-Object { [string]$_['browse'] }) -contains [string]$c.Text)) {
-                        if ($c.Location.Y -ge 45 -and $c.Location.Y -le 60) { $c.Enabled = $false; $c.Visible = $false }
-                    }
-                } catch {}
-            }
         } catch {}
     }
 
@@ -90481,6 +91842,20 @@ $menuD.ShowImageMargin = $false
 
     $btnBrowseExe.Add_Click({
         try {
+            # Лицензионная игра: EXE менять нельзя, поэтому кнопка просто открывает папку выбранного EXE (или папку игры).
+            if ($licensedMode) {
+                $openDir = ''
+                try {
+                    if ($cmbExe.SelectedIndex -ge 0 -and $cmbExe.SelectedIndex -lt $exeCandidates.Count) {
+                        $openDir = [string]$exeCandidates[$cmbExe.SelectedIndex].DirectoryName
+                    }
+                } catch {}
+                if ([string]::IsNullOrWhiteSpace($openDir) -or -not (Test-Path -LiteralPath $openDir)) { $openDir = [string]$gamePath }
+                if (-not [string]::IsNullOrWhiteSpace($openDir) -and (Test-Path -LiteralPath $openDir)) {
+                    Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $openDir + '"')
+                }
+                return
+            }
             # Ручной выбор допускает EXE и BAT, но принимать можно только файл
             # из папки самой игры или одной из её подпапок.
             while($true){
@@ -91776,6 +93151,40 @@ $menuD.ShowImageMargin = $false
                 if ($romWrap.Wrapped) { $wrapExe = [string]$romWrap.Exe; $wrapArgs = [string]$romWrap.Args }
             }
         }
+        # --- Язык игры (эмуляторы Steam): запись в конфиг эмулятора рядом с игрой. Steam не затрагивается. ---
+        $gameLangApplied = $false
+        try {
+            if ($gameLangEnabled -and [bool]$gameLangState.Touched -and $null -ne $gameLangState.Primary -and -not [string]::IsNullOrEmpty([string]$gameLangState.Sel) -and [string]$gameLangState.Sel -ne [string]$gameLangState.Init) {
+                $glIsAcf = ([string]$gameLangState.Primary.Kind -eq 'acf')
+                if ($glIsAcf) {
+                    # Манифест Steam перезаписывается запущенным клиентом: закрываем Steam на время записи (запустится после закрытия карточки).
+                    [void](Close-SteamForWrite)
+                    if (Test-SteamRunning) { $status.Text = (T 'card_game_lang_steam_running'); return }
+                    $script:steamWasKilledThisSession = $true
+                }
+                $glErr = Set-GameLangValue $gameLangState.Primary ([string]$gameLangState.Sel)
+                if ($glErr) { $status.Text = (T 'card_game_lang_fail' @([string]$glErr)); return }
+                # Остальные найденные конфиги (например, копия кряка в _crack) получают тот же язык, чтобы он не сбрасывался при их возврате; их ошибки не мешают сохранению.
+                if (-not $glIsAcf) {
+                    foreach ($glOther in @($gameLangState.Sources | Select-Object -Skip 1)) {
+                        try { if ([string]$glOther.Kind -ne 'acf') { [void](Set-GameLangValue $glOther ([string]$gameLangState.Sel)) } } catch {}
+                    }
+                }
+                if ($glIsAcf) { try { Set-SteamRestartNeeded } catch {} }
+                $gameLangState.Init = [string]$gameLangState.Sel
+                $gameLangApplied = $true
+                # Если включено «Язык игры - Менять при добавлении», то при ручной смене языка в карточке уже добавленной игры
+                # имя игрока в конфигах эмулятора тоже заменяется на имя профиля Steam (раньше это происходило только при добавлении игры).
+                try {
+                    if ([bool]$global:newGameLangEnabled -and -not $glIsAcf) {
+                        $glUn = Get-SteamProfileUserName
+                        if (-not [string]::IsNullOrWhiteSpace($glUn)) {
+                            foreach ($glS in @($gameLangState.Sources)) { try { if ([string]$glS.Kind -ne 'acf') { [void](Set-GameUserNameValue $glS $glUn) } } catch {} }
+                        }
+                    }
+                } catch {}
+            }
+        } catch { $status.Text = (T 'card_game_lang_fail' @([string]$_.Exception.Message)); return }
         # --- Библиотеки апскейлеров: бэкап и замена DLL в папке игры ---
         # Выполняется до любых действий со Steam: при ошибке (например, игра запущена и держит DLL)
         # карточка остаётся открытой, ничего не сохранено и Steam не закрыт.
@@ -91794,6 +93203,14 @@ $menuD.ShowImageMargin = $false
                 $dlg.Close()
                 return
             }
+        }
+        # Менялся только язык игры (конфиг эмулятора): shortcuts.vdf и Steam не трогаем.
+        if ($gameLangApplied -and $editMode -and -not $batchMode -and -not (& $hasOtherEditorChanges)) {
+            $status.Text = (T 'st_done_saved')
+            $script:editorSavedChanges = $true
+            $dlg.DialogResult=[System.Windows.Forms.DialogResult]::OK
+            $dlg.Close()
+            return
         }
         $btnAdd.Enabled=$false; $searchSourceBtn.Enabled=$false; $btnCoverLang.Enabled=$false; if($btnCancel -ne $null){$btnCancel.Enabled=$false}
 
@@ -91982,6 +93399,8 @@ $menuD.ShowImageMargin = $false
             # «Обновлять при добавлении»: если в карточке версии не меняли вручную (тогда они уже применены выше),
             # апскейлеры новой игры обновляются до версий, выбранных в Настройках.
             try { if(-not $IsRomEntry -and -not ($null -ne $libPlan -and @($libPlan.Targets).Count -gt 0)){ Invoke-UpscalerAutoUpdateForNewGame ([string]$gamePath) } } catch {}
+            # «Язык игры - Менять при добавлении» (Настройки). Если язык уже выбран вручную кнопкой в карточке, он важнее; имя игрока меняется в любом случае.
+            try { if(-not $IsRomEntry){ Invoke-NewGameLangApply ([string]$exePath) ([string]$gamePath) ([bool]$gameLangApplied) } } catch {}
             $hasCovers=$false
             try { $hasCovers=Test-CoversValid } catch { $hasCovers=$false }
             $logoPosNew = $null
@@ -97438,7 +98857,9 @@ try { Stop-ConsoleFlashDiag } catch {}
 try { Stop-WindowFlashDiag } catch {}
 # Фоновый скан папок игр («Библиотеки») останавливаем вместе с окном.
 try { if ($null -ne $script:mainLibsState) { $script:mainLibsState['Cancel'] = $true } } catch {}
-try { if ($null -ne $script:mainLibsPs) { $script:mainLibsPs.Dispose() } } catch {}
-try { if ($null -ne $script:mainLibsRs) { $script:mainLibsRs.Dispose() } } catch {}
-try { foreach ($xPs in @($script:mainLibsPsList)) { try { $xPs.Dispose() } catch {} } } catch {}
-try { foreach ($xRs in @($script:mainLibsRsList)) { try { $xRs.Dispose() } catch {} } } catch {}
+try { Stop-StartupBackgroundJobs } catch {}
+try { foreach ($xPs in @($script:mainLibsPsList)) { try { [void]$xPs.BeginStop($null, $null) } catch {} } } catch {}
+# Dispose() у работающего runspace ждёт, пока .NET-вызов в потоке вернётся (сеть, диск) - из-за этого процесс висел
+# после закрытия окна и мьютекс единственного экземпляра не освобождался. Всё нужное уже сохранено в FormClosing,
+# поэтому завершаем процесс принудительно: Windows сама освободит мьютекс и закроет все потоки.
+try { [System.Diagnostics.Process]::GetCurrentProcess().Kill() } catch {}
