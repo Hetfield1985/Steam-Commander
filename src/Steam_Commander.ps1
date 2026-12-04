@@ -70,6 +70,18 @@ $script:WrapperUiEnabled = $true
 # Этап 1: вкладка Steam, обложки (в том числе анимированные), выбор галочкой, открытие карточки по клику.
 # Если WebView2 не запустился или упал, окно само возвращается к прежней сетке. $false - прежняя сетка всегда (по умолчанию).
 $script:LibWebGrid = $true
+# Окно полноразмерного просмотра обложки (глаз / правая кнопка): анимированные WebP и APNG играет WebView2 (как в окне выбора),
+# а не покадровое раскодирование через anim_dump + PictureBox. Если WebView2 недоступен или не загрузил файл, окно само
+# переходит на прежний способ. $false - всегда прежний способ.
+$script:PreviewWebAnimEnabled = $true
+# Слоты карточки игры (вертикальная, горизонтальная обложки, иконка, Hero без логотипа): анимированные WebP / APNG / GIF играет WebView2
+# поверх PictureBox, а не покадровое раскодирование. Клики и правая кнопка пробрасываются в PictureBox. $false - прежний способ.
+$script:SlotWebAnimEnabled = $true   # WebView2 в слотах карточки: выключено, пока не найдена причина «клик по анимированному слоту не работает». $true - включить и смотреть SteamCommander_slotwv.log
+$script:EditorPendingFull = @{}   # Слоты 1-3 карточки: выбранная в окне SGDB обложка показана миниатюрой, полный файл докачивается при сохранении, просмотре или наложении рамки.
+$global:EditorOpeningHeroWeb = $false   # $true - Hero с логотипом при открытии сохранённой карточки снова идёт через WebView2 (как раньше). $false - через PictureBox, быстрее.
+$global:EditorOpeningSaved = $false   # Идёт открытие карточки уже добавленной игры: статичные обложки слотов показывает PictureBox, без браузерного слоя WebView2 (быстрее). Анимированные работают как раньше.
+$script:SlotWebStaticEnabled = $true   # WebView2 и для статичных картинок слотов (PNG, JPG, BMP, WebP). $false - как раньше, только анимированные.
+$script:SlotWebAnimHeroEnabled = $true   # WebView2 только для Hero с логотипом (композиция). Остальные слоты управляются $script:SlotWebAnimEnabled выше.
 # ===========================================================================
 # ПРАВИЛО ДЛЯ ВСЕХ, КТО ПРАВИТ ЭТОТ КОД (люди и ИИ-ассистенты): ДИАГНОСТИКА.
 #  * Любой диагностический вывод (замеры времени, трассировка, отладочные записи) пишется ТОЛЬКО через
@@ -6276,7 +6288,7 @@ Set-SplashProgress 0.52
 # Единая версия приложения — используется в заголовке главного окна, в
 # подписи внизу окна настроек и в User-Agent HTTP-запросов. Меняйте только
 # здесь при выпуске новой версии.
-$global:appVersion = "2.4.2"
+$global:appVersion = "2.4.3"
 $global:appTitle = "Steam Commander"
 # Ссылки на исходный код и поддержку автора (окно «Поддержать» в настройках). Меняйте только здесь.
 $global:appRepoUrl = "https://github.com/Hetfield1985/Steam-Commander"
@@ -6554,6 +6566,8 @@ frames_underlay = 'Подложка'
         save_st_restored = 'Восстановлено'
         save_st_same = 'Без изменений'
         save_st_nosaves = 'Нет сейвов'
+        save_st_noyet = 'Нет сохранений'
+        save_res_noyet = 'Нет сохранений: {0}'
         save_st_nobackup = 'Нет бэкапа'
         save_st_fail = 'Ошибка'
         save_engine_fail = 'Не удалось загрузить базу сохранений.'
@@ -7580,6 +7594,8 @@ frames_underlay = 'Backdrop'
         save_st_restored = 'Restored'
         save_st_same = 'Unchanged'
         save_st_nosaves = 'No saves'
+        save_st_noyet = 'No saves'
+        save_res_noyet = 'No saves: {0}'
         save_st_nobackup = 'No backup'
         save_st_fail = 'Error'
         save_engine_fail = 'Could not load the saves database.'
@@ -8474,6 +8490,8 @@ frames_underlay = 'Backdrop'
         save_st_restored = '已还原'
         save_st_same = '无变化'
         save_st_nosaves = '无存档'
+        save_st_noyet = '无存档'
+        save_res_noyet = '无存档：{0}'
         save_st_nobackup = '无备份'
         save_st_fail = '错误'
         save_engine_fail = '无法加载存档数据库。'
@@ -9490,6 +9508,8 @@ frames_underlay = '底图'
         save_st_restored = 'Restaurado'
         save_st_same = 'Sin cambios'
         save_st_nosaves = 'Sin partidas'
+        save_st_noyet = 'Sin partidas'
+        save_res_noyet = 'Sin partidas: {0}'
         save_st_nobackup = 'Sin copia'
         save_st_fail = 'Error'
         save_engine_fail = 'No se pudo cargar la base de partidas.'
@@ -10506,6 +10526,8 @@ frames_underlay = 'Fondo de muestra'
         save_st_restored = 'Restaurado'
         save_st_same = 'Sem alterações'
         save_st_nosaves = 'Sem saves'
+        save_st_noyet = 'Sem saves'
+        save_res_noyet = 'Sem saves: {0}'
         save_st_nobackup = 'Sem backup'
         save_st_fail = 'Erro'
         save_engine_fail = 'Não foi possível carregar a base de saves.'
@@ -11522,6 +11544,8 @@ frames_underlay = 'Fundo de amostra'
         save_st_restored = 'Wiederhergestellt'
         save_st_same = 'Unverändert'
         save_st_nosaves = 'Keine Spielstände'
+        save_st_noyet = 'Keine Spielstände'
+        save_res_noyet = 'Keine Spielstände: {0}'
         save_st_nobackup = 'Kein Backup'
         save_st_fail = 'Fehler'
         save_engine_fail = 'Die Spielstand-Datenbank konnte nicht geladen werden.'
@@ -12437,6 +12461,7 @@ function T ([string]$Key, [object[]]$FormatArgs = @()) {
     # Порядок поиска: выбранный язык -> английский -> русский -> сам ключ
     # (так сразу видно, что строку забыли добавить). Английский раньше русского,
     # чтобы в неполных переводах сообщества недостающие строки были понятны большинству.
+    if ($null -ne $script:TKeyLog) { [void]$script:TKeyLog.Add($Key) }
     $text = $null
     foreach ($l in @([string]$global:language, 'en', 'ru')) {
         if ($script:I18n.ContainsKey($l) -and $script:I18n[$l].ContainsKey($Key)) { $text = [string]$script:I18n[$l][$Key]; break }
@@ -13128,9 +13153,10 @@ function Show-LibActionReport {
             ok   = [System.Drawing.Color]::FromArgb(110, 200, 120)
             same = [System.Drawing.Color]::FromArgb(150, 162, 176)
             none = [System.Drawing.Color]::FromArgb(240, 178, 60)
+            noyet = [System.Drawing.Color]::FromArgb(150, 162, 176)
             fail = [System.Drawing.Color]::FromArgb(224, 90, 90)
         }
-        $rank = @{ fail = 0; ok = 1; same = 2; none = 3 }
+        $rank = @{ fail = 0; ok = 1; same = 2; noyet = 3; none = 4 }
         $sorted = New-Object System.Collections.Generic.List[object]
         for ($ri = 0; $ri -lt $rowsArr.Count; $ri++) {
             $st = [string]$rowsArr[$ri].Status
@@ -13973,7 +13999,7 @@ function Register-ListBoxDrawEvent ($listBox) {
             $sfPending = ($null -eq $sfFlags)
             if ($sfPending) {
                 try { Add-MainSavesWarm $rowPath } catch {}
-                $sfFlags = [PSCustomObject]@{ Found = $false; Backup = $false; BackupDate = $null }
+                $sfFlags = [PSCustomObject]@{ Found = $false; Backup = $false; BackupDate = $null; NoSaves = $false }
             }
             $altName = ''
             $altOk = $false
@@ -13991,6 +14017,10 @@ function Register-ListBoxDrawEvent ($listBox) {
                 if ([bool]$sfFlags.Found) {
                     $altName = (T 'save_row_found')
                     $altOk = $true
+                } elseif ([bool]$sfFlags.NoSaves) {
+                    # Игра известна базе, но файлов сохранений на диске нет.
+                    $altName = (T 'save_st_noyet')
+                    $altOk = $false
                 } else {
                     $altName = (T 'save_row_not_found')
                     $altOk = $false
@@ -18590,7 +18620,7 @@ function Update-AutoColWidths ([string]$source) {
             [void]$cands.Add((T 'dlss_row_unavailable'))
             if ($alt -eq 'saves') {
                 [void]$cands.Add((T 'save_row_found')); [void]$cands.Add((T 'save_row_not_found'))
-                [void]$cands.Add((T 'save_st_nobackup'))
+                [void]$cands.Add((T 'save_st_nobackup')); [void]$cands.Add((T 'save_st_noyet'))
                 if ([string]$script:mainSavesMode -eq 'restore') { [void]$cands.Add('00.00.0000 00:00') }
             } elseif ($alt -eq 'emu') {
                 [void]$cands.Add((T 'emu_row_none'))
@@ -20270,7 +20300,7 @@ function Import-MainSavesDiskFlags {
             $e = $c.S[$k]
             $bd = $null
             try { if ([long]$e[2] -gt 0) { $bd = New-Object DateTime ([long]$e[2]) } } catch { $bd = $null }
-            $script:mainSavesRowFlags[[string]$k] = [PSCustomObject]@{ At = $old; Res = [PSCustomObject]@{ Found = [bool]$e[0]; Backup = [bool]$e[1]; BackupDate = $bd } }
+            $script:mainSavesRowFlags[[string]$k] = [PSCustomObject]@{ At = $old; Res = [PSCustomObject]@{ Found = [bool]$e[0]; Backup = [bool]$e[1]; BackupDate = $bd; NoSaves = ($e.Count -gt 4 -and [bool]$e[4]) } }
         }
     } catch {}
 }
@@ -20284,7 +20314,7 @@ function Save-MainSavesFlagsDisk {
             if ($null -eq $cf -or (([DateTime]::UtcNow - $cf.At).TotalMinutes -ge 20)) { continue }   # только свежепосчитанные, не загруженные с диска
             $bt = [long]0
             try { if ($null -ne $cf.Res.BackupDate) { $bt = [long]([datetime]$cf.Res.BackupDate).Ticks } } catch { $bt = [long]0 }
-            $c.S[[string]$k] = @([bool]$cf.Res.Found, [bool]$cf.Res.Backup, $bt, $now)
+            $c.S[[string]$k] = @([bool]$cf.Res.Found, [bool]$cf.Res.Backup, $bt, $now, [bool]$cf.Res.NoSaves)
             $n++
         }
         if ($n -gt 0) { $script:libsDiskDirty = $true; Save-LibsDiskCache }
@@ -21650,7 +21680,7 @@ $script:mainSavesRowFlags = @{}
 # переключение значка в блоке не ждут тяжёлых проверок; недостающие строки досчитывает фоновый таймер (Add-MainSavesWarm).
 # Результат живёт 5 минут (флаги от выбранного режима не зависят), сбрасывается Reset-SaveBackupCache после операций.
 function Get-MainSavesRowFlags ([string]$Path, [switch]$CacheOnly) {
-    $res = [PSCustomObject]@{ Found = $false; Backup = $false; BackupDate = $null }
+    $res = [PSCustomObject]@{ Found = $false; Backup = $false; BackupDate = $null; NoSaves = $false }
     $key = ''
     try {
         if (-not $script:libsDiskSavesLoaded) { Import-MainSavesDiskFlags }   # значения прошлых запусков - сразу, пересчёт в фоне
@@ -21685,7 +21715,7 @@ function Get-MainSavesRowFlags ([string]$Path, [switch]$CacheOnly) {
             $hasReg = $false
             if ($items.Count -eq 0) {
                 $fi = Get-SaveFoundInfo $gp.Name $gp.SteamAppId
-                if ($null -ne $fi) { $items = @($fi.Items); $hasReg = [bool]$fi.HasReg }
+                if ($null -ne $fi) { $items = @($fi.Items); $hasReg = [bool]$fi.HasReg; $res.NoSaves = [bool]$fi.NoSaves }
             }
             if ($hasReg) { $found = $true }
             foreach ($it in $items) {
@@ -21694,6 +21724,7 @@ function Get-MainSavesRowFlags ([string]$Path, [switch]$CacheOnly) {
             }
         } catch {}
         $res.Found = $found
+        if ($found) { $res.NoSaves = $false }
         try {
             $bkDir = Get-SaveGameBackupDir ([string]$gp.Name) ([long]$gp.SteamAppId)
             $last = Get-SaveLatestBackup $bkDir
@@ -22028,7 +22059,7 @@ function Invoke-MainSavesOperation ([string]$Mode, $OnlyGames = $null) {
     $script:mainSavesBusy = $true
     $script:mainSavesCancel = $false
     $script:mainSavesRunN = $games.Count
-    $cDone = 0; $cFiles = 0; $cSame = 0; $cNone = 0; $cFail = 0; $cRec = 0; $cSkip = 0
+    $cDone = 0; $cFiles = 0; $cSame = 0; $cNone = 0; $cNoYet = 0; $cFail = 0; $cRec = 0; $cSkip = 0
     $repRows = New-Object System.Collections.Generic.List[object]
     $pendingPick = New-Object System.Collections.Generic.List[object]   # игры с несколькими найденными местами: выбор - одним окном после поиска
     $wasCancelled = $false
@@ -22071,8 +22102,15 @@ function Invoke-MainSavesOperation ([string]$Mode, $OnlyGames = $null) {
                             $regs = @($loc.Items | Where-Object { [string]$_.Kind -eq 'reg' })
                         }
                         if ($roots.Count -eq 0 -and $regs.Count -eq 0) {
-                            $cNone++
-                            [void]$repRows.Add([PSCustomObject]@{ Status = 'none'; Name = $nm; Details = '' })
+                            if (@($loc.Entries).Count -gt 0) {
+                                # Игра есть в базе Ludusavi, но файлов сохранений на диске ещё нет (не запускалась): «пока нет», а не «не найдены».
+                                $cNoYet++
+                                try { [void](Set-SaveFound $gp.Name $gp.SteamAppId ([string[]]@()) $false $true) } catch {}
+                                [void]$repRows.Add([PSCustomObject]@{ Status = 'noyet'; Name = $nm; Details = '' })
+                            } else {
+                                $cNone++
+                                [void]$repRows.Add([PSCustomObject]@{ Status = 'none'; Name = $nm; Details = '' })
+                            }
                         } else {
                             $nFiles = 0
                             $srcs = New-Object System.Collections.ArrayList
@@ -22199,8 +22237,9 @@ function Invoke-MainSavesOperation ([string]$Mode, $OnlyGames = $null) {
     if ($isScan) {
         [void]$lines.Add((T 'save_scan_recorded' @($cRec)))
         [void]$lines.Add((T 'save_res_unchanged' @($cSkip)))
+        if ($cNoYet -gt 0) { [void]$lines.Add((T 'save_res_noyet' @($cNoYet))) }
         [void]$lines.Add((T 'save_res_nosaves' @($cNone)))
-        $labels = @{ ok = (T 'save_st_defined'); same = (T 'save_st_same'); none = (T 'save_st_nosaves'); fail = (T 'save_st_fail') }
+        $labels = @{ ok = (T 'save_st_defined'); same = (T 'save_st_same'); none = (T 'save_row_not_found'); noyet = (T 'save_st_noyet'); fail = (T 'save_st_fail') }
     } elseif ($isBackup) {
         [void]$lines.Add((T 'save_res_backup_created' @($cDone, $cFiles)))
         [void]$lines.Add((T 'save_res_unchanged' @($cSame)))
@@ -30507,7 +30546,7 @@ Add-Type -TypeDefinition $pamSrc -ReferencedAssemblies 'System.Drawing'
 $job = [System.IO.File]::ReadAllText($JobFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
 $enc = New-Object System.Text.UTF8Encoding($false)
 function P([string]$st, [int]$pc) { try { [System.IO.File]::WriteAllText([string]$job.Prog, ($st + '|' + [string]$pc), $enc) } catch {} }
-function L([string]$m) { }
+function L([string]$m) { try { [System.IO.File]::AppendAllText([string]$job.Log, ((Get-Date).ToString('HH:mm:ss.fff') + ' [child ' + [System.IO.Path]::GetFileName([string]$job.OutTmp) + '] ' + $m + [Environment]::NewLine), $enc) } catch {} }
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $work = ''; $fr = $null; $canvas = $null; $g = $null; $ia = $null
 try {
@@ -30692,12 +30731,73 @@ function Clear-FramedAnimProgressUi($Slot) {
     } catch {}
 }
 
+# Спиннер поверх обложки на время синхронной работы с рамкой (наложение на статичную картинку, докачка полного файла):
+# UI-поток занят, поэтому дугу показываем и сразу перерисовываем, не дожидаясь таймеров.
+function Show-FrameWorkSpinner($Slot) {
+    try {
+        if ($null -eq $Slot -or $null -eq $Slot.Picture) { return }
+        Set-FramedAnimProgressUi $Slot 0 ''
+        $sp = Find-FramedAnimSpinner $Slot
+        if ($null -ne $sp) { Step-CoverSpinner $sp }
+        $Slot.Picture.Update()
+        if ($null -ne $sp) { $sp.Update() }
+    } catch {}
+}
+
+# Идёт ли для панели фоновая сборка рамки на анимации (тогда спиннер принадлежит ей и снимается по её окончании).
+function Test-FramedAnimSlotBusy($Slot) {
+    try {
+        foreach ($j in @($script:FramedAnimJobs)) {
+            foreach ($sx in @($j.Slots)) { if ([object]::ReferenceEquals($sx, $Slot)) { return $true } }
+        }
+        foreach ($pk in @($script:FramedAnimParked)) { if ([object]::ReferenceEquals($pk.Slot, $Slot)) { return $true } }
+    } catch {}
+    return $false
+}
+
+# Снимает спиннер синхронной работы с рамкой. Пока выбор рамки обрабатывается сразу для двух панелей ($script:FrameSpinHold > 0),
+# спиннеры остаются на обеих до самого конца и снимаются вместе.
+$script:FrameSpinHold = 0
+# Панели, на которых сейчас крутится спиннер синхронной работы с рамкой (выбор рамки): их дугу вращает таймер во время DoEvents.
+$script:FrameSpinSlots = New-Object System.Collections.ArrayList
+# Панели с готовой рамкой, ждущие остальные сборки своей группы (чтобы рамки на обеих обложках появились вместе).
+$script:FramedAnimParked = New-Object System.Collections.ArrayList
+# Номер группы: растёт при каждом выборе рамки; задания одного выбора применяются разом, когда готовы все.
+$script:FramedAnimGroup = 0
+# Сколько сборок рамки на анимации идут одновременно. 1 - строго по одной (как раньше); рамки на обеих обложках всё равно
+# появляются вместе за счёт групп. Значение 2 запускает вертикальную и горизонтальную параллельно (быстрее, но менее проверено).
+$script:FramedAnimMaxParallel = 2
+# Кэш первого кадра анимированных WebP (ключ: путь|размер|время записи -> байты PNG): повторный показ той же обложки без anim_dump.
+$script:WebpFirstFrameCache = @{}
+function Clear-FrameWorkSpinner($Slot) {
+    try {
+        if ([int]$script:FrameSpinHold -gt 0) { return }
+        if (Test-FramedAnimSlotBusy $Slot) { return }
+        Clear-FramedAnimProgressUi $Slot
+    } catch {}
+}
+
 # Вращение спиннеров, пока идёт хотя бы одна сборка (угол считается по реальному времени).
 function Step-FramedAnimSpinners {
     try {
         foreach ($j in @($script:FramedAnimJobs)) {
             foreach ($sx in @($j.Slots)) { $sp = Find-FramedAnimSpinner $sx; if ($null -ne $sp) { Step-CoverSpinner $sp } }
         }
+        foreach ($pk in @($script:FramedAnimParked)) { $sp = Find-FramedAnimSpinner $pk.Slot; if ($null -ne $sp) { Step-CoverSpinner $sp } }
+        # Синхронная работа с рамкой: шаг и сразу перерисовка (тик приходит из DoEvents внутри докачки и т.п.).
+        foreach ($sx in @($script:FrameSpinSlots)) { $sp = Find-FramedAnimSpinner $sx; if ($null -ne $sp) { Step-CoverSpinner $sp; try { $sp.Update() } catch {} } }
+    } catch {}
+}
+
+# Запускает таймер вращения спиннеров (50 мс). Тик выполняется, когда UI-поток прокачивает сообщения.
+function Start-FramedAnimSpinTimer {
+    try {
+        if ($null -eq $script:FramedAnimSpinTimer) {
+            $script:FramedAnimSpinTimer = New-Object System.Windows.Forms.Timer
+            $script:FramedAnimSpinTimer.Interval = 50
+            $script:FramedAnimSpinTimer.Add_Tick({ try { Step-FramedAnimSpinners } catch {} })
+        }
+        $script:FramedAnimSpinTimer.Start()
     } catch {}
 }
 
@@ -30804,11 +30904,11 @@ function Start-FramedAnimJobAsync([string]$CoverPath, $Frame, [string]$OutPath, 
             AdjOn = [bool]$adjOn; Zm = $zm; AdjX = $ax; AdjY = $ay; Prog = ($jobFile + '.prog')
         }
         [System.IO.File]::WriteAllText($jobFile, (ConvertTo-Json -InputObject $jo -Depth 4 -Compress), (New-Object System.Text.UTF8Encoding($true)))
-        $scriptFile = Join-Path $cacheDir 'framed_anim_job.ps1'
+        $scriptFile = Join-Path $cacheDir ('framed_anim_job_' + $id + '.ps1')
         [System.IO.File]::WriteAllText($scriptFile, [string]$script:FramedAnimChildScript, (New-Object System.Text.UTF8Encoding($true)))
         $slots = New-Object System.Collections.ArrayList
         if ($null -ne $Slot) { [void]$slots.Add($Slot) }
-        $job = @{ Out = $OutPath; JobFile = $jobFile; ScriptFile = $scriptFile; Slots = $slots; State = 'queued'; Proc = $null; Clock = [System.Diagnostics.Stopwatch]::StartNew(); Prog = ($jobFile + '.prog') }
+        $job = @{ Out = $OutPath; JobFile = $jobFile; ScriptFile = $scriptFile; Slots = $slots; State = 'queued'; Proc = $null; Clock = [System.Diagnostics.Stopwatch]::StartNew(); Prog = ($jobFile + '.prog'); Group = [int]$script:FramedAnimGroup }
         foreach ($sx in @($slots)) { Set-FramedAnimProgressUi $sx 0 ([string]$script:FramedAnimTextQueued) }
         [void]$script:FramedAnimJobs.Add($job)
         Write-FramedAnimLog ('в очередь: ' + [System.IO.Path]::GetFileName($CoverPath) + ', холст ' + $ow + 'x' + $oh + ', заданий в очереди ' + $script:FramedAnimJobs.Count)
@@ -30818,18 +30918,42 @@ function Start-FramedAnimJobAsync([string]$CoverPath, $Frame, [string]$OutPath, 
             $script:FramedAnimJobTimer.Add_Tick({ try { Step-FramedAnimJobs } catch {} })
         }
         $script:FramedAnimJobTimer.Start()
-        if ($null -eq $script:FramedAnimSpinTimer) {
-            $script:FramedAnimSpinTimer = New-Object System.Windows.Forms.Timer
-            $script:FramedAnimSpinTimer.Interval = 50
-            $script:FramedAnimSpinTimer.Add_Tick({ try { Step-FramedAnimSpinners } catch {} })
-        }
-        $script:FramedAnimSpinTimer.Start()
+        Start-FramedAnimSpinTimer
         return $true
     } catch {
         Write-FramedAnimLog ('не удалось поставить задание: ' + $_.Exception.Message)
         return $false
     } finally {
         if ($null -ne $fr) { try { $fr.Dispose() } catch {} }
+    }
+}
+
+# Когда в группе не осталось ни идущих, ни ожидающих заданий, все ждавшие панели получают готовые обложки разом:
+# сначала для каждой берётся готовый файл (без показа), потом файлы ставятся подряд и только после этого снимаются спиннеры.
+function Flush-FramedAnimGroup([int]$Group) {
+    $slots = New-Object System.Collections.ArrayList
+    try {
+        foreach ($j in @($script:FramedAnimJobs)) { if ([int]$j.Group -eq $Group) { return } }
+        foreach ($pk in @($script:FramedAnimParked)) {
+            if ([int]$pk.Group -eq $Group) { [void]$slots.Add($pk.Slot); [void]$script:FramedAnimParked.Remove($pk) }
+        }
+        if ($slots.Count -eq 0) { return }
+        $ready = New-Object System.Collections.ArrayList
+        foreach ($s in $slots) {
+            $script:EditorFrameDeferredFile = $null
+            try { Update-EditorFramePreview $s $true } catch {}
+            [void]$ready.Add([string]$script:EditorFrameDeferredFile)
+        }
+        for ($i = 0; $i -lt $slots.Count; $i++) {
+            $f = [string]$ready[$i]
+            if ([string]::IsNullOrWhiteSpace($f)) { continue }
+            if (Test-EditorSlotShowsFile $slots[$i] $f) { continue }
+            $script:EditorFrameApplying = $true
+            try { [void](Set-EditorPreviewFile $slots[$i] $f) } catch {} finally { $script:EditorFrameApplying = $false }
+        }
+    } catch {
+    } finally {
+        foreach ($s in $slots) { try { Clear-FramedAnimProgressUi $s } catch {} }
     }
 }
 
@@ -30853,15 +30977,21 @@ function Complete-FramedAnimJob($Job, [bool]$TimedOut) {
     }
     try { [System.IO.File]::Delete([string]$Job.JobFile) } catch {}
     try { [System.IO.File]::Delete([string]$Job.Prog) } catch {}
-    foreach ($sx in @($Job.Slots)) { Clear-FramedAnimProgressUi $sx }
+    try { [System.IO.File]::Delete([string]$Job.ScriptFile) } catch {}
     $sec = [int]$Job.Clock.Elapsed.TotalSeconds
     $note = 'не удалась (код ' + $code + ')'; if ($TimedOut) { $note = 'не уложилась во время' }
     if ($ok) { $note = 'готова' }
     Write-FramedAnimLog ('фоновая сборка ' + $note + ', ' + $sec + ' с с момента запуска')
     [void]$script:FramedAnimJobs.Remove($Job)
+    $grp = 0
+    try { $grp = [int]$Job.Group } catch {}
     if ($ok) {
-        foreach ($s in @($Job.Slots)) { try { Update-EditorFramePreview $s } catch {} }
+        # Готовая рамка не показывается сразу: панель ждёт остальные сборки своей группы (спиннер остаётся).
+        foreach ($sx in @($Job.Slots)) { [void]$script:FramedAnimParked.Add(@{ Group = $grp; Slot = $sx }) }
+    } else {
+        foreach ($sx in @($Job.Slots)) { Clear-FramedAnimProgressUi $sx }
     }
+    Flush-FramedAnimGroup $grp
 }
 
 # Один шаг очереди: проверяет идущее задание и запускает следующее.
@@ -30869,9 +30999,9 @@ function Step-FramedAnimJobs {
     if ($script:FramedAnimStepping) { return }
     $script:FramedAnimStepping = $true
     try {
-        $run = $null
-        foreach ($j in @($script:FramedAnimJobs)) { if ([string]$j.State -eq 'run') { $run = $j; break } }
-        if ($null -ne $run) {
+        $runs = @()
+        foreach ($j in @($script:FramedAnimJobs)) { if ([string]$j.State -eq 'run') { $runs += $j } }
+        foreach ($run in $runs) {
             $done = $false; $to = $false
             try { $done = [bool]$run.Proc.HasExited } catch { $done = $true }
             if (-not $done -and $run.Clock.Elapsed.TotalSeconds -gt [double]$script:FramedAnimJobTimeout) {
@@ -30879,33 +31009,38 @@ function Step-FramedAnimJobs {
                 $done = $true; $to = $true
             }
             if (-not $done) { Update-FramedAnimProgress $run }
-            if ($done) { Complete-FramedAnimJob $run $to; $run = $null }
+            if ($done) { Complete-FramedAnimJob $run $to }
         }
-        if ($null -eq $run) {
-            foreach ($j in @($script:FramedAnimJobs)) {
-                if ([string]$j.State -ne 'queued') { continue }
-                try {
-                    $psExe = Join-Path $PSHOME 'powershell.exe'
-                    if (-not [System.IO.File]::Exists($psExe)) { $psExe = 'powershell.exe' }
-                    $psi = New-Object System.Diagnostics.ProcessStartInfo
-                    $psi.FileName = $psExe
-                    $psi.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + [string]$j.ScriptFile + '" -JobFile "' + [string]$j.JobFile + '"'
-                    $psi.UseShellExecute = $false
-                    $psi.CreateNoWindow = $true
-                    $j.Proc = [System.Diagnostics.Process]::Start($psi)
-                    try { $j.Proc.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch {}
-                    $j.State = 'run'; $j.Clock = [System.Diagnostics.Stopwatch]::StartNew()
-                } catch {
-                    Write-FramedAnimLog ('не удалось запустить процесс сборки: ' + $_.Exception.Message)
-                    try { $script:FramedAnimFailed[[string]$j.Out] = [datetime]::Now } catch {}
-                    foreach ($sx in @($j.Slots)) { Clear-FramedAnimProgressUi $sx }
-                    [void]$script:FramedAnimJobs.Remove($j)
-                }
-                break
+        # Одновременно идёт не больше $script:FramedAnimMaxParallel сборок: обе обложки (вертикальная и горизонтальная) собираются вместе.
+        $nRun = 0
+        foreach ($j in @($script:FramedAnimJobs)) { if ([string]$j.State -eq 'run') { $nRun++ } }
+        $maxPar = [Math]::Max(1, [int]$script:FramedAnimMaxParallel)
+        foreach ($j in @($script:FramedAnimJobs)) {
+            if ($nRun -ge $maxPar) { break }
+            if ([string]$j.State -ne 'queued') { continue }
+            try {
+                $psExe = Join-Path $PSHOME 'powershell.exe'
+                if (-not [System.IO.File]::Exists($psExe)) { $psExe = 'powershell.exe' }
+                $psi = New-Object System.Diagnostics.ProcessStartInfo
+                $psi.FileName = $psExe
+                $psi.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + [string]$j.ScriptFile + '" -JobFile "' + [string]$j.JobFile + '"'
+                $psi.UseShellExecute = $false
+                $psi.CreateNoWindow = $true
+                $j.Proc = [System.Diagnostics.Process]::Start($psi)
+                try { $j.Proc.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch {}
+                $j.State = 'run'; $j.Clock = [System.Diagnostics.Stopwatch]::StartNew()
+                $nRun++
+            } catch {
+                Write-FramedAnimLog ('не удалось запустить процесс сборки: ' + $_.Exception.Message)
+                try { $script:FramedAnimFailed[[string]$j.Out] = [datetime]::Now } catch {}
+                foreach ($sx in @($j.Slots)) { Clear-FramedAnimProgressUi $sx }
+                [void]$script:FramedAnimJobs.Remove($j)
+                $gF = 0; try { $gF = [int]$j.Group } catch {}
+                Flush-FramedAnimGroup $gF
             }
         }
         if ($script:FramedAnimJobs.Count -eq 0 -and $null -ne $script:FramedAnimJobTimer) { $script:FramedAnimJobTimer.Stop() }
-        if ($script:FramedAnimJobs.Count -eq 0 -and $null -ne $script:FramedAnimSpinTimer) { $script:FramedAnimSpinTimer.Stop() }
+        if ($script:FramedAnimJobs.Count -eq 0 -and $script:FrameSpinSlots.Count -eq 0 -and $null -ne $script:FramedAnimSpinTimer) { $script:FramedAnimSpinTimer.Stop() }
     } finally { $script:FramedAnimStepping = $false }
 }
 
@@ -31262,7 +31397,10 @@ function Get-FramedCoverFile([string]$CoverPath, [string]$FrameId, $Adj = $null,
             if ([System.IO.File]::Exists($out) -and (New-Object System.IO.FileInfo($out)).Length -gt 0) { return $out }
             return $null
         }
-        $okNew = [bool](New-FramedCover $CoverPath $fr $out $Adj)
+        # Статичная обложка: наложение идёт синхронно на UI-потоке - на это время показываем спиннер поверх превью.
+        if ($null -ne $AsyncSlot) { Show-FrameWorkSpinner $AsyncSlot }
+        $okNew = $false
+        try { $okNew = [bool](New-FramedCover $CoverPath $fr $out $Adj) } finally { if ($null -ne $AsyncSlot) { Clear-FrameWorkSpinner $AsyncSlot } }
         if ($okNew) { return $out }
         return $null
     } catch { return $null }
@@ -34622,6 +34760,40 @@ function Import-FrameForKit($owner, [string]$Path, [string]$Name, $Rect = $null,
 # Окно комплекта (упрощённая карточка): поиск на SteamGridDB, название, две миниатюры (вертикальная и горизонтальная).
 # Клик по миниатюре открывает окно выбора обложек. Можно сохранить пару или только одну рамку.
 # Возвращает @{ Name; Slot; Temps; Sgdb } или $null (Sgdb - запись SteamGridDB, выбранная в этом окне, или ''). Сохраняет результат Save-FrameKitResult.
+# Ссылка на миниатюру шаблона, запомненная окном выбора (читается из области скрипта: внутри замыканий $script: её не видит).
+# Миниатюра годится для превью слота только если это PNG: у JPG нет прозрачности, а WebP GDI+ не читает.
+function Get-SgdbPickedThumbUrl([string]$FullUrl) {
+    $u = [string]$script:sgdbChooserPickedThumbUrl
+    $script:sgdbChooserPickedThumbUrl = ''
+    if ([string]::IsNullOrWhiteSpace($u) -or $u -eq $FullUrl) { return '' }
+    if ($u -notmatch '^(?i)https?://' -or [string]$FullUrl -notmatch '^(?i)https?://') { return '' }
+    if ($u -notmatch '(?i)\.png(\?|$)') { return '' }
+    return $u
+}
+
+# Докачивает полный шаблон для слота, который сейчас показан по миниатюре (слот.Pending), и подменяет файл слота.
+# $true - файл полный (или докачка не требовалась); $false - не скачался, в слоте осталась миниатюра.
+function Ensure-FrameSlotFull($Slot, $Temps = $null) {
+    try {
+        $p = $Slot.Pending
+        if ($null -eq $p) { return $true }
+        if ([string]$Slot.New -ne [string]$p.Thumb) { $Slot.Pending = $null; return $true }
+        $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('sc_kit_' + [guid]::NewGuid().ToString('N').Substring(0, 10) + '.img')
+        $ok = $false
+        $prevC = [System.Windows.Forms.Cursor]::Current
+        try {
+            [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::WaitCursor
+            try { $ok = [bool](Use-SgdbPrefetch ([string]$p.Url) $tmp 512) } catch { $ok = $false }
+            if (-not $ok) { $ok = [bool](Download-RemoteImage ([string]$p.Url) $tmp 512) }
+        } finally { [System.Windows.Forms.Cursor]::Current = $prevC }
+        if (-not $ok) { return $false }
+        $Slot.New = $tmp
+        $Slot.Pending = $null
+        if ($null -ne $Temps) { [void]$Temps.Add($tmp) }
+        return $true
+    } catch { return $false }
+}
+
 function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [string]$InitQuery = '', [string]$InitTargetKey = '') {
     $f = $null
     $ctx = @{ GameId = 0; Cands = @(); Sugg = @(); Shown = @(); CollItems = @(); AllTpls = @(); ByPlat = @{}; AllLabel = ''; Chosen = ''; Timer = $null; ListMode = 'games'; Busy = $false; Assets = $null; AssetsGid = 0; Keep = $false; Temps = (New-Object System.Collections.ArrayList) }
@@ -35326,8 +35498,10 @@ function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [stri
         }.GetNewClosure()
 
         $ctx.SetSlotFile = {
-            param([string]$w, [string]$tmp)
+            param([string]$w, [string]$tmp, [string]$fullUrl = '')
             $ctx.Slot[$w].New = $tmp
+            # Слот показан по миниатюре: полный шаблон докачается при «Области», «глазе» и сохранении.
+            $ctx.Slot[$w].Pending = $(if ($fullUrl -ne '') { @{ Url = $fullUrl; Thumb = $tmp } } else { $null })
             $ctx.Slot[$w].Cleared = $false
             $ctx.Slot[$w].Rect = $null
             $ctx.Slot[$w].Adj = $null; $ctx.Slot[$w].AdjChanged = $false
@@ -35413,9 +35587,14 @@ function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [stri
                 $fltC.Kind = [string]$w
                 $chosen = Show-SgdbAssetChooser $title $items $tw $th $f $null $mp @() $fltC
                 if ([string]::IsNullOrWhiteSpace([string]$chosen)) { return }
+                $thumbUrl = Get-SgdbPickedThumbUrl ([string]$chosen)
                 & $ctx.StartSlotLoading @($w)
+                $fullUrl = ''
                 try {
-                    $tmp = & $ctx.Fetch ([string]$chosen)
+                    $tmp = ''
+                    # Сначала маленькая миниатюра: слот показывается сразу, полный файл докачается позже.
+                    if ($thumbUrl -ne '') { $tmp = & $ctx.Fetch $thumbUrl; if ($tmp -ne '') { $fullUrl = [string]$chosen } }
+                    if ($tmp -eq '') { $tmp = & $ctx.Fetch ([string]$chosen) }
                 } finally {
                     & $ctx.StopSlotLoading @($w)
                 }
@@ -35423,7 +35602,7 @@ function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [stri
                     [void](Show-AppMessageBox($f, (T 'frames_dl_fail'), (T 'frames_title'), [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning))
                     return
                 }
-                & $ctx.SetSlotFile $w $tmp
+                & $ctx.SetSlotFile $w $tmp $fullUrl
             } catch {
                 try { Write-FrameLog ('Frames: выбор обложки комплекта: ' + $_.Exception.Message) } catch {}
             }
@@ -35471,8 +35650,13 @@ function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [stri
                     if ($null -eq $pick) { & $ctx.StopSlotLoading @($w); & $clrSlots @($w); continue }
                     $u = ''; try { $u = [string]$pick.url } catch {}
                     if ($u -eq '') { & $ctx.StopSlotLoading @($w); continue }
+                    # Вместо полного файла качается PNG-миниатюра (если она есть), полный докачается при «Области», «глазе» и сохранении.
+                    $tu = ''
+                    try { if ($null -ne $pick.PSObject.Properties['thumb']) { $tu = [string]$pick.PSObject.Properties['thumb'].Value } } catch {}
+                    if ([string]::IsNullOrWhiteSpace($tu)) { try { if ($null -ne $pick.PSObject.Properties['grid_url_thumbnail']) { $tu = [string]$pick.PSObject.Properties['grid_url_thumbnail'].Value } } catch {} }
+                    if ($u -notmatch '^(?i)https?://' -or $tu -notmatch '^(?i)https?://' -or $tu -notmatch '(?i)\.png(\?|$)' -or $tu -eq $u) { $tu = '' }
                     $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('sc_kit_' + [guid]::NewGuid().ToString('N').Substring(0, 10) + '.img')
-                    [void]$jobs.Add(@{ W = $w; Url = $u; Path = $tmp })
+                    [void]$jobs.Add(@{ W = $w; Url = $(if ($tu -ne '') { $tu } else { $u }); FullUrl = $(if ($tu -ne '') { $u } else { '' }); Path = $tmp })
                 }
                 if ($jobs.Count -eq 0) { & $ctx.StopSlotLoading $loadWs; return }
                 $web = @($jobs.ToArray() | Where-Object { [string]$_.Url -match '^(?i)https?://' })
@@ -35483,10 +35667,15 @@ function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [stri
                 }
                 foreach ($j in $jobs) {
                     $tmp = ''
-                    if ([System.IO.File]::Exists([string]$j.Path)) { [void]$ctx.Temps.Add([string]$j.Path); $tmp = [string]$j.Path }
-                    else { $tmp = & $ctx.Fetch ([string]$j.Url) }   # запасной путь (локальный файл или иной способ загрузки)
+                    $pendUrl = ''
+                    if ([System.IO.File]::Exists([string]$j.Path)) { [void]$ctx.Temps.Add([string]$j.Path); $tmp = [string]$j.Path; $pendUrl = [string]$j.FullUrl }
+                    else {
+                        # запасной путь (локальный файл или иной способ загрузки); если не скачалась миниатюра - берём полный файл
+                        $tmp = & $ctx.Fetch ([string]$j.Url)
+                        if ($tmp -eq '' -and [string]$j.FullUrl -ne '') { $tmp = & $ctx.Fetch ([string]$j.FullUrl) }
+                    }
                     & $ctx.StopSlotLoading @([string]$j.W)
-                    if ($tmp -ne '') { & $ctx.SetSlotFile ([string]$j.W) $tmp }
+                    if ($tmp -ne '') { & $ctx.SetSlotFile ([string]$j.W) $tmp $pendUrl }
                     else { & $clrSlots @([string]$j.W) }
                 }
                 & $ctx.StopSlotLoading $loadWs
@@ -35723,6 +35912,11 @@ function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [stri
             param([string]$w)
             try {
                 $s = $ctx.Slot[$w]
+                # Область задаётся в пикселях полного шаблона: если слот показан по миниатюре, сначала докачиваем полный файл.
+                if (-not (Ensure-FrameSlotFull $s $ctx.Temps)) {
+                    [void](Show-AppMessageBox($f, (T 'frames_dl_fail'), (T 'frames_title'), [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning))
+                    return
+                }
                 $p = [string]$s.New
                 if ($p -eq '' -and [string]$s.Id -ne '' -and -not [bool]$s.Cleared) {
                     # Сохранённая рамка: область правится по готовому PNG, новые координаты применятся при сохранении комплекта.
@@ -35778,6 +35972,10 @@ function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [stri
         $ctx.EditAdj = {
             param([string]$w)
             $s = $ctx.Slot[$w]
+            if (-not (Ensure-FrameSlotFull $s $ctx.Temps)) {
+                [void](Show-AppMessageBox($f, (T 'frames_dl_fail'), (T 'frames_title'), [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning))
+                return
+            }
             $path = ''; $hole = $null
             if ([string]$s.New -ne '') { $path = [string]$s.New }
             elseif ([string]$s.Id -ne '' -and -not [bool]$s.Cleared) {
@@ -36061,6 +36259,8 @@ function Save-FrameKitResult($owner, $Kit, $r) {
     foreach ($w in @('v', 'h')) {
         $sl = $r.Slot[$w]
         if ([string]$sl.New -ne '') {
+            # Слот мог остаться на миниатюре: в «Рамки» нужен полный шаблон (область считается по его пикселям).
+            if (-not (Ensure-FrameSlotFull $sl $r.Temps)) { try { Write-FrameLog ('Frames: полный шаблон не скачался, сохранена миниатюра (' + [string]$w + ')') } catch {} }
             $en = Import-FrameForKit $owner ([string]$sl.New) (([string]$r.Name) + ' (' + [string]$sfx[$w] + ')') $sl.Rect ([bool]$sl.Fit)
             if ($null -ne $en) {
                 $ids[$w] = [string]$en.id
@@ -36420,6 +36620,17 @@ function Initialize-WebpSupport {
 
 # Первый кадр WebP (в том числе анимированного, уже собранный целиком) как Bitmap или $null.
 function Get-WebpFirstFrameBitmap([string]$WebpPath) {
+    $ckey = ''
+    try { $fi0 = New-Object System.IO.FileInfo($WebpPath); $ckey = $WebpPath.ToLowerInvariant() + '|' + $fi0.Length + '|' + $fi0.LastWriteTimeUtc.Ticks } catch { $ckey = '' }
+    if ($ckey -ne '' -and $script:WebpFirstFrameCache.ContainsKey($ckey)) {
+        try {
+            $ms0 = New-Object System.IO.MemoryStream(,[byte[]]$script:WebpFirstFrameCache[$ckey])
+            try {
+                $img0 = [System.Drawing.Image]::FromStream($ms0)
+                try { return (New-Object System.Drawing.Bitmap($img0)) } finally { $img0.Dispose() }
+            } finally { $ms0.Dispose() }
+        } catch {}
+    }
     $tools = [string]$script:WebpToolsDir
     if ([string]::IsNullOrWhiteSpace($tools)) {
         try { $tools = Get-WebpToolsPath $false } catch { $tools = '' }
@@ -36443,10 +36654,13 @@ function Get-WebpFirstFrameBitmap([string]$WebpPath) {
             $f0 = Join-Path $work 'f_0000.png'
             $f1 = Join-Path $work 'f_0001.png'
             $sw = [System.Diagnostics.Stopwatch]::StartNew()
+            $lastSpin = 0
             # Нужен только первый кадр: как только появился второй (первый уже дописан) или процесс завершился - хватит.
             while ($sw.ElapsedMilliseconds -lt 10000) {
                 if ($proc.HasExited) { break }
                 if ([System.IO.File]::Exists($f1)) { break }
+                # Пока ждём anim_dump, дуга спиннера на панелях продолжает вращаться (без DoEvents: шаг и перерисовка напрямую).
+                if (($sw.ElapsedMilliseconds - $lastSpin) -ge 40) { $lastSpin = [int]$sw.ElapsedMilliseconds; try { Step-FramedAnimSpinners } catch {} }
                 Start-Sleep -Milliseconds 6
             }
             if (-not $proc.HasExited) { try { $proc.Kill() } catch {}; try { [void]$proc.WaitForExit(1500) } catch {} }
@@ -36472,6 +36686,10 @@ function Get-WebpFirstFrameBitmap([string]$WebpPath) {
                 $img = [System.Drawing.Image]::FromStream($ms)
                 try { $bmp = New-Object System.Drawing.Bitmap($img) } finally { $img.Dispose() }
             } finally { $ms.Dispose() }
+            if ($null -ne $bmp -and $ckey -ne '') {
+                if ($script:WebpFirstFrameCache.Count -ge 8) { $script:WebpFirstFrameCache.Clear() }
+                $script:WebpFirstFrameCache[$ckey] = $bytes
+            }
         }
     } catch {
         $bmp = $null
@@ -37127,12 +37345,19 @@ public class ScAnimJob
 function Write-AnimLog([string]$Text) { }
 
 # Заглушка для WebM-миниатюры SteamGridDB (миниатюры анимированных обложек приходят WebM-видео, а полный файл - анимированный WebP).
-function New-WebmPlaceholderBitmap([int]$w, [int]$h) {
+# $plain = $true: просто сплошной фон слота, без кнопки и надписи (для случая, когда поверх сразу ляжет браузерный слой с видео).
+function New-WebmPlaceholderBitmap([int]$w, [int]$h, [bool]$plain = $false, $back = $null) {
     if ($w -lt 40) { $w = 170 }
     if ($h -lt 40) { $h = 250 }
     $bmp = New-Object System.Drawing.Bitmap($w, $h)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     try {
+        if ($plain) {
+            $bc = [System.Drawing.Color]::FromArgb(13, 20, 28)
+            if ($null -ne $back) { try { $bc = [System.Drawing.Color]$back } catch {} }
+            $g.Clear($bc)
+            return $bmp
+        }
         $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
         $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAlias
         $rect = New-Object System.Drawing.Rectangle(0, 0, $w, $h)
@@ -37878,11 +38103,600 @@ function Start-CoverAnimation($pb, $anim, [bool]$owns = $true) {
 }
 
 function Stop-CoverAnimation($pb, [bool]$restore = $true, [bool]$cancelJobs = $true) {
+    try { Stop-SlotWebAnimFor $pb } catch {}
     try {
         if ($cancelJobs) { Cancel-CoverAnimJobs $pb }
         $e = Find-CoverAnimEntry $pb
         if ($null -ne $e) { Remove-CoverAnimEntry $e $restore }
     } catch {}
+}
+
+# ---- Слот карточки: анимированная обложка играет WebView2 ----
+# Поверх PictureBox слота кладётся элемент WebView2 с обычным <img>: браузер сам декодирует и играет файл. Статичный первый кадр остаётся
+# в PictureBox.Image (по нему карточка сохраняет и сравнивает обложку). Файл копируется в %TEMP%\sc_wvanim под уникальным именем,
+# чтобы браузер не держал и не кешировал temp_p.jpg и подобные файлы карточки. Левый и правый клик пробрасываются в PictureBox
+# (его обработчики Click / MouseClick / MouseUp остаются прежними). Если Image слота заменили, WebView2 снимается; если браузер не
+# загрузил файл за 15 с или упал - включается прежний способ (Queue-CoverAnimJob).
+# Журнал слоёв отключён (диагностика убрана): функция оставлена пустой, чтобы не трогать места вызова.
+function Write-SlotWvLog([string]$msg) { }
+
+$script:SlotWebAnims = New-Object System.Collections.ArrayList
+$script:SlotWvEpoch = 0   # растёт при каждом падении процесса браузера: спрятанные слои прежней эпохи мертвы и не переиспользуются
+$script:SlotWebTimer = $null
+$script:SlotWebCleaned = $false
+
+function Find-SlotWebEntry($pb) {
+    foreach ($en in @($script:SlotWebAnims)) { if ([object]::ReferenceEquals($en.Pb, $pb)) { return $en } }
+    return $null
+}
+function Find-SlotWebEntryByControl($ctl) {
+    foreach ($en in @($script:SlotWebAnims)) { if ([object]::ReferenceEquals($en.Wv, $ctl)) { return $en } }
+    return $null
+}
+function Find-SlotWebEntryByCore($core) {
+    foreach ($en in @($script:SlotWebAnims)) {
+        try { if ([object]::ReferenceEquals($en.Wv.CoreWebView2, $core)) { return $en } } catch {}
+    }
+    return $null
+}
+
+function Remove-SlotWebEntry($en) {
+    try { Write-SlotWvLog ('remove entry shown=' + [string]$en.Shown + ' ready=' + [string]$en.Ready + ' fail=' + [string]$en.Fail + ' compose=' + [string]$en.Compose) } catch {}
+    try { [void]$script:SlotWebAnims.Remove($en) } catch {}
+    # Браузерный слой слота не уничтожается при смене обложки: он прячется (1x1) и переиспользуется следующей обложкой этого слота,
+    # поэтому ядро WebView2 заново не стартует и пауза при смене картинки исчезает. Композиция и сбойные слои освобождаются как раньше.
+    $parked = $false
+    try {
+        if ($en.Compose -ne $true -and $en.Fail -ne $true -and $null -ne $en.Wv -and -not $en.Wv.IsDisposed -and $null -ne $en.Pb -and -not $en.Pb.IsDisposed -and $null -ne $en.Wv.CoreWebView2) {
+            $oldPk = $null
+            try { if ($null -ne $en.Pb.PSObject.Properties['WvPark']) { $oldPk = $en.Pb.WvPark } } catch {}
+            if ($null -ne $oldPk -and -not [object]::ReferenceEquals($oldPk, $en.Wv)) { try { $en.Pb.Controls.Remove($oldPk); $oldPk.Dispose() } catch {} }
+            $en.Wv.Dock = [System.Windows.Forms.DockStyle]::None
+            $en.Wv.Size = New-Object System.Drawing.Size(1, 1)
+            $en.Wv.Location = New-Object System.Drawing.Point(0, 0)
+            $en.Pb | Add-Member -NotePropertyName WvPark -NotePropertyValue $en.Wv -Force
+            $en.Pb | Add-Member -NotePropertyName WvParkEpoch -NotePropertyValue ([int]$en.Epoch) -Force
+            $parked = $true
+            try { Write-SlotWvLog 'parked: слой спрятан для повторного использования' } catch {}
+        }
+    } catch { $parked = $false }
+    if (-not $parked) {
+        try { if ($null -ne $en.Pb -and -not $en.Pb.IsDisposed -and $null -ne $en.Wv) { $en.Pb.Controls.Remove($en.Wv) } } catch {}
+        try { if ($null -ne $en.Wv) { $en.Wv.Dispose() } } catch {}
+    }
+    try { if ($en.Tmp -and [System.IO.File]::Exists([string]$en.Tmp)) { [System.IO.File]::Delete([string]$en.Tmp) } } catch {}
+    try { foreach ($lf in @($en.LogoFiles)) { try { if ([System.IO.File]::Exists([string]$lf)) { [System.IO.File]::Delete([string]$lf) } } catch {} } } catch {}
+    try { if ($script:SlotWebAnims.Count -eq 0 -and $null -ne $script:SlotWebTimer) { $script:SlotWebTimer.Stop() } } catch {}
+}
+
+function Stop-SlotWebAnimFor($pb) {
+    try { $en = Find-SlotWebEntry $pb; if ($null -ne $en) { Remove-SlotWebEntry $en } } catch {}
+}
+
+# Клик из браузера -> события PictureBox (как при настоящем клике мышью по слоту).
+function Invoke-SlotWebForward($pb, [string]$kind, $slot = $null) {
+    try { Write-SlotWvLog ('SLOT-WV click: ' + $kind) } catch {}
+    # Левый клик: прямой вызов того же обработчика выбора обложки, что висит на слоте (ClickAction). Рефлексия ниже - запасной путь.
+    if ($kind -eq 'left' -and $null -ne $slot) {
+        try { $frm0 = $pb.FindForm(); if ($null -ne $frm0) { [void]$frm0.Focus() } } catch {}
+        $act0 = $null
+        try { if ($null -ne $slot.PSObject.Properties['ClickAction']) { $act0 = $slot.ClickAction } } catch {}
+        if ($null -ne $act0) {
+            try { & $act0 } catch { try { Write-SlotWvLog ('SLOT-WV click action failed: ' + $_.Exception.Message) } catch {} }
+            return
+        }
+    }
+    try {
+        $bf = [System.Reflection.BindingFlags]([System.Reflection.BindingFlags]::NonPublic -bor [System.Reflection.BindingFlags]::Instance)
+        $ct = [System.Windows.Forms.Control]
+        $btn = $(if ($kind -eq 'right') { [System.Windows.Forms.MouseButtons]::Right } else { [System.Windows.Forms.MouseButtons]::Left })
+        $me = [System.Windows.Forms.MouseEventArgs]::new($btn, 1, [int]($pb.Width / 2), [int]($pb.Height / 2), 0)
+        # Фокус из браузера возвращается в окно карточки.
+        try { $frm = $pb.FindForm(); if ($null -ne $frm) { [void]$frm.Focus() } } catch {}
+        [void]$ct.GetMethod('OnMouseUp', $bf).Invoke($pb, [object[]]@([System.Windows.Forms.MouseEventArgs]$me))
+        if ($kind -eq 'left') {
+            [void]$ct.GetMethod('OnClick', $bf).Invoke($pb, [object[]]@([System.EventArgs]::Empty))
+            [void]$ct.GetMethod('OnMouseClick', $bf).Invoke($pb, [object[]]@([System.Windows.Forms.MouseEventArgs]$me))
+        }
+    } catch { try { Write-SlotWvLog ('SLOT-WV forward failed: ' + $_.Exception.Message) } catch {} }
+}
+
+# ---- Hero с логотипом (композиция): вид превью целиком рисует страница WebView2 ----
+# Страница получает сцену (setScene): прямоугольник фона, размытые верх и низ, прямоугольник логотипа, метки положений при перетаскивании.
+# Мышь страница отправляет с координатами в PictureBox (md/mm/mu/mw): эти сообщения превращаются в настоящие события мыши слота,
+# поэтому перетаскивание логотипа, колесо, выбор фона/логотипа и просмотр правой кнопкой работают прежними обработчиками.
+function Get-SlotWebComposeHtml([string]$hex, [string]$url, [bool]$video = $false) {
+    $tpl = @'
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:__BG__;overflow:hidden;user-select:none;cursor:pointer}
+#h,#l{position:absolute;display:none;-webkit-user-drag:none;pointer-events:none}
+.f{position:absolute;display:none;pointer-events:none}
+#m{position:absolute;left:0;top:0;width:100%;height:100%;display:none;pointer-events:none}
+</style></head><body>
+<img id="h" alt="" draggable="false"><div id="t" class="f"></div><div id="b" class="f"></div><img id="l" alt="" draggable="false"><svg id="m" preserveAspectRatio="none"></svg>
+<script>
+(function(){
+var S=null,ls="",h=document.getElementById("h"),l=document.getElementById("l"),t=document.getElementById("t"),b=document.getElementById("b"),m=document.getElementById("m");
+function p(x){try{window.chrome.webview.postMessage(x);}catch(e){}}
+function px(v){return v+"px";}
+h.onload=function(){p("ok");};h.onerror=function(){p("fail");};h.src="__SRC__";
+window.setScene=function(s){
+ S=s;var k=innerWidth/s.W,bk=s.B,c=s.C;
+ function rg(a){return "rgba("+c[0]+","+c[1]+","+c[2]+","+a+")";}
+ h.style.display="block";h.style.left=px(bk[0]*k);h.style.top=px(bk[1]*k);h.style.width=px(bk[2]*k);h.style.height=px(bk[3]*k);
+ var x=s.X;
+ if(x&&x[1]>2){b.style.display="block";b.style.left=px(bk[0]*k);b.style.width=px(bk[2]*k);b.style.top=px((bk[1]+x[0])*k);b.style.height=px((bk[3]-x[0])*k+2);
+  b.style.backdropFilter="blur("+(4*k)+"px)";b.style.background="linear-gradient(to bottom,"+rg(0.588)+" 0,"+rg(1)+" "+px(x[2]*k)+","+rg(1)+" 100%)";}else{b.style.display="none";}
+ if(x&&x[3]>=1){t.style.display="block";t.style.left=px(bk[0]*k);t.style.width=px(bk[2]*k);t.style.top=px(bk[1]*k);t.style.height=px(x[3]*k);
+  t.style.backdropFilter=(x[3]>2?"blur("+(4*k)+"px)":"none");
+  t.style.background="linear-gradient(to bottom,"+rg(1)+" 0,"+rg(1)+" "+px((x[3]-x[4])*k)+","+rg(0.588)+" "+px(x[3]*k)+")";}else{t.style.display="none";}
+ if(s.L&&s.N){if(s.N!==ls){ls=s.N;l.src="https://sc-slot.local/"+encodeURIComponent(s.N);}
+  l.style.display="block";l.style.left=px(s.L[0]*k);l.style.top=px(s.L[1]*k);l.style.width=px(s.L[2]*k);l.style.height=px(s.L[3]*k);}else{l.style.display="none";}
+ if(s.M&&s.M.length){m.style.display="block";m.setAttribute("viewBox","0 0 "+s.W+" "+s.H);var o="";
+  for(var i=0;i<s.M.length;i++){var q=s.M[i];o+='<polyline points="'+q.P+'" fill="none" stroke="'+q.K+'" stroke-width="'+q.T+'" stroke-linejoin="miter"/>';}
+  m.innerHTML=o;}else{m.style.display="none";m.innerHTML="";}
+};
+window.addEventListener("resize",function(){if(S)window.setScene(S);});
+function pos(e){return [Math.round(e.clientX/innerWidth*S.W),Math.round(e.clientY/innerHeight*S.H)];}
+var down=false,de=document.documentElement;
+document.addEventListener("pointerdown",function(e){if(!S||e.button!==0)return;down=true;try{de.setPointerCapture(e.pointerId);}catch(x){}var q=pos(e);p("md:"+q[0]+":"+q[1]);});
+document.addEventListener("pointermove",function(e){if(!down||!S)return;var q=pos(e);p("mm:"+q[0]+":"+q[1]);});
+document.addEventListener("pointerup",function(e){if(!S)return;var q=pos(e);
+ if(e.button===0){if(!down)return;down=false;p("mu:"+q[0]+":"+q[1]+":L");}else if(e.button===2){p("mu:"+q[0]+":"+q[1]+":R");}});
+document.addEventListener("contextmenu",function(e){e.preventDefault();});
+document.addEventListener("wheel",function(e){if(!S)return;var q=pos(e);p("mw:"+q[0]+":"+q[1]+":"+(e.deltaY<0?120:-120));e.preventDefault();},{passive:false});
+})();
+</script></body></html>
+'@
+    if ($video) { $tpl = $tpl.Replace('<img id="h" alt="" draggable="false">', '<video id="h" autoplay loop muted playsinline draggable="false"></video>').Replace('h.onload=function', 'h.onloadeddata=function') }
+    return $tpl.Replace('__BG__', $hex).Replace('__SRC__', $url)
+}
+
+function Invoke-SlotPbMouse($pb, [string]$ev, [string]$btn, [int]$x, [int]$y, [int]$delta = 0) {
+    try {
+        $bf = [System.Reflection.BindingFlags]([System.Reflection.BindingFlags]::NonPublic -bor [System.Reflection.BindingFlags]::Instance)
+        $b = [System.Windows.Forms.MouseButtons]::None
+        if ($btn -eq 'L') { $b = [System.Windows.Forms.MouseButtons]::Left } elseif ($btn -eq 'R') { $b = [System.Windows.Forms.MouseButtons]::Right }
+        # Нативный метод принимает только настоящий MouseEventArgs, а не его обёртку PSObject (иначе "Невозможно преобразовать PSObject").
+        $me = [System.Windows.Forms.MouseEventArgs]::new($b, 1, $x, $y, $delta)
+        [void][System.Windows.Forms.Control].GetMethod($ev, $bf).Invoke($pb, [object[]]@([System.Windows.Forms.MouseEventArgs]$me))
+    } catch { try { Write-SlotWvLog ('SLOT-WV mouse ' + $ev + ' failed: ' + $_.Exception.Message) } catch {} }
+}
+
+# Сообщение мыши из страницы. Нажатие, движение и колесо обрабатываются сразу; отпускание (может открыть окно выбора) откладывается в таймер.
+function Receive-SlotWebMouse($en, [string]$m) {
+    try {
+        $a = $m.Split(':')
+        $x = [int]$a[1]; $y = [int]$a[2]
+        $pb = $en.Pb
+        switch ($a[0]) {
+            'md' { Invoke-SlotPbMouse $pb 'OnMouseDown' 'L' $x $y }
+            'mm' { Invoke-SlotPbMouse $pb 'OnMouseMove' 'L' $x $y }
+            'mw' { Invoke-SlotPbMouse $pb 'OnMouseWheel' 'N' $x $y ([int]$a[3]) }
+            'mu' { $en.PendingMu = @($x, $y, [string]$a[3]) }
+        }
+    } catch {}
+}
+
+function Get-SlotWebComposeScene($en) {
+    $hs = $en.Slot; $pb = $en.Pb
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $n = { param($v) ([double]$v).ToString('0.##', $inv) }
+    $cs = $pb.ClientSize
+    $back = Get-EditorComposeBackRect $pb.Image $cs
+    if ($back.Width -le 0) { return $null }
+    $ui = $hs.ComposeUi
+    $hidden = $false
+    try { $hidden = [bool]$hs.EditorState.LogoHidden } catch {}
+    $logoImg = $null
+    if (-not $hidden) { try { $logoImg = $hs.ComposeLogo.Picture.Image } catch {} }
+    # Логотип отдаётся странице файлом (PNG с прозрачностью); новый файл - только когда в слоте Logo сменилась картинка.
+    if ($null -ne $logoImg -and -not [object]::ReferenceEquals($logoImg, $en.LogoRef)) {
+        try {
+            $lname = [guid]::NewGuid().ToString('N') + '.png'
+            $lpath = Join-Path ([string]$en.Dir) $lname
+            $bm = New-Object System.Drawing.Bitmap($logoImg)
+            try { $bm.Save($lpath, [System.Drawing.Imaging.ImageFormat]::Png) } finally { $bm.Dispose() }
+            [void]$en.LogoFiles.Add($lpath)
+            $en.LogoName = $lname
+            $en.LogoRef = $logoImg
+        } catch { $en.LogoName = $null; $en.LogoRef = $null }
+    }
+    $dragging = $false
+    try { $dragging = ($null -ne $ui -and [bool]$ui.Dragging -and $ui.DragRect.Width -gt 0) } catch {}
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('{"W":' + (& $n $cs.Width) + ',"H":' + (& $n $cs.Height))
+    [void]$sb.Append(',"B":[' + (& $n $back.X) + ',' + (& $n $back.Y) + ',' + (& $n $back.Width) + ',' + (& $n $back.Height) + ']')
+    $bc = $pb.BackColor
+    [void]$sb.Append(',"C":[' + [int]$bc.R + ',' + [int]$bc.G + ',' + [int]$bc.B + ']')
+    $bw = [int][math]::Round($back.Width); $bh = [int][math]::Round($back.Height)
+    $fx = $false
+    try { $fx = [bool]$global:logoSteamFramesPreview } catch {}
+    if ($fx -and $null -ne $pb.Image) {
+        $crisp = [math]::Min([double]$bh, [double]$bw * [double]$script:EditorLogoCrispHeightFraction)
+        $topF = [math]::Min([double]$bw * [double]$script:EditorLogoTopInsetFraction, [math]::Max(0.0, $crisp - 1.0))
+        $tailY = [int][math]::Round($crisp)
+        $tailH = $bh - $tailY
+        $fade = [math]::Max(1, [math]::Min([math]::Max(1, $tailH), [int][math]::Round($bw * 60.0 / 1635.0)))
+        $topH = [int][math]::Round($topF)
+        $fadeT = [math]::Max(1, [math]::Min([math]::Max(1, $topH), [int][math]::Round($bw * 60.0 / 1635.0)))
+        [void]$sb.Append(',"X":[' + $tailY + ',' + $tailH + ',' + $fade + ',' + $topH + ',' + $fadeT + ']')
+    }
+    if ($null -ne $logoImg -and $null -ne $en.LogoName) {
+        $lr = Get-EditorLogoRect $logoImg $back $hs.EditorState
+        if ($dragging) { $lr = $ui.DragRect }
+        if ($lr.Width -gt 0) {
+            [void]$sb.Append(',"L":[' + (& $n $lr.X) + ',' + (& $n $lr.Y) + ',' + (& $n $lr.Width) + ',' + (& $n $lr.Height) + '],"N":"' + [string]$en.LogoName + '"')
+        }
+        if ($dragging) {
+            # Метки пяти положений (как в Paint слота): зелёные, ближайшая ярче и толще; позиция «по умолчанию» синяя.
+            $snapPos = ''
+            try { $snapPos = [string](Get-EditorLogoSnapPosition $logoImg $back $hs.EditorState $ui.DragRect) } catch {}
+            $mkW = [double]$back.Width
+            $mkCrisp = [math]::Min([double]$back.Height, $mkW * [double]$script:EditorLogoCrispHeightFraction)
+            $mkTop = [double]$back.Y + [math]::Min($mkW * [double]$script:EditorLogoTopInsetFraction, [math]::Max(0.0, $mkCrisp - 1.0))
+            $mkBot = [double]$back.Y + $mkCrisp
+            $mkLeft = [double]$back.X
+            $mkCx = $mkLeft + $mkW / 2.0
+            $mkCy = ($mkTop + $mkBot) / 2.0
+            $mkS = [math]::Max(12.0, $mkW * 0.03)
+            $mkM = 2.5
+            $mkDef = ''
+            try { if ([bool]$global:logoDefaultEnabled) { $mkDef = [string]$global:logoDefaultPosition } } catch {}
+            $parts = New-Object System.Collections.ArrayList
+            foreach ($cp in $script:EditorLogoPositions) {
+                $act = ([string]$cp -eq $snapPos)
+                $th = $(if ($act) { 4.0 } else { 3.0 })
+                $col = $(if ($act) { 'rgba(150,255,150,1)' } else { 'rgba(76,217,100,0.725)' })
+                if ($mkDef -ne '' -and [string]$cp -eq $mkDef) { $col = $(if ($act) { 'rgba(120,200,255,1)' } else { 'rgba(26,159,255,0.863)' }) }
+                $h2 = $th / 2.0
+                $pts = $null
+                if ($cp -eq 'UpperLeft') {
+                    $x0 = $mkLeft + $mkM + $h2; $y0 = $mkTop + $mkM + $h2
+                    $pts = @(@($x0, ($y0 + $mkS)), @($x0, $y0), @(($x0 + $mkS), $y0))
+                } elseif ($cp -eq 'BottomLeft') {
+                    $x0 = $mkLeft + $mkM + $h2; $y0 = $mkBot - $mkM - $h2
+                    $pts = @(@($x0, ($y0 - $mkS)), @($x0, $y0), @(($x0 + $mkS), $y0))
+                } elseif ($cp -eq 'UpperCenter') {
+                    $y0 = $mkTop + $mkM + $h2
+                    $pts = @(@(($mkCx - $mkS * 0.55), $y0), @(($mkCx + $mkS * 0.55), $y0))
+                } elseif ($cp -eq 'BottomCenter') {
+                    $y0 = $mkBot - $mkM - $h2
+                    $pts = @(@(($mkCx - $mkS * 0.55), $y0), @(($mkCx + $mkS * 0.55), $y0))
+                } elseif ($cp -eq 'CenterCenter') {
+                    $q = $mkS * 1.1
+                    $l0 = $mkCx - $q / 2.0; $t0 = $mkCy - $q / 2.0
+                    $pts = @(@($l0, $t0), @(($l0 + $q), $t0), @(($l0 + $q), ($t0 + $q)), @($l0, ($t0 + $q)), @($l0, $t0))
+                }
+                if ($null -ne $pts) {
+                    $ps = (@($pts | ForEach-Object { (& $n $_[0]) + ',' + (& $n $_[1]) }) -join ' ')
+                    [void]$parts.Add('{"P":"' + $ps + '","K":"' + $col + '","T":' + (& $n $th) + '}')
+                }
+            }
+            [void]$sb.Append(',"M":[' + ($parts -join ',') + ']')
+        }
+    }
+    [void]$sb.Append('}')
+    return $sb.ToString()
+}
+
+function Push-SlotWebComposeScene($en) {
+    $sc = $null
+    try { $sc = Get-SlotWebComposeScene $en } catch { try { Write-SlotWvLog ('SLOT-WV scene failed: ' + $_.Exception.Message) } catch {} }
+    if ($null -eq $sc) { return $false }
+    if ($sc -ne [string]$en.LastScene) {
+        try {
+            [void]$en.Wv.CoreWebView2.ExecuteScriptAsync('setScene(' + $sc + ')')
+            $en.LastScene = $sc
+        } catch { return $false }
+    }
+    return $true
+}
+
+
+# Запасной ввод без участия страницы: таймер сам следит за кнопками мыши над слотом (пока окно карточки активно).
+# Клик по слою браузера не доходит до PictureBox, а сообщение страницы может не прийти, поэтому нажатие и отпускание определяются здесь.
+function Test-SlotWebFireAllowed($en) {
+    try { return (([datetime]::Now - [datetime]$en.LastFire).TotalMilliseconds -gt 600) } catch { return $true }
+}
+
+function Poll-SlotWebMouse($en) {
+    $pb = $en.Pb
+    $frm = $null
+    try { $frm = $pb.FindForm() } catch {}
+    if ($null -eq $frm -or -not [object]::ReferenceEquals([System.Windows.Forms.Form]::ActiveForm, $frm)) {
+        try {
+            $naDown = (([int][System.Windows.Forms.Control]::MouseButtons -band [int][System.Windows.Forms.MouseButtons]::Left) -ne 0)
+            if ($naDown -and -not $en.PollNA -and $null -ne $frm -and $pb.ClientRectangle.Contains($pb.PointToClient([System.Windows.Forms.Cursor]::Position))) {
+                $af = [System.Windows.Forms.Form]::ActiveForm
+                Write-SlotWvLog ('poll: press over slot but card is not the active form (active=' + $(if ($null -eq $af) { 'null' } else { [string]$af.Text }) + ')')
+            }
+            $en.PollNA = $naDown
+        } catch {}
+        $en.PollL = $false; $en.PollR = $false; return
+    }
+    $btns = [System.Windows.Forms.Control]::MouseButtons
+    $left = (([int]$btns -band [int][System.Windows.Forms.MouseButtons]::Left) -ne 0)
+    $right = (([int]$btns -band [int][System.Windows.Forms.MouseButtons]::Right) -ne 0)
+    $pt = $pb.PointToClient([System.Windows.Forms.Cursor]::Position)
+    $inside = $pb.ClientRectangle.Contains($pt)
+    $now = [datetime]::Now
+    if ($left -and -not $en.PollL) { try { Write-SlotWvLog ('poll: left down inside=' + [string]$inside + ' compose=' + [string]$en.Compose + ' msg=' + [string]$en.MsgSeen) } catch {} }
+    if (-not $left -and $en.PollL) { try { Write-SlotWvLog ('poll: left up inside=' + [string]$inside) } catch {} }
+    if ($en.Compose -eq $true) {
+        # Композиция Hero: если страница уже присылала мышь, поллинг не нужен.
+        if ($en.MsgSeen -eq $true) { $en.PollL = $false; $en.PollR = $false; return }
+        if ($left -and -not $en.PollL) {
+            $en.PollL = $true; $en.PollDown = $inside
+            if ($inside) { Invoke-SlotPbMouse $pb 'OnMouseDown' 'L' $pt.X $pt.Y }
+        } elseif ($left -and $en.PollL -and $en.PollDown) {
+            Invoke-SlotPbMouse $pb 'OnMouseMove' 'L' $pt.X $pt.Y
+        } elseif (-not $left -and $en.PollL) {
+            $en.PollL = $false
+            if ($en.PollDown -and $null -eq $en.PendingMu) { $en.PendingMu = @([int]$pt.X, [int]$pt.Y, 'L') }
+            $en.PollDown = $false
+        }
+        if ($right -and -not $en.PollR) { $en.PollR = $true; $en.PollRDown = $inside }
+        elseif (-not $right -and $en.PollR) {
+            $en.PollR = $false
+            if ($en.PollRDown -and $inside -and $null -eq $en.PendingMu) { $en.PendingMu = @([int]$pt.X, [int]$pt.Y, 'R') }
+            $en.PollRDown = $false
+        }
+        return
+    }
+    if ($left -and -not $en.PollL) { $en.PollL = $true; $en.PollDown = $inside }
+    elseif (-not $left -and $en.PollL) {
+        $en.PollL = $false
+        if ($en.PollDown -and $inside -and (Test-SlotWebFireAllowed $en)) {
+            $en.Pending = 'left'; $en.LastFire = $now
+            try { Write-SlotWvLog 'SLOT-WV poll: left' } catch {}
+        }
+        $en.PollDown = $false
+    }
+    if ($right -and -not $en.PollR) { $en.PollR = $true; $en.PollRDown = $inside }
+    elseif (-not $right -and $en.PollR) {
+        $en.PollR = $false
+        if ($en.PollRDown -and $inside -and (Test-SlotWebFireAllowed $en)) {
+            $en.Pending = 'right'; $en.LastFire = $now
+            try { Write-SlotWvLog 'SLOT-WV poll: right' } catch {}
+        }
+        $en.PollRDown = $false
+    }
+}
+
+function Step-SlotWebAnims {
+    if ($null -ne $script:SlotWebTimer) { try { $script:SlotWebTimer.Stop() } catch {} }
+    try {
+        foreach ($en in @($script:SlotWebAnims)) {
+            try {
+                $pb = $en.Pb
+                if ($null -eq $pb -or $pb.IsDisposed -or $null -eq $en.Wv -or $en.Wv.IsDisposed) { Remove-SlotWebEntry $en; continue }
+                # Картинку слота заменили (другая обложка, рамка, очистка): браузерный слой больше не нужен.
+                if ($null -eq $pb.Image -or -not [object]::ReferenceEquals($pb.Image, $en.Img)) { Remove-SlotWebEntry $en; continue }
+                if ($en.Crashed -eq $true) {
+                    # Браузер упал: до 3 пересозданий слоя на слот (счётчик сбрасывается, если прошлое падение было больше 5 минут назад), затем прежний способ.
+                    $cSlot = $en.Slot; $cPath = [string]$en.Path; $cFmt = [string]$en.Fmt; $cSide = [int]$en.Side
+                    $cTries = 0
+                    try {
+                        if ($null -ne $pb.PSObject.Properties['CrashAt'] -and ([datetime]::Now - [datetime]$pb.CrashAt).TotalMinutes -gt 5) { $pb | Add-Member -NotePropertyName CrashTries -NotePropertyValue 0 -Force }
+                        if ($null -ne $pb.PSObject.Properties['CrashTries']) { $cTries = [int]$pb.CrashTries }
+                    } catch {}
+                    $en.Fail = $true
+                    Remove-SlotWebEntry $en
+                    $restarted = $false
+                    if ($cTries -lt 3 -and $cFmt -ne '' -and [System.IO.File]::Exists($cPath)) {
+                        try {
+                            $pb | Add-Member -NotePropertyName CrashTries -NotePropertyValue ($cTries + 1) -Force
+                            $pb | Add-Member -NotePropertyName CrashAt -NotePropertyValue ([datetime]::Now) -Force
+                            try { Write-SgdbTimingLog ('SLOT-WV browser crashed, restart #' + [string]($cTries + 1) + ' ' + $cPath) } catch {}
+                            $restarted = [bool](Start-SlotWebAnim $cSlot $cPath $cFmt)
+                        } catch { $restarted = $false }
+                    }
+                    if (-not $restarted) {
+                        try { if ([bool](Get-ImageContainerInfo $cPath).Animated) { Queue-CoverAnimJob $pb $cPath $null $cSide ([long]125829120) 300 $true $false } } catch {}
+                    }
+                    continue
+                }
+                if ($en.Fail -eq $true) {
+                    $fbPath = [string]$en.Path; $fbSide = [int]$en.Side
+                    try { Write-SlotWvLog ('SLOT-WV fallback (браузерный слой не заработал, старый способ): ' + $fbPath + ' reuse=' + [string]$en.Reuse + ' started=' + [string]$en.Ensured) } catch {}
+                    Remove-SlotWebEntry $en
+                    try { if ([bool](Get-ImageContainerInfo $fbPath).Animated) { Queue-CoverAnimJob $pb $fbPath $null $fbSide ([long]125829120) 300 $true $false } } catch {}
+                    continue
+                }
+                if ($en.Ensured -ne $true) {
+                    # Браузерное ядро запускается, когда у окна карточки уже есть дескриптор.
+                    $frm = $null
+                    try { $frm = $pb.FindForm() } catch {}
+                    if ($null -ne $frm -and $frm.Visible -and $pb.IsHandleCreated) {
+                        $en.Ensured = $true
+                        $en.Started = [datetime]::Now
+                        try { Write-SlotWvLog 'ensure core' } catch {}
+                        try { [void]$en.Wv.EnsureCoreWebView2Async($null) } catch { $en.Fail = $true }
+                    }
+                    continue
+                }
+                if ($en.Ready -eq $true -and $en.Shown -ne $true) {
+                    # Композиция: сначала страница получает сцену (фон, логотип, края), и только потом слой показывается.
+                    if ($en.Compose -eq $true -and $en.ScenePushed -ne $true) {
+                        if (Push-SlotWebComposeScene $en) { $en.ScenePushed = $true } else { $en.Fail = $true }
+                        continue
+                    }
+                    $en.Shown = $true
+                    try {
+                        $sinceStart = [int]([datetime]::Now - [datetime]$en.T0).TotalMilliseconds
+                        $sincePick = ''
+                        if ($null -ne $script:LastPickTick -and ([datetime]::Now - [datetime]$script:LastPickTick).TotalSeconds -lt 60) { $sincePick = ', от выбора в SGDB ' + [string][int]([datetime]::Now - [datetime]$script:LastPickTick).TotalMilliseconds + ' мс' }
+                        Write-SlotWvLog ('SHOWN ' + [System.IO.Path]::GetFileName([string]$en.Path) + ' reuse=' + [string]$en.Reuse + ': ' + [string]$sinceStart + ' мс от старта слоя' + $sincePick + $(if ($sinceStart -gt 1500) { '  <-- МЕДЛЕННО' } else { '' }))
+                    } catch {}
+                    $en.Wv.Dock = [System.Windows.Forms.DockStyle]::Fill
+                    $en.Wv.BringToFront()
+                    continue
+                }
+                if ($en.Shown -ne $true -and $null -ne $en.Started -and ([datetime]::Now - [datetime]$en.Started).TotalSeconds -gt 15) { $en.Fail = $true; try { Write-SlotWvLog 'SLOT-WV таймаут 15 с: страница не прислала ok' } catch {}; continue }
+                if ($en.Shown -eq $true) { try { Poll-SlotWebMouse $en } catch {} }
+                if ($en.Compose -eq $true -and $en.Shown -eq $true) {
+                    [void](Push-SlotWebComposeScene $en)
+                    if ($null -ne $en.PendingMu) {
+                        $mu = $en.PendingMu
+                        $en.PendingMu = $null
+                        try { $frmM = $pb.FindForm(); if ($null -ne $frmM) { [void]$frmM.Focus() } } catch {}
+                        # Отпускание может открыть окно выбора обложки или просмотр (модальные): таймер на это время остановлен.
+                        try { Write-SlotWvLog ('compose mouse up ' + [string]$mu[2] + ' ' + [string]$mu[0] + ',' + [string]$mu[1] + ' down=' + [string]$en.Slot.ComposeUi.Down + ' busy=' + [string](Test-EditorComposeBusy $en.Slot)) } catch {}
+                        Invoke-SlotPbMouse $pb 'OnMouseUp' ([string]$mu[2]) ([int]$mu[0]) ([int]$mu[1])
+                        try { Write-SlotWvLog 'compose mouse up returned' } catch {}
+                    }
+                    continue
+                }
+                if ($null -ne $en.Pending) {
+                    $act = [string]$en.Pending
+                    $en.Pending = $null
+                    # Обработчик может открыть окно выбора обложки (модальное): таймер на это время остановлен.
+                    Invoke-SlotWebForward $pb $act $en.Slot
+                    try { Write-SlotWvLog ('forward ' + $act + ' returned') } catch {}
+                }
+            } catch { try { Write-SlotWvLog ('step error: ' + $_.Exception.Message + ' @' + [string]$_.InvocationInfo.ScriptLineNumber) } catch {} }
+        }
+    } finally {
+        try { if ($script:SlotWebAnims.Count -gt 0 -and $null -ne $script:SlotWebTimer) { $script:SlotWebTimer.Start() } } catch {}
+    }
+}
+
+# Запускает WebView2 поверх слота. $true - запуск начат (результат приходит асинхронно, при неудаче включится прежний способ).
+function Start-SlotWebAnim($slot, [string]$filePath, [string]$fmt) {
+    try {
+        $pb = $slot.Picture
+        if ($null -eq $pb -or $pb.IsDisposed -or $null -eq $pb.Image) { return $false }
+        if (-not (Initialize-SgdbWebView2)) { return $false }
+        Stop-SlotWebAnimFor $pb
+        $dir = Join-Path ([System.IO.Path]::GetTempPath()) 'sc_wvanim'
+        [void][System.IO.Directory]::CreateDirectory($dir)
+        if (-not $script:SlotWebCleaned) {
+            $script:SlotWebCleaned = $true
+            foreach ($of in @([System.IO.Directory]::GetFiles($dir))) {
+                try { if (([datetime]::Now - [System.IO.File]::GetLastWriteTime($of)).TotalHours -gt 2) { [System.IO.File]::Delete($of) } } catch {}
+            }
+        }
+        $ext = '.webp'
+        if ($fmt -eq 'apng' -or $fmt -eq 'png') { $ext = '.png' } elseif ($fmt -eq 'gif') { $ext = '.gif' } elseif ($fmt -eq 'jpg') { $ext = '.jpg' } elseif ($fmt -eq 'bmp') { $ext = '.bmp' } elseif ($fmt -eq 'webm') { $ext = '.webm' }
+        $name = [guid]::NewGuid().ToString('N') + $ext
+        $tmp = Join-Path $dir $name
+        [System.IO.File]::Copy($filePath, $tmp, $true)
+        $bg = $pb.BackColor
+        $hex = ('#{0:x2}{1:x2}{2:x2}' -f [int]$bg.R, [int]$bg.G, [int]$bg.B)
+        $url = 'https://sc-slot.local/' + [System.Uri]::EscapeDataString($name)
+        $html = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:' + $hex + ';overflow:hidden;cursor:pointer;user-select:none}img{display:block;width:100%;height:100%;object-fit:contain;-webkit-user-drag:none}</style></head><body><img id="i" alt="" draggable="false">' +
+            '<script>(function(){var i=document.getElementById("i");function p(m){try{window.chrome.webview.postMessage(m);}catch(x){}}i.onload=function(){p("ok");};i.onerror=function(){p("fail");};i.src="' + $url + '";document.addEventListener("click",function(){p("left");});document.addEventListener("contextmenu",function(e){e.preventDefault();p("right");});})();</script></body></html>'
+        $isCompose = ($null -ne $slot.PSObject.Properties['ComposeLogo'] -and $null -ne $slot.PSObject.Properties['ComposeUi'])
+        if ($isCompose) { $html = Get-SlotWebComposeHtml $hex $url ($fmt -eq 'webm') }
+        elseif ($fmt -eq 'webm') {
+            # WebM-миниатюра анимированной обложки: играет как видео (без звука, по кругу), ядро то же.
+            $html = $html.Replace('<img id="i" alt="" draggable="false">', '<video id="i" autoplay loop muted playsinline draggable="false"></video>').Replace('i.onload=function', 'i.onloadeddata=function').Replace('img{display:block', 'img,video{display:block')
+        }
+        $dpiK = 1.0
+        try { $dpiK = [Math]::Max(1.0, [double]$pb.DeviceDpi / 96.0) } catch {}
+        $side = [int][Math]::Min(1400, [Math]::Max(320, ([Math]::Max($pb.Width, $pb.Height) * $dpiK)))
+
+        # Слот уже имел браузерный слой: берём его и просто открываем в нём новую картинку.
+        if (-not $isCompose) {
+            $pk = $null
+            try { if ($null -ne $pb.PSObject.Properties['WvPark']) { $pk = $pb.WvPark } } catch {}
+            $pkEpoch = 0; try { if ($null -ne $pb.PSObject.Properties['WvParkEpoch']) { $pkEpoch = [int]$pb.WvParkEpoch } } catch {}
+            if ($null -ne $pk -and -not $pk.IsDisposed -and $null -ne $pk.CoreWebView2 -and $pkEpoch -eq [int]$script:SlotWvEpoch) {
+                try {
+                    $pb | Add-Member -NotePropertyName WvPark -NotePropertyValue $null -Force
+                    try { $pk.DefaultBackgroundColor = $bg } catch {}
+    $en = @{ LastFire = [datetime]::MinValue; PollL = $false; PollR = $false; PollDown = $false; PollRDown = $false; MsgSeen = $false; Compose = $isCompose; ScenePushed = $false; LastScene = ''; LogoRef = $null; LogoName = $null; LogoFiles = (New-Object System.Collections.ArrayList); PendingMu = $null; Slot = $slot; Pb = $pb; Wv = $pk; Img = $pb.Image; Tmp = $tmp; Path = $filePath; Dir = $dir; Html = $html; Side = $side; Ensured = $true; Ready = $false; Shown = $false; Fail = $false; Pending = $null; Started = [datetime]::Now; Fmt = $fmt; Epoch = [int]$script:SlotWvEpoch }
+                    $en.T0 = [datetime]::Now; $en.Reuse = $true
+                    $pk.CoreWebView2.NavigateToString([string]$html)
+                    [void]$script:SlotWebAnims.Add($en)
+                    if ($null -ne $script:SlotWebTimer) { $script:SlotWebTimer.Start() }
+                    try { Write-SlotWvLog ('start REUSE (слой уже был, ядро не стартует) ' + $fmt + ' ' + $filePath) } catch {}
+                    return $true
+                } catch { try { $pb.Controls.Remove($pk); $pk.Dispose() } catch {} }
+            }
+        }
+
+        $wv = New-Object Microsoft.Web.WebView2.WinForms.WebView2
+        $wcp = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties
+        $wcp.UserDataFolder = (Join-Path ([string]$global:appDataDir) 'webview2\profile')
+        $wv.CreationProperties = $wcp
+        try { $wv.DefaultBackgroundColor = $bg } catch {}
+        # Пока страница не загрузилась, элемент крошечный и не закрывает статичный кадр; на весь слот он растягивается, когда файл готов.
+        $wv.Dock = [System.Windows.Forms.DockStyle]::None
+        $wv.Size = New-Object System.Drawing.Size(1, 1)
+        $wv.Location = New-Object System.Drawing.Point(0, 0)
+        $en = @{ LastFire = [datetime]::MinValue; PollL = $false; PollR = $false; PollDown = $false; PollRDown = $false; MsgSeen = $false; Compose = $isCompose; ScenePushed = $false; LastScene = ''; LogoRef = $null; LogoName = $null; LogoFiles = (New-Object System.Collections.ArrayList); PendingMu = $null; Slot = $slot; Pb = $pb; Wv = $wv; Img = $pb.Image; Tmp = $tmp; Path = $filePath; Dir = $dir; Html = $html; Side = $side; Ensured = $false; Ready = $false; Shown = $false; Fail = $false; Pending = $null; Started = $null; Fmt = $fmt; Epoch = [int]$script:SlotWvEpoch }
+
+        $wv.Add_CoreWebView2InitializationCompleted({
+            param($s, $e)
+            try {
+                $en1 = Find-SlotWebEntryByControl $s
+                if ($null -eq $en1) { return }
+                if (-not $e.IsSuccess) { $en1.Fail = $true; try { Write-SlotWvLog ('SLOT-WV init failed: ' + [string]$e.InitializationException.Message) } catch {}; return }
+                $core = $s.CoreWebView2
+                try {
+                    $core.Settings.AreDefaultContextMenusEnabled = $false
+                    $core.Settings.AreDevToolsEnabled = $false
+                    $core.Settings.IsStatusBarEnabled = $false
+                    $core.Settings.IsZoomControlEnabled = $false
+                    $core.Settings.AreBrowserAcceleratorKeysEnabled = $false
+                } catch {}
+                $core.SetVirtualHostNameToFolderMapping('sc-slot.local', [string]$en1.Dir, [Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind]::Allow)
+                $core.Add_WebMessageReceived({
+                    param($a, $b)
+                    try {
+                        $en2 = Find-SlotWebEntryByCore $a
+                        if ($null -eq $en2) { return }
+                        $m = [string]$b.TryGetWebMessageAsString()
+                        if ($m -eq 'ok') { $en2.Ready = $true; try { Write-SlotWvLog ('ready ' + [System.IO.Path]::GetFileName([string]$en2.Path) + ' reuse=' + [string]$en2.Reuse + ' ' + [string][int]([datetime]::Now - [datetime]$en2.T0).TotalMilliseconds + ' мс от старта слоя') } catch {} }
+                        elseif ($m -eq 'fail') { $en2.Fail = $true }
+                        elseif ($m -eq 'left' -or $m -eq 'right') {
+                            if (Test-SlotWebFireAllowed $en2) { $en2.Pending = $m; $en2.LastFire = [datetime]::Now }
+                            try { Write-SlotWvLog ('SLOT-WV message: ' + $m) } catch {}
+                        }
+                        elseif ($en2.Compose -eq $true -and $m.Length -gt 3 -and $m[0] -eq 'm') {
+                            if ($en2.MsgSeen -ne $true) { try { Write-SlotWvLog 'SLOT-WV mouse messages from page' } catch {} }
+                            $en2.MsgSeen = $true
+                            Receive-SlotWebMouse $en2 $m
+                        }
+                    } catch {}
+                })
+                $core.Add_NewWindowRequested({ param($a, $b) try { $b.Handled = $true } catch {} })
+                $core.Add_ProcessFailed({
+                    param($a, $b)
+                    try {
+                        $pk3 = [string]$b.ProcessFailedKind
+                        $en3 = Find-SlotWebEntryByCore $a
+                        if ($pk3 -eq 'BrowserProcessExited') { $script:SlotWvEpoch = [int]$script:SlotWvEpoch + 1 }
+                        if ($null -eq $en3) { return }
+                        # Процесс браузера или отрисовки упал: слой пересоздаётся (см. Step-SlotWebAnims), а не остаётся белым прямоугольником.
+                        if ($pk3 -eq 'BrowserProcessExited' -or $pk3 -eq 'RenderProcessExited') { $en3.Crashed = $true }
+                        elseif ($en3.Shown -ne $true) { $en3.Fail = $true }
+                    } catch {}
+                })
+                $core.NavigateToString([string]$en1.Html)
+            } catch {
+                try { $en4 = Find-SlotWebEntryByControl $s; if ($null -ne $en4) { $en4.Fail = $true } } catch {}
+                try { Write-SlotWvLog ('SLOT-WV init handler: ' + $_.Exception.Message) } catch {}
+            }
+        })
+        $pb.Controls.Add($wv)
+        $en.T0 = [datetime]::Now; $en.Reuse = $false
+        [void]$script:SlotWebAnims.Add($en)
+        if ($null -eq $script:SlotWebTimer) {
+            $script:SlotWebTimer = New-Object System.Windows.Forms.Timer
+            $script:SlotWebTimer.Interval = 40
+            $script:SlotWebTimer.Add_Tick({ try { Step-SlotWebAnims } catch {} })
+        }
+        $script:SlotWebTimer.Start()
+        try { Write-SlotWvLog ('start NEW (новое ядро WebView2) ' + $fmt + ' compose=' + [string]$isCompose + ' ' + $filePath) } catch {}
+        return $true
+    } catch {
+        try { Write-SlotWvLog ('SLOT-WV start failed: ' + $_.Exception.Message) } catch {}
+        try { Stop-SlotWebAnimFor $slot.Picture } catch {}
+        return $false
+    }
 }
 
 # Слот карточки: после того как статичный первый кадр уже стоит в Picture.Image, запускает анимацию, если файл анимирован.
@@ -37894,6 +38708,23 @@ function Start-SlotCoverAnimation($slot, [string]$filePath) {
         if ($null -eq $pb -or $null -eq $pb.Image) { return $false }
         if ($null -ne $slot.PSObject.Properties['ComposeHero']) { return $false }
         $info = Get-ImageContainerInfo $filePath
+        # WebView2 поверх слота (кроме Hero в композиции с логотипом: поверх него рисуется логотип). При неудаче - прежний способ ниже.
+        $slotIsHeroCompose = ($null -ne $slot.PSObject.Properties['ComposeLogo'])
+        if ($script:SlotWebAnimEnabled -eq $true -or ($script:SlotWebAnimHeroEnabled -eq $true -and $slotIsHeroCompose)) {
+            $wfmt = [string]$info.Format
+            $wok = $false
+            if ($info.Animated -eq $true) {
+                $wok = ($wfmt -eq 'webp' -or $wfmt -eq 'apng' -or $wfmt -eq 'gif')
+            } elseif ($script:SlotWebStaticEnabled -eq $true -and (-not [bool]$global:EditorOpeningSaved -or ($slotIsHeroCompose -and $global:EditorOpeningHeroWeb -eq $true))) {
+                # Статичная картинка: тот же браузерный слой, поверх первого кадра, который уже стоит в слоте.
+                $wok = ($wfmt -eq 'webp' -or $wfmt -eq 'png' -or $wfmt -eq 'jpg' -or $wfmt -eq 'bmp')
+            }
+            try { Write-SlotWvLog ('slot ' + $wfmt + ' animated=' + [string]([bool]$info.Animated) + ' opening=' + [string]([bool]$global:EditorOpeningSaved) + ' hero=' + [string]$slotIsHeroCompose + ' -> webview=' + [string]$wok) } catch {}
+            if ($wok) {
+                if ([bool](Start-SlotWebAnim $slot $filePath $wfmt)) { return $true }
+            }
+        }
+        # Дальше только прежний способ для анимации; у статичной картинки он не нужен.
         if (-not $info.Animated) { return $false }
         # Раскодирование идёт в фоне по частям (см. Step-CoverAnimJobs): карточка открывается сразу, анимация включится чуть позже.
         # Кадры готовятся ровно под размер слота на экране (с учётом масштаба Windows): PictureBox тогда не масштабирует их при каждой смене кадра.
@@ -38079,6 +38910,7 @@ function Copy-LicensedGridCoversToTemp ([string]$appId, [bool]$includeIcon = $fa
 }
 
 function Save-ExistingShortcutCoversToGrid ($shortcutRecord) {
+    if (-not (Complete-EditorPendingFull)) { return $false }
     if ($shortcutRecord -eq $null) { return $false }
     $shortcutId=[string]$shortcutRecord.ShortcutId
     if ([string]::IsNullOrWhiteSpace($shortcutId)) { return $false }
@@ -44269,8 +45101,28 @@ function Get-SgdbItemMeta ($Item) {
 # ===================== ПРОСМОТР ОБЛОЖКИ В ПОЛНОМ РАЗРЕШЕНИИ =====================
 # Кнопка «глаз» по центру плитки в окне выбора обложек открывает это окно: сначала сразу показывается
 # миниатюра, а оригинал докачивается в фоне (curl.exe) и заменяет её, когда готов. Esc или щелчок — закрыть.
+# Размер холста анимированного WebP (VP8X) или APNG (IHDR) из заголовка: @(ширина, высота) или $null.
+function Get-AnimCanvasSize([byte[]]$b) {
+    try {
+        if ($null -eq $b -or $b.Length -lt 30) { return $null }
+        if ($b[0] -eq 0x52 -and $b[1] -eq 0x49 -and $b[2] -eq 0x46 -and $b[3] -eq 0x46 -and $b[12] -eq 0x56 -and $b[13] -eq 0x50 -and $b[14] -eq 0x38 -and $b[15] -eq 0x58) {
+            $w = 1 + ([int]$b[24] -bor ([int]$b[25] -shl 8) -bor ([int]$b[26] -shl 16))
+            $h = 1 + ([int]$b[27] -bor ([int]$b[28] -shl 8) -bor ([int]$b[29] -shl 16))
+            if ($w -gt 0 -and $h -gt 0) { return @($w, $h) }
+            return $null
+        }
+        if ($b[0] -eq 0x89 -and $b[1] -eq 0x50 -and $b[2] -eq 0x4E -and $b[3] -eq 0x47) {
+            $w = ([int]$b[16] -shl 24) -bor ([int]$b[17] -shl 16) -bor ([int]$b[18] -shl 8) -bor [int]$b[19]
+            $h = ([int]$b[20] -shl 24) -bor ([int]$b[21] -shl 16) -bor ([int]$b[22] -shl 8) -bor [int]$b[23]
+            if ($w -gt 0 -and $h -gt 0 -and $w -lt 20000 -and $h -lt 20000) { return @($w, $h) }
+        }
+    } catch {}
+    return $null
+}
+
 function Show-SgdbFullPreview {
-    param($owner, [string]$source, $thumbBytes = $null, [bool]$thumbIsFull = $false, $item = $null, $placeholder = $null)
+    param($owner, [string]$source, $thumbBytes = $null, [bool]$thumbIsFull = $false, $item = $null, $placeholder = $null, [bool]$OpenNow = $false, [string]$thumbUrl = '')
+    # $OpenNow: окно открывается сразу, а оригинал качается уже внутри него (со спиннером), а не до создания окна.
     if ([string]::IsNullOrWhiteSpace($source) -and $null -eq $thumbBytes) { try { if ($placeholder) { $placeholder.Dispose() } } catch {}; return }
     $st = @{ UseSpin = $false; AnimQueued = $false; SpTimer = $null; Spin = $null; Img = $null; Stream = $null; ThumbImg = $null; ThumbStream = $null; Proc = $null; Tmp = $null; Timer = $null; Closed = $false }
     $isLocal = $false
@@ -44304,7 +45156,7 @@ function Show-SgdbFullPreview {
     # Оригинал без готовой миниатюры сначала скачивается, а окно создаётся только когда есть что показать: никакого
     # пустого окна «Загружаю оригинал…». Пока идёт загрузка, у владельца курсор ожидания; повторный вход блокируется.
     $preFailed = $false
-    if ($null -eq $thumbBytes -and -not $isLocal -and $null -eq $placeholder -and -not [string]::IsNullOrWhiteSpace($source)) {
+    if ($null -eq $thumbBytes -and -not $isLocal -and $null -eq $placeholder -and -not $OpenNow -and -not [string]::IsNullOrWhiteSpace($source)) {
         if ($script:SgdbPreviewBusy) { return }
         $script:SgdbPreviewBusy = $true
         $preTmp = [System.IO.Path]::Combine($global:tempCovers, ('sgdb_full_{0}.tmp' -f [guid]::NewGuid().ToString('N')))
@@ -44677,6 +45529,20 @@ function Show-SgdbFullPreview {
                 }
             } catch { $deferFirst = $false }
         }
+        # Анимированный WebP / APNG: играет WebView2 (см. $startWebAnim). Дальше код идёт как при deferFirst: картинка не раскодируется,
+        # размеры берутся из заголовка файла, очередь покадрового раскодирования не запускается.
+        $webDone = $false
+        $wCanvas = $null
+        try {
+            if ($script:PreviewWebAnimEnabled -eq $true -and ($fmt -eq 'webp' -or $fmt -eq 'apng')) {
+                $ci0 = Get-ImageContainerInfo $path
+                if ([bool]$ci0.Animated) {
+                    $wCanvas = Get-AnimCanvasSize $bytes
+                    if ($null -ne $wCanvas) { $webDone = [bool](& $startWebAnim $path $bytes $fmt ([int]$wCanvas[0]) ([int]$wCanvas[1])) }
+                }
+            }
+        } catch { $webDone = $false }
+        if ($webDone) { $deferFirst = $true; $pw = [int]$wCanvas[0]; $ph = [int]$wCanvas[1] }
         if ($deferFirst) {
             # Временная картинка остаётся на экране; размеры берём из заголовка файла.
             $img = $st.Img
@@ -44702,7 +45568,7 @@ function Show-SgdbFullPreview {
         # Анимированный APNG / WebP: после первого кадра остальные раскодируются в фоне и играют (GIF GDI+ проигрывает сама).
         try {
             $ci = Get-ImageContainerInfo $path
-            if ([bool]$ci.Animated -and [string]$ci.Format -ne 'gif') {
+            if ([bool]$ci.Animated -and [string]$ci.Format -ne 'gif' -and -not $webDone) {
                 $aSide = [int][Math]::Min(1600, [Math]::Max(480, [Math]::Max($imgW, $imgH)))
                 if ($deferFirst) {
                     # Кадры нужны не больше окна: меньше работы раскодированию, анимация стартует быстрее.
@@ -44730,6 +45596,8 @@ function Show-SgdbFullPreview {
         } else {
             $info.Text = ($dimText + $dot + $sz) + $hint
         }
+        # Файл показан: спиннер нужен только пока анимацию ещё раскодирует очередь или загружает браузерный слой.
+        if (-not [bool]$st.AnimQueued -and -not $webDone) { $st.UseSpin = $false }
         return 'ok'
     }
 
@@ -44741,6 +45609,163 @@ function Show-SgdbFullPreview {
 
     $close = { try { $f.Close() } catch {} }
     $view.Add_Click($close)
+
+    # Анимированный WebP / APNG в WebView2: браузер сам декодирует и играет файл (как в окне выбора), без anim_dump и покадровых Bitmap.
+    # Возвращает $true, если запуск начат (результат приходит асинхронно). Если WebView2 не загрузил файл за 15 с или упал,
+    # включается прежний способ ($st.WvFallback). Обработчики берут всё из $st: локальные переменные этого блока к их вызову уже исчезнут.
+    $startWebAnim = {
+        param([string]$path, $bytes, [string]$fmt, [int]$cw, [int]$ch)
+        try {
+            if ($st.Closed -or $null -ne $st.Wv) { return $false }
+            if (-not (Initialize-SgdbWebView2)) { return $false }
+            $dir = [System.IO.Path]::GetDirectoryName($path)
+            $name = [System.IO.Path]::GetFileName($path)
+            if ([string]::IsNullOrWhiteSpace($dir) -or [string]::IsNullOrWhiteSpace($name)) { return $false }
+            $url = 'https://sc-prev.local/' + [System.Uri]::EscapeDataString($name)
+            $st.WvDir = $dir
+            $st.WvPath = $path; $st.WvBytes = $bytes; $st.WvFmt = $fmt; $st.WvW = $cw; $st.WvH = $ch
+            $st.WvHasPh = ($null -ne $st.Img)
+            $st.WvClose = $false; $st.WvReady = $false; $st.WvFailed = $false; $st.WvShown = $false; $st.WvDone = $false; $st.WvStartedAt = $null
+            $st.WvHtml = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#0d141c;overflow:hidden;cursor:pointer}img{display:block;width:100%;height:100%;object-fit:contain}</style></head><body><img id="i" alt="">' +
+                '<script>(function(){var i=document.getElementById("i");function p(m){try{window.chrome.webview.postMessage(m);}catch(x){}}i.onload=function(){p("ok");};i.onerror=function(){p("fail");};i.src="' + $url + '";document.addEventListener("click",function(){p("close");});document.addEventListener("keydown",function(e){if(e.key==="Escape"){p("close");}});})();</script></body></html>'
+
+            # Окно без кадра с плитки подгоняем под размер холста сразу, не дожидаясь браузера.
+            if ($null -eq $st.Img) {
+                try { & $fitToImage ([pscustomobject]@{ Width = $cw; Height = $ch }) } catch {}
+            }
+            $st.UseSpin = $true
+
+            # Прежний способ: первый кадр и покадровое раскодирование (запасной вариант).
+            $st.WvFallback = {
+                try {
+                    if ($st.Closed) { return }
+                    if ($null -eq $view.Image) {
+                        $fb = $null
+                        if ([string]$st.WvFmt -eq 'webp') { $fb = Get-WebpFirstFrameBitmap ([string]$st.WvPath) }
+                        else {
+                            $fms = New-Object System.IO.MemoryStream(,[byte[]]$st.WvBytes)
+                            try { $fim = [System.Drawing.Image]::FromStream($fms); try { $fb = New-Object System.Drawing.Bitmap($fim) } finally { $fim.Dispose() } } finally { $fms.Dispose() }
+                        }
+                        if ($null -ne $fb) { $st.Img = $fb; $view.Image = $fb; & $fitToImage $fb }
+                    }
+                    if ($null -ne $view.Image) {
+                        $aSide = [int][Math]::Min(1600, [Math]::Max(480, [Math]::Max([int]$st.WvW, [int]$st.WvH)))
+                        if ([bool]$st.WvHasPh) { $aSide = [int][Math]::Min($aSide, [Math]::Max(480, [Math]::Max([int]$view.ClientSize.Width, [int]$view.ClientSize.Height))) }
+                        Queue-CoverAnimJob $view ([string]$st.WvPath) ([byte[]]$st.WvBytes) $aSide ([long]125829120) 120 $true $false $false 0 0 '' ([bool]$st.WvHasPh)
+                        $st.UseSpin = $true; $st.AnimQueued = $true
+                    } else { $st.UseSpin = $false }
+                } catch {}
+            }
+
+            # Создание браузерного слоя вынесено в блок: после падения процесса браузера окно просмотра создаёт слой заново.
+            $st.WvCreate = {
+            $wv = New-Object Microsoft.Web.WebView2.WinForms.WebView2
+            $wcp = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties
+            $wcp.UserDataFolder = (Join-Path ([string]$global:appDataDir) 'webview2\profile')
+            $wv.CreationProperties = $wcp
+            try { $wv.DefaultBackgroundColor = [System.Drawing.Color]::FromArgb(13, 20, 28) } catch {}
+            # Пока страница не загрузилась, элемент крошечный и не закрывает кадр с плитки; на всё окно он растягивается, когда файл готов.
+            $wv.Dock = [System.Windows.Forms.DockStyle]::None
+            $wv.Size = New-Object System.Drawing.Size(1, 1)
+            $wv.Location = New-Object System.Drawing.Point(0, 0)
+            $st.Wv = $wv
+
+            $wv.Add_CoreWebView2InitializationCompleted({
+                param($s, $e)
+                try {
+                    if (-not $e.IsSuccess) { $st.WvFailed = $true; try { Write-SgdbTimingLog ('PREVIEW-WV init failed: ' + [string]$e.InitializationException.Message) } catch {}; return }
+                    $core = $s.CoreWebView2
+                    try {
+                        $core.Settings.AreDefaultContextMenusEnabled = $false
+                        $core.Settings.AreDevToolsEnabled = $false
+                        $core.Settings.IsStatusBarEnabled = $false
+                        $core.Settings.IsZoomControlEnabled = $false
+                        $core.Settings.AreBrowserAcceleratorKeysEnabled = $false
+                    } catch {}
+                    $core.SetVirtualHostNameToFolderMapping('sc-prev.local', [string]$st.WvDir, [Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind]::Allow)
+                    $core.Add_WebMessageReceived({
+                        param($a, $b)
+                        try {
+                            $m = [string]$b.TryGetWebMessageAsString()
+                            if ($m -eq 'ok') { $st.WvReady = $true }
+                            elseif ($m -eq 'fail') { $st.WvFailed = $true }
+                            elseif ($m -eq 'close') { $st.WvClose = $true }
+                        } catch {}
+                    })
+                    $core.Add_NewWindowRequested({ param($a, $b) try { $b.Handled = $true } catch {} })
+                    $core.Add_ProcessFailed({ param($a, $b) try { $pkp = [string]$b.ProcessFailedKind; if ($pkp -eq 'BrowserProcessExited' -or $pkp -eq 'RenderProcessExited') { $st.WvCrashed = $true } elseif ($st.WvShown -ne $true) { $st.WvFailed = $true } } catch {} })
+                    $core.NavigateToString([string]$st.WvHtml)
+                } catch { $st.WvFailed = $true; try { Write-SgdbTimingLog ('PREVIEW-WV init handler: ' + $_.Exception.Message) } catch {} }
+            })
+            $view.Controls.Add($wv)
+            }
+            & $st.WvCreate
+
+            # Действия из браузера выполняет таймер, а не обработчик сообщения (закрывать окно прямо из него нельзя).
+            $wtm = New-Object System.Windows.Forms.Timer
+            $wtm.Interval = 40
+            $st.WvTimer = $wtm
+            $wtm.Add_Tick({
+                try {
+                    if ($st.Closed) { return }
+                    if ($st.WvClose -eq $true) { $st.WvClose = $false; $f.Close(); return }
+                    if ($st.WvDone -eq $true) { return }
+                    if ($st.WvCrashed -eq $true) {
+                        # Процесс браузера упал: до 3 раз создаём слой заново, потом прежний способ (первый кадр и покадровое раскодирование).
+                        $st.WvCrashed = $false
+                        try { $view.Controls.Remove($st.Wv) } catch {}
+                        try { $st.Wv.Dispose() } catch {}
+                        $st.Wv = $null
+                        if ([int]$st.WvRestarts -lt 3) {
+                            $st.WvRestarts = [int]$st.WvRestarts + 1
+                            try { Write-SgdbTimingLog ('PREVIEW-WV browser crashed, restart #' + [string]$st.WvRestarts) } catch {}
+                            $st.WvReady = $false; $st.WvShown = $false; $st.WvFailed = $false; $st.WvStartedAt = $null
+                            $st.UseSpin = $true
+                            try { & $st.WvCreate; & $st.WvStart } catch { $st.WvDone = $true; & $st.WvFallback }
+                        } else {
+                            $st.WvDone = $true
+                            try { Write-SgdbTimingLog 'PREVIEW-WV crashed too many times, fallback' } catch {}
+                            & $st.WvFallback
+                        }
+                        return
+                    }
+                    if ($st.WvReady -eq $true -and $st.WvShown -ne $true) {
+                        $st.WvShown = $true
+                        $st.Wv.Dock = [System.Windows.Forms.DockStyle]::Fill
+                        $st.Wv.BringToFront()
+                        $st.UseSpin = $false
+                        try { $st.Wv.Focus() } catch {}
+                        return
+                    }
+                    if ($st.WvShown -ne $true -and $null -ne $st.WvStartedAt) {
+                        $age = ([datetime]::Now - [datetime]$st.WvStartedAt).TotalSeconds
+                        if ($st.WvFailed -eq $true -or $age -gt 15) {
+                            $st.WvDone = $true
+                            try { Write-SgdbTimingLog ('PREVIEW-WV fallback: failed=' + [string]$st.WvFailed + ' age=' + [int]$age) } catch {}
+                            try { $view.Controls.Remove($st.Wv) } catch {}
+                            try { $st.Wv.Dispose() } catch {}
+                            $st.Wv = $null
+                            & $st.WvFallback
+                        }
+                    }
+                } catch {}
+            })
+            $wtm.Start()
+
+            # Браузерное ядро запускается, когда у окна уже есть дескриптор.
+            $st.WvStart = {
+                try { $st.WvStartedAt = [datetime]::Now; [void]$st.Wv.EnsureCoreWebView2Async($null) } catch { $st.WvFailed = $true }
+            }
+            if ($f.Visible) { & $st.WvStart } else { $f.Add_Shown({ try { if ($null -ne $st.Wv) { & $st.WvStart } } catch {} }) }
+            return $true
+        } catch {
+            try { Write-SgdbTimingLog ('PREVIEW-WV start failed: ' + $_.Exception.Message) } catch {}
+            try { if ($null -ne $st.WvTimer) { $st.WvTimer.Stop(); $st.WvTimer.Dispose() } } catch {}
+            try { if ($null -ne $st.Wv) { $view.Controls.Remove($st.Wv); $st.Wv.Dispose() } } catch {}
+            $st.Wv = $null
+            return $false
+        }
+    }
     $f.Add_KeyDown({
         param($s,$e)
         if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Escape) { $e.Handled = $true; & $close }
@@ -44748,6 +45773,8 @@ function Show-SgdbFullPreview {
 
     $f.Add_FormClosed({
         $st.Closed = $true
+        try { if ($st.WvTimer) { $st.WvTimer.Stop(); $st.WvTimer.Dispose() } } catch {}
+        try { if ($st.Wv) { $st.Wv.Dispose(); $st.Wv = $null } } catch {}
         try { if ($st.Timer) { $st.Timer.Stop(); $st.Timer.Dispose() } } catch {}
         try { if ($st.SpTimer) { $st.SpTimer.Stop(); $st.SpTimer.Dispose() } } catch {}
         try { if ($st.Proc -and -not $st.Proc.HasExited) { $st.Proc.Kill() } } catch {}
@@ -44757,33 +45784,10 @@ function Show-SgdbFullPreview {
         try { if ($st.Tmp -and (Test-Path -LiteralPath $st.Tmp)) { Remove-Item -LiteralPath $st.Tmp -Force -ErrorAction SilentlyContinue } } catch {}
     })
 
-    if ($isLocal -and $null -ne $placeholder) {
-        # Есть кадр с плитки: окно сначала появляется с ним, а файл раскодируется сразу после показа окна.
+    # Запасной способ: оригинал качает curl, затем файл показывается как обычно.
+    $startCurl = {
         $info.Text = (T 'preview_loading')
         $st.UseSpin = $true
-        $t0 = New-Object System.Windows.Forms.Timer
-        $t0.Interval = 15
-        $localSrc = $source
-        $t0.Add_Tick({
-            try { $t0.Stop(); $t0.Dispose() } catch {}
-            if ($st.Closed) { return }
-            try {
-                $r = & $showFile $localSrc
-                if ($r -ne 'ok') { & $finishFail 'preview_unsupported' }
-            } catch { & $finishFail 'preview_failed' }
-        })
-        $t0.Start()
-    } elseif ($isLocal) {
-        # Своя обложка / иконка с диска: открываем файл сразу.
-        $info.Text = (T 'preview_loading')
-        try {
-            $r = & $showFile $source
-            if ($r -ne 'ok') { & $finishFail 'preview_unsupported' }
-        } catch { & $finishFail 'preview_failed' }
-    } elseif ($preFailed) {
-        & $finishFail 'preview_failed'
-    } else {
-        $info.Text = (T 'preview_loading')
         $st.Tmp = [System.IO.Path]::Combine($global:tempCovers, ('sgdb_full_{0}.tmp' -f [guid]::NewGuid().ToString('N')))
         try {
             $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -44825,6 +45829,137 @@ function Show-SgdbFullPreview {
             } else { & $finishFail 'preview_failed' }
         })
         $tm.Start()
+    }
+
+    # Удалённый оригинал из окна выбора: известны размеры и ссылка на миниатюру, поэтому окно открывается сразу готовым.
+    $useRemote = $false
+    try {
+        if ($OpenNow -and $null -eq $thumbBytes -and -not $isLocal -and $null -eq $placeholder -and -not $preFailed -and $script:PreviewWebAnimEnabled -eq $true `
+            -and [string]$source -match '^(?i)https?://[^"<>\\\s]+$' -and [string]$thumbUrl -match '^(?i)https?://[^"<>\\\s]+$' `
+            -and $null -ne $metaInfo -and [string]$metaInfo.Resolution -match '^(\d+)x(\d+)$') {
+            $rwW = [int]$Matches[1]; $rwH = [int]$Matches[2]
+            if ($rwW -gt 0 -and $rwH -gt 0 -and (Initialize-SgdbWebView2)) {
+                & $fitToImage ([pscustomobject]@{ Width = $rwW; Height = $rwH })
+                $useRemote = $true
+            }
+        }
+    } catch { $useRemote = $false }
+
+    if ($isLocal -and $null -ne $placeholder) {
+        # Есть кадр с плитки: окно сначала появляется с ним, а файл раскодируется сразу после показа окна.
+        $info.Text = (T 'preview_loading')
+        $st.UseSpin = $true
+        $t0 = New-Object System.Windows.Forms.Timer
+        $t0.Interval = 15
+        $localSrc = $source
+        $t0.Add_Tick({
+            try { $t0.Stop(); $t0.Dispose() } catch {}
+            if ($st.Closed) { return }
+            try {
+                $r = & $showFile $localSrc
+                if ($r -ne 'ok') { & $finishFail 'preview_unsupported' }
+            } catch { & $finishFail 'preview_failed' }
+        })
+        $t0.Start()
+    } elseif ($isLocal) {
+        # Своя обложка / иконка с диска: окно сначала появляется (со спиннером), а файл читается и раскодируется сразу после показа.
+        $info.Text = (T 'preview_loading')
+        $st.UseSpin = $true
+        $t1 = New-Object System.Windows.Forms.Timer
+        $t1.Interval = 15
+        $localSrc1 = $source
+        $t1.Add_Tick({
+            try { $t1.Stop(); $t1.Dispose() } catch {}
+            if ($st.Closed) { return }
+            try {
+                $r = & $showFile $localSrc1
+                if ($r -ne 'ok') { & $finishFail 'preview_unsupported' }
+            } catch { & $finishFail 'preview_failed' }
+        })
+        $t1.Start()
+    } elseif ($preFailed) {
+        & $finishFail 'preview_failed'
+    } elseif ($useRemote) {
+        # Окно сразу нужного размера: браузерный слой показывает миниатюру на весь фон и сам качает/играет оригинал поверх неё.
+        $info.Text = (T 'preview_loading')
+        $st.UseSpin = $false
+        $st.RwOk = $false; $st.RwFail = $false; $st.RwClose = $false; $st.RwCrash = $false; $st.RwDone = $false; $st.RwStartedAt = $null
+        # Миниатюра на весь фон (растянута), оригинал появляется поверх, когда загрузился; спиннер по центру, как в прежнем окне.
+        # Вид элемента (video / img) выбирается по расширению, при ошибке пробуется второй вариант.
+        $st.RwHtml = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#0d141c;overflow:hidden;cursor:pointer}#b,#f{position:absolute;left:0;top:0;width:100%;height:100%}#b{object-fit:fill;z-index:1}#f{object-fit:contain;opacity:0;z-index:2}#sp{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-22px 0 0 -22px;border:4px solid rgba(102,192,244,.25);border-top-color:#66c0f4;border-radius:50%;animation:r .8s linear infinite;z-index:3;pointer-events:none}@keyframes r{to{transform:rotate(360deg)}}</style></head><body><div id="sp"></div>' +
+            '<script>(function(){var B="' + [string]$thumbUrl + '",F="' + [string]$source + '",sp=document.getElementById("sp");' +
+            'function p(m){try{window.chrome.webview.postMessage(m);}catch(x){}}' +
+            'function isV(u){return /\.webm(\?|$)/i.test(u);}' +
+            'function load(u,id,ok,fail){var o=isV(u)?[1,0]:[0,1],n=0;(function go(){if(n>=2){if(fail){fail();}return;}var v=o[n++],e=document.createElement(v?"video":"img");e.id=id;' +
+            'if(v){e.muted=true;e.loop=true;e.autoplay=true;e.playsInline=true;e.preload="auto";e.onloadeddata=function(){ok(e);};}else{e.alt="";e.onload=function(){ok(e);};}' +
+            'e.onerror=function(){try{e.remove();}catch(x){}go();};e.src=u;document.body.appendChild(e);})();}' +
+            'load(B,"b",function(){},null);' +
+            'load(F,"f",function(e){e.style.opacity=1;sp.style.display="none";p("ok");},function(){p("fail");});' +
+            'document.addEventListener("click",function(){p("close");});document.addEventListener("keydown",function(e){if(e.key==="Escape"){p("close");}});})();</script></body></html>'
+        $rwv = New-Object Microsoft.Web.WebView2.WinForms.WebView2
+        $rwcp = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties
+        $rwcp.UserDataFolder = (Join-Path ([string]$global:appDataDir) 'webview2\profile')
+        $rwv.CreationProperties = $rwcp
+        try { $rwv.DefaultBackgroundColor = [System.Drawing.Color]::FromArgb(13, 20, 28) } catch {}
+        $rwv.Dock = [System.Windows.Forms.DockStyle]::Fill
+        $st.Wv = $rwv
+        $rwv.Add_CoreWebView2InitializationCompleted({
+            param($s, $e)
+            try {
+                if (-not $e.IsSuccess) { $st.RwFail = $true; return }
+                $core = $s.CoreWebView2
+                try {
+                    $core.Settings.AreDefaultContextMenusEnabled = $false
+                    $core.Settings.AreDevToolsEnabled = $false
+                    $core.Settings.IsStatusBarEnabled = $false
+                    $core.Settings.IsZoomControlEnabled = $false
+                    $core.Settings.AreBrowserAcceleratorKeysEnabled = $false
+                } catch {}
+                $core.Add_WebMessageReceived({
+                    param($a, $b)
+                    try {
+                        $m = [string]$b.TryGetWebMessageAsString()
+                        if ($m -eq 'ok') { $st.RwOk = $true }
+                        elseif ($m -eq 'fail') { $st.RwFail = $true }
+                        elseif ($m -eq 'close') { $st.RwClose = $true }
+                    } catch {}
+                })
+                $core.Add_NewWindowRequested({ param($a, $b) try { $b.Handled = $true } catch {} })
+                $core.Add_ProcessFailed({ param($a, $b) try { if ($st.RwOk -ne $true) { $st.RwCrash = $true } } catch {} })
+                $core.NavigateToString([string]$st.RwHtml)
+            } catch { $st.RwFail = $true }
+        })
+        $view.Controls.Add($rwv)
+        $rwTm = New-Object System.Windows.Forms.Timer
+        $rwTm.Interval = 40
+        $st.WvTimer = $rwTm
+        $rwTm.Add_Tick({
+            try {
+                if ($st.Closed) { return }
+                if ($st.RwClose -eq $true) { $st.RwClose = $false; $f.Close(); return }
+                if ($st.RwDone -eq $true) { return }
+                if ($st.RwOk -eq $true) {
+                    $st.RwDone = $true
+                    if ($null -ne $metaState -and -not [string]::IsNullOrWhiteSpace([string]$metaState.Dim)) { $info.Text = ([string]$hint).TrimStart() } else { $info.Text = ([string]$hint).TrimStart() }
+                    try { $st.Wv.Focus() } catch {}
+                    return
+                }
+                $age = 0.0
+                if ($null -ne $st.RwStartedAt) { $age = ([datetime]::Now - [datetime]$st.RwStartedAt).TotalSeconds }
+                if ($st.RwFail -eq $true -or $st.RwCrash -eq $true -or $age -gt 30) {
+                    # Браузер не справился: прежний способ (оригинал качает curl).
+                    $st.RwDone = $true
+                    try { $view.Controls.Remove($st.Wv) } catch {}
+                    try { $st.Wv.Dispose() } catch {}
+                    $st.Wv = $null
+                    . $startCurl
+                }
+            } catch {}
+        })
+        $rwTm.Start()
+        $f.Add_Shown({ try { if ($null -ne $st.Wv) { $st.RwStartedAt = [datetime]::Now; [void]$st.Wv.EnsureCoreWebView2Async($null) } } catch {} })
+    } else {
+        . $startCurl
     }
 
     try { Enable-SCCascadeClose $f $true } catch {}
@@ -45266,15 +46401,8 @@ post({t:'ready'});
 '@
 
 # Журнал новой сетки: %AppData%\Steam Commander\webview2\wv2.log (для поиска причин, если плитки не показались).
-function Write-SgdbWvLog([string]$Text) {
-    try {
-        $f = Join-Path ([string]$global:appDataDir) 'webview2\wv2.log'
-        $d = [System.IO.Path]::GetDirectoryName($f)
-        if (-not (Test-Path -LiteralPath $d -PathType Container)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
-        if ([System.IO.File]::Exists($f) -and (New-Object System.IO.FileInfo($f)).Length -gt 200000) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
-        [System.IO.File]::AppendAllText($f, ((Get-Date).ToString('HH:mm:ss.fff') + ' ' + $Text + [Environment]::NewLine))
-    } catch {}
-}
+# Журнал окна выбора отключён (диагностика убрана): функция оставлена пустой, чтобы не трогать места вызова.
+function Write-SgdbWvLog([string]$Text) { }
 
 function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int]$thumbHeight, $owner, $customStore = $null, $moreProvider = $null, $platformKeys = @(), $transparency = $null) {
     $res = [PSCustomObject]@{ Shown = $false; Result = $null; Restart = $false }
@@ -45947,6 +47075,17 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
             }
             'pick' {
                 $picked = ''
+                # Окно выбора на WebView2 не отдаёт байты миниатюры: запоминаем ссылку на неё, слот карточки скачает именно её (маленькую).
+                $script:sgdbChooserPickedThumbUrl = ''
+                try {
+                    if ($st.Shown.ContainsKey($k)) {
+                        $pit = $st.Shown[$k].Item
+                        $ptu = ''
+                        if ($null -ne $pit.PSObject.Properties['thumb']) { $ptu = [string]$pit.PSObject.Properties['thumb'].Value }
+                        if ([string]::IsNullOrWhiteSpace($ptu) -and $null -ne $pit.PSObject.Properties['grid_url_thumbnail']) { $ptu = [string]$pit.PSObject.Properties['grid_url_thumbnail'].Value }
+                        $script:sgdbChooserPickedThumbUrl = $ptu
+                    }
+                } catch {}
                 if ($st.Own.ContainsKey($k)) { $picked = [string]$st.Own[$k] }
                 elseif ($st.Exe.ContainsKey($k)) { $picked = [string]$st.Exe[$k] }
                 elseif ($st.Shown.ContainsKey($k)) { $picked = [string]$st.Shown[$k].Url }
@@ -45957,13 +47096,22 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
                 }
             }
             'preview' {
+                # Окно просмотра модальное и открывается изнутри обработчика: пока оно открыто, очередь действий не должна стоять (подгрузка следующих страниц).
+                $st.Busy = $false
                 try {
                     if ($st.Own.ContainsKey($k)) {
                         Show-SgdbFullPreview $dlg ([string]$st.Own[$k]) $null $false $null $null
                     } elseif ($st.Exe.ContainsKey($k)) {
                         Show-SgdbFullPreview $dlg ([string]$st.Exe[$k]) $null $false $null $null
                     } elseif ($st.Shown.ContainsKey($k)) {
-                        Show-SgdbFullPreview $dlg ([string]$st.Shown[$k].Url) $null $false ($st.Shown[$k].Item) $null
+                        $pvThumb = ''
+                        try {
+                            $pvIt = $st.Shown[$k].Item
+                            if ($null -ne $pvIt.PSObject.Properties['thumb']) { $pvThumb = [string]$pvIt.PSObject.Properties['thumb'].Value }
+                            if ([string]::IsNullOrWhiteSpace($pvThumb) -and $null -ne $pvIt.PSObject.Properties['grid_url_thumbnail']) { $pvThumb = [string]$pvIt.PSObject.Properties['grid_url_thumbnail'].Value }
+                        } catch {}
+                        if ([string]::IsNullOrWhiteSpace($pvThumb)) { $pvThumb = [string]$st.Shown[$k].Url }
+                        Show-SgdbFullPreview $dlg ([string]$st.Shown[$k].Url) $null $false ($st.Shown[$k].Item) $null $true $pvThumb
                     }
                 } catch {}
             }
@@ -48340,6 +49488,7 @@ function Set-EditorLogoSourceDefaults($hs, [string]$source, [string]$appId = '')
 # Используется автоматическим потоком "Добавить выбранные игры в Steam":
 # копирует обложки НАПРЯМУЮ из temp-папки в config\grid.
 function Copy-TempCoversDirectlyToGrid ($shortcutId, $logoPosition = $null, [string]$frameId = '') {
+    if (-not (Complete-EditorPendingFull)) { return $false }
     # Положение логотипа не передано (автоимпорт, ромы и т.п.) - берём «по умолчанию», если галочка включена.
     if ($null -eq $logoPosition) { try { $logoPosition = Get-LogoDefaultPosition } catch {} }
     # Вариант «Значок» у лончера: рисуем значок на вертикальной и горизонтальной обложках в temp, дальше они копируются как обычно.
@@ -50731,6 +51880,66 @@ function Set-EditorSlotBoxFit($slot) {
     } catch {}
 }
 
+# Докачка полного файла для слота, в который из окна SGDB поставили только миниатюру. $true - докачивать нечего или файл готов.
+# Файл-цель (temp_p.jpg и т.п.) до докачки содержит миниатюру; если его содержимое кто-то уже заменил (размер или время записи
+# не совпали), отложенная докачка отменяется. $Refresh - перерисовать слот полным файлом.
+function Ensure-EditorTargetFull([string]$Target, [bool]$Refresh = $false) {
+    try {
+        if ($null -eq $script:EditorPendingFull -or -not $script:EditorPendingFull.ContainsKey($Target)) { return $true }
+        $pe = $script:EditorPendingFull[$Target]
+        $fi = $null
+        try { $fi = New-Object System.IO.FileInfo($Target) } catch {}
+        if ($null -eq $fi -or -not $fi.Exists -or $fi.Length -ne [long]$pe.Len -or $fi.LastWriteTimeUtc.Ticks -ne [long]$pe.Ticks) {
+            $script:EditorPendingFull.Remove($Target)
+            return $true
+        }
+        $tmp = Join-Path ([System.IO.Path]::GetDirectoryName($Target)) ('full_' + [System.IO.Path]::GetFileName($Target))
+        $ok = $false
+        $prevPump = [bool]$global:uiPumpDuringDownload
+        $form = $null
+        try { if ($null -ne $pe.Slot) { $form = $pe.Slot.Panel.FindForm() } } catch {}
+        $global:uiPumpDuringDownload = $true
+        $dlT0 = [datetime]::Now
+        try { if ($null -ne $form) { $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor } } catch {}
+        try {
+            try { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } catch {}
+            try { $ok = [bool](Use-SgdbPrefetch ([string]$pe.Url) $tmp ([int]$pe.MinSz)) } catch { $ok = $false }
+            if (-not $ok) { try { $ok = [bool](Download-RemoteImage ([string]$pe.Url) $tmp ([int]$pe.MinSz)) } catch { $ok = $false } }
+            if ($ok) { $ok = ([System.IO.File]::Exists($tmp) -and ([System.IO.FileInfo]$tmp).Length -ge [int]$pe.MinSz) }
+        } finally {
+            $global:uiPumpDuringDownload = $prevPump
+            try { if ($null -ne $form) { $form.Cursor = [System.Windows.Forms.Cursors]::Default } } catch {}
+        }
+        try { Write-SlotWvLog ('FULL ' + [System.IO.Path]::GetFileName($Target) + ': докачка ' + $(if ($ok) { 'готова' } else { 'НЕ УДАЛАСЬ' }) + ' за ' + [string][int]([datetime]::Now - $dlT0).TotalMilliseconds + ' мс') } catch {}
+        if (-not $ok) {
+            try { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } catch {}
+            return $false
+        }
+        $script:EditorPendingFull.Remove($Target)
+        [System.IO.File]::Copy($tmp, $Target, $true)
+        try { [System.IO.File]::Delete($tmp) } catch {}
+        if ($Refresh -and $null -ne $pe.Slot) { try { [void](Set-EditorPreviewFile $pe.Slot $Target) } catch {} }
+        return $true
+    } catch { return $false }
+}
+
+function Show-EditorFullDownloadFail {
+    try {
+        Show-AppMessageBox((T 'sg_pick_fail' @('download failed')), 'SteamGridDB', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
+    } catch {}
+}
+
+# Перед записью обложек в grid: докачивает полные файлы всех слотов, где стоит миниатюра. $false - не скачалось, запись нужно остановить.
+function Complete-EditorPendingFull {
+    try {
+        if ($null -eq $script:EditorPendingFull -or $script:EditorPendingFull.Count -eq 0) { return $true }
+        foreach ($k in @($script:EditorPendingFull.Keys)) {
+            if (-not (Ensure-EditorTargetFull ([string]$k) $false)) { Show-EditorFullDownloadFail; return $false }
+        }
+        return $true
+    } catch { return $true }
+}
+
 function Set-EditorPreviewFile($slot, $filePath) {
     # Обложка слота «Вертикальная» / «Горизонтальная» загружена (или заменена) в temp, а в панели выбран набор рамок
     # (в том числе из профиля эмулятора): показываем её сразу с рамкой, а не только после выбора в меню.
@@ -50754,6 +51963,7 @@ function Set-EditorPreviewFile($slot, $filePath) {
         } catch { $script:EditorFrameApplying = $false }
     }
     $r = Set-EditorPreviewFileCore $slot $filePath
+    try { $slot | Add-Member -NotePropertyName ShownSig -NotePropertyValue $(if ($r) { [string](Get-FrameFileSig ([string]$filePath)) } else { '' }) -Force } catch {}
     Set-EditorSlotBoxFit $slot
     if ($script:LogoComposeEnabled) { try { Update-EditorComposeView $slot } catch {} }
     # Иконка слота сменилась — пересчитываем подсветку кнопки EXE сразу, а не при наведении мыши.
@@ -50766,6 +51976,19 @@ function Set-EditorPreviewFile($slot, $filePath) {
         }
     } catch {}
     return $r
+}
+
+# Показан ли в слоте именно этот файл (тот же путь, размер и время записи): тогда повторная установка не нужна.
+function Test-EditorSlotShowsFile($Slot, [string]$File) {
+    try {
+        if ($null -eq $Slot -or [string]::IsNullOrWhiteSpace($File)) { return $false }
+        $p = $Slot.PSObject.Properties['ShownFile']; $q = $Slot.PSObject.Properties['ShownSig']
+        if ($null -eq $p -or $null -eq $q) { return $false }
+        if (-not [string]::Equals([string]$p.Value, $File, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+        $sig = Get-FrameFileSig $File
+        if ([string]::IsNullOrEmpty($sig)) { return $false }
+        return ([string]$q.Value -eq $sig)
+    } catch { return $false }
 }
 
 function Set-EditorPreviewFileCore($slot, $filePath) {
@@ -50819,8 +52042,21 @@ function Set-EditorPreviewFileCore($slot, $filePath) {
         try { $isWebmContent = ([string](Get-ImageContainerInfo $filePath).Format -eq 'webm') } catch {}
         if ($isWebmContent) {
             $slot.Stream = $null
-            $slot.Picture.Image = (New-WebmPlaceholderBitmap ([int]$slot.Picture.Width) ([int]$slot.Picture.Height))
+            $wmW = [int]$slot.Picture.Width; $wmH = [int]$slot.Picture.Height
+            $wmHero = ($null -ne $slot.PSObject.Properties['ComposeLogo'])
+            # Hero в композиции с логотипом считает положение по пропорциям картинки слота, поэтому у заглушки пропорции Hero Steam.
+            if ($wmHero) { $wmW = 1920; $wmH = 620 }
+            # Если поверх ляжет браузерный слой с видео, заглушка без кнопки «play» и надписи, чтобы она не мелькала перед обложкой.
+            $wmPlain = $false
+            try { $wmPlain = [bool]($script:CoverAnimationEnabled -and ($script:SlotWebAnimEnabled -eq $true -or ($script:SlotWebAnimHeroEnabled -eq $true -and $wmHero))) } catch {}
+            $slot.Picture.Image = (New-WebmPlaceholderBitmap $wmW $wmH $wmPlain $slot.Picture.BackColor)
             Set-EditorMissingState $slot $false
+            # Миниатюра-видео играет в браузерном слое поверх слота. Если слой не запустился, докачиваем полный файл сразу, чтобы не остаться с заглушкой.
+            $wmOk = $false
+            try {
+                if ($script:CoverAnimationEnabled -and ($script:SlotWebAnimEnabled -eq $true -or ($script:SlotWebAnimHeroEnabled -eq $true -and $wmHero))) { $wmOk = [bool](Start-SlotWebAnim $slot $filePath 'webm') }
+            } catch { $wmOk = $false }
+            if (-not $wmOk) { try { if ($script:EditorPendingFull.ContainsKey([string]$filePath)) { [void](Ensure-EditorTargetFull ([string]$filePath) $true) } } catch {} }
             return $true
         }
         # WebP GDI+ не читает: первый кадр берём через libwebp (см. Get-WebpFirstFrameBitmap).
@@ -51115,7 +52351,12 @@ function Get-BadgedCoverPreviewFile([string]$CoverPath, [string]$LauncherId, [st
     } catch { return $null }
 }
 
-function Update-EditorFramePreview($slot) {
+# $Defer: готовый файл для показа не ставится в панель, а кладётся в $script:EditorFrameDeferredFile (его ставит вызывающий код,
+# чтобы рамки на двух панелях появились одновременно).
+function Update-EditorFramePreview($slot, [bool]$Defer = $false) {
+    if ($Defer) { $script:EditorFrameDeferredFile = $null }
+    $swU = [System.Diagnostics.Stopwatch]::StartNew()
+    $script:EditorFrameStageLog = ''
     try {
         if ($null -eq $slot) { return }
         $kind = [string]$slot.FrameKind
@@ -51126,6 +52367,15 @@ function Update-EditorFramePreview($slot) {
         $fid = Get-EditorFrameIdForSel $sel $kind
         try { Set-EditorFrameButtonState $slot.FrameButton (($fid -ne '') -or ((Get-EditorBadgeLauncherForSel $fs $sel) -ne '')) } catch {}
         $src = Join-Path $global:tempCovers $name
+        # Рамка и значок собираются из полного файла, поэтому отложенная докачка выполняется здесь.
+        try {
+            if (($fid -ne '' -or (Get-EditorBadgeLauncherForSel $fs $sel) -ne '') -and $script:EditorPendingFull.ContainsKey([string]$src)) {
+                $fullOk = $false
+                Show-FrameWorkSpinner $slot
+                try { $fullOk = [bool](Ensure-EditorTargetFull ([string]$src) $false) } finally { Clear-FrameWorkSpinner $slot }
+                if (-not $fullOk) { Show-EditorFullDownloadFail; return }
+            }
+        } catch {}
         if (-not (Test-Path -LiteralPath $src)) { return }
         $base = $src
         $rec = Find-EditorFrameRecordForTemp $src
@@ -51151,7 +52401,9 @@ function Update-EditorFramePreview($slot) {
             if ($readyFramed) {
                 $show = $src
             } else {
+                $swG = [System.Diagnostics.Stopwatch]::StartNew()
                 $f = Get-FramedCoverFile $base $fid $adj $slot
+                $script:EditorFrameStageLog += (' рамка ' + [int]$swG.ElapsedMilliseconds)
                 if (-not [string]::IsNullOrWhiteSpace([string]$f)) { $show = [string]$f }
             }
         } else {
@@ -51162,6 +52414,8 @@ function Update-EditorFramePreview($slot) {
                 if (-not [string]::IsNullOrWhiteSpace([string]$f)) { $show = [string]$f }
             }
         }
+        $script:EditorFrameStageLog = ('до показа ' + [int]$swU.ElapsedMilliseconds + [string]$script:EditorFrameStageLog)
+        if ($Defer) { $script:EditorFrameDeferredFile = [string]$show; return }
         [void](Set-EditorPreviewFile $slot $show)
     } catch { }
 }
@@ -51183,13 +52437,63 @@ function Set-EditorFrameSelection($slot, [string]$Sel) {
             if ($otherKind -eq 'v') { $fs.V = $otherSel } else { $fs.H = $otherSel }
         } else {
         }
+        $todo = New-Object System.Collections.ArrayList
         foreach ($k in @('v', 'h')) {
             $now = if ($k -eq 'v') { [string]$fs.V } else { [string]$fs.H }
-            $adjReset = $false
-            if ($now -ne [string]$before[$k]) { try { $fs.Adj[$k] = $null; $adjReset = $true } catch {} }
+            if ($now -ne [string]$before[$k]) { try { $fs.Adj[$k] = $null } catch {} }
             if ($now -ne [string]$before[$k] -or $k -eq $kind) {
-                Update-EditorFramePreview $fs.Slots[$k]
+                $slK = $fs.Slots[$k]
+                if ($null -ne $slK) { [void]$todo.Add(@{ K = $k; Slot = $slK; Sel = $now; Changed = ($now -ne [string]$before[$k]) }) }
             }
+        }
+        if ($todo.Count -eq 0) { return }
+        # Три шага: 1) спиннеры сразу на всех панелях, где будет работа с рамкой; 2) сборка для каждой панели без показа;
+        # 3) готовые обложки ставятся в обе панели подряд, и только потом спиннеры снимаются - рамки появляются одновременно.
+        $swSel = [System.Diagnostics.Stopwatch]::StartNew()
+        $script:FrameSpinHold = [int]$script:FrameSpinHold + 1
+        # Новая группа: сборки, запущенные этим выбором, применяются разом, когда готовы все.
+        $script:FramedAnimGroup = [int]$script:FramedAnimGroup + 1
+        $script:FrameSpinSlots.Clear()
+        $ready = @{}
+        try {
+            foreach ($it in $todo) {
+                if (-not [bool]$it.Changed) { continue }
+                $busy = $false
+                try { $busy = (((Get-EditorFrameIdForSel ([string]$it.Sel) ([string]$it.K)) -ne '') -or ((Get-EditorBadgeLauncherForSel $fs ([string]$it.Sel)) -ne '')) } catch {}
+                if ($busy) { Show-FrameWorkSpinner $it.Slot; [void]$script:FrameSpinSlots.Add($it.Slot) }
+            }
+            # Таймер вращает дугу, пока UI-поток прокачивает сообщения внутри долгих шагов (докачка и т.п.).
+            if ($script:FrameSpinSlots.Count -gt 0) { Start-FramedAnimSpinTimer }
+            $tSpin = [int]$swSel.ElapsedMilliseconds
+            $tPart = ''
+            foreach ($it in $todo) {
+                $script:EditorFrameDeferredFile = $null
+                $swK = [System.Diagnostics.Stopwatch]::StartNew()
+                Update-EditorFramePreview $it.Slot $true
+                $ready[[string]$it.K] = [string]$script:EditorFrameDeferredFile
+                $tPart += (' ' + [string]$it.K + '=' + [int]$swK.ElapsedMilliseconds + ' (' + [string]$script:EditorFrameStageLog + ')')
+                try { Step-FramedAnimSpinners } catch {}
+            }
+            $swAp = [System.Diagnostics.Stopwatch]::StartNew()
+            foreach ($it in $todo) {
+                $f = [string]$ready[[string]$it.K]
+                # Рамка на анимации ещё собирается в фоне: браузерный слой WebView2 лежит поверх спиннера и закрывает его,
+                # поэтому в панели остаётся статичный первый кадр со спиннером; анимация запустится вместе с готовой рамкой.
+                $animPend = $false
+                try { $animPend = [bool](Test-FramedAnimSlotBusy $it.Slot) } catch {}
+                if ([string]::IsNullOrWhiteSpace($f)) { if ($animPend) { try { Stop-SlotWebAnimFor $it.Slot.Picture } catch {} }; continue }
+                if (Test-EditorSlotShowsFile $it.Slot $f) { if ($animPend) { try { Stop-SlotWebAnimFor $it.Slot.Picture } catch {} }; continue }
+                $script:EditorFrameApplying = $true
+                $prevAnimOn = $script:CoverAnimationEnabled
+                if ($animPend) { $script:CoverAnimationEnabled = $false }
+                try { [void](Set-EditorPreviewFile $it.Slot $f) } finally { $script:EditorFrameApplying = $false; $script:CoverAnimationEnabled = $prevAnimOn }
+            }
+            try { Write-SlotWvLog ('FRAMESEL: спиннер через ' + $tSpin + ' мс, сборка (мс):' + $tPart + ', показ ' + [int]$swAp.ElapsedMilliseconds + ' мс, всего ' + [int]$swSel.ElapsedMilliseconds + ' мс') } catch {}
+        } finally {
+            $script:FrameSpinHold = [Math]::Max(0, [int]$script:FrameSpinHold - 1)
+            $script:FrameSpinSlots.Clear()
+            foreach ($it in $todo) { Clear-FrameWorkSpinner $it.Slot }
+            if ($script:FramedAnimJobs.Count -eq 0 -and $null -ne $script:FramedAnimSpinTimer) { try { $script:FramedAnimSpinTimer.Stop() } catch {} }
         }
     } catch { }
 }
@@ -52072,6 +53376,23 @@ function Show-EditorSlotPreview($slot, $owner) {
         if ($null -eq $slot -or [bool]$slot.IsLoading) { return }
         $path = ''
         try { if ($null -ne $slot.PSObject.Properties['ShownFile']) { $path = [string]$slot.ShownFile } } catch {}
+        # В слоте миниатюра из окна SGDB: для просмотра докачиваем полный файл (слот при этом обновляется им).
+        try {
+            if (-not [string]::IsNullOrWhiteSpace($path) -and $script:EditorPendingFull.ContainsKey($path)) {
+                # Окно открывается сразу: миниатюра слота и спиннер, оригинал качается внутри окна (без паузы до его появления).
+                $pe = $script:EditorPendingFull[$path]
+                $fi = $null
+                try { $fi = New-Object System.IO.FileInfo($path) } catch {}
+                if ($null -ne $fi -and $fi.Exists -and $fi.Length -eq [long]$pe.Len -and $fi.LastWriteTimeUtc.Ticks -eq [long]$pe.Ticks -and [string]$pe.Url -match '^(?i)https?://') {
+                    $tb = $null
+                    try { $tb = [System.IO.File]::ReadAllBytes($path) } catch {}
+                    Show-SgdbFullPreview $owner ([string]$pe.Url) $tb $false $null $null $true
+                    return
+                }
+                if (-not (Ensure-EditorTargetFull $path $true)) { Show-EditorFullDownloadFail; return }
+                if ($null -ne $slot.PSObject.Properties['ShownFile']) { $path = [string]$slot.ShownFile }
+            }
+        } catch {}
         if ([string]::IsNullOrWhiteSpace($path) -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { return }
         # Только увеличенный просмотр (с рамкой, если она наложена). Положение обложки в рамке меняется в меню рамки: «Изменить положение…».
         Show-SgdbFullPreview $owner $path $null $false $null
@@ -52660,6 +53981,20 @@ function Set-EditorSlotLoading($slot, [bool]$loading) {
                 if ($null -ne $composeHero -and $null -ne $composeHero.Picture) {
                     $spin = New-CoverSpinner $composeHero.Picture $steamUi.Accent 28
                     $spin.Dock = 'None'
+                    # Прозрачный слой над анимированным hero (WebView2 / кадры) WinForms рисует «дырой» - получался тёмный квадрат с обрезанным
+                    # фоном. Поэтому спиннер логотипа - непрозрачный слой, обрезанный Region'ом до самого кольца (без диска под ним и без квадрата).
+                    try {
+                        $spin.BackColor = $steamUi.Panel
+                        $spin.Size = New-Object System.Drawing.Size(51, 51)
+                        # Дорожка спиннера (d=28, толщина ~3.1) лежит между радиусами 12.5 и 15.5 от центра (25.5; 25.5).
+                        # Видимая область - кольцо радиусов 11.5..16.5: внешний эллипс минус внутренний (FillMode Alternate).
+                        $gp = New-Object System.Drawing.Drawing2D.GraphicsPath
+                        $gp.FillMode = [System.Drawing.Drawing2D.FillMode]::Alternate
+                        $gp.AddEllipse(9, 9, 33, 33)
+                        $gp.AddEllipse(14, 14, 23, 23)
+                        $spin.Region = New-Object System.Drawing.Region($gp)
+                        $gp.Dispose()
+                    } catch {}
                     $composeHero.Picture.Controls.Add($spin)
                     $slot.Loading = $spin
                     Update-EditorLogoSpinnerBounds $slot
@@ -58066,7 +59401,7 @@ function Read-SaveFoundStore {
             foreach ($p in @($obj.PSObject.Properties)) {
                 $paths = New-Object System.Collections.ArrayList
                 foreach ($x in @($p.Value.Paths)) { if (-not [string]::IsNullOrWhiteSpace([string]$x)) { [void]$paths.Add([string]$x) } }
-                $data[[string]$p.Name] = @{ Paths = @($paths); HasReg = [bool]$p.Value.HasReg }
+                $data[[string]$p.Name] = @{ Paths = @($paths); HasReg = [bool]$p.Value.HasReg; NoSaves = [bool]$p.Value.NoSaves }
             }
         }
         $script:saveFoundData = $data
@@ -58078,16 +59413,16 @@ function Read-SaveFoundStore {
     }
 }
 
-function Set-SaveFound ([string]$Name, [long]$SteamAppId, [string[]]$Paths, [bool]$HasReg = $false) {
+function Set-SaveFound ([string]$Name, [long]$SteamAppId, [string[]]$Paths, [bool]$HasReg = $false, [bool]$NoSaves = $false) {
     try {
         $d = Read-SaveFoundStore
         $obj = [ordered]@{}
         $key = Get-SaveDefinedKey $Name $SteamAppId
         foreach ($k in @($d.Keys | Sort-Object)) {
             if ([string]$k -eq $key) { continue }
-            $obj[[string]$k] = [ordered]@{ Paths = @($d[$k].Paths); HasReg = [bool]$d[$k].HasReg }
+            $obj[[string]$k] = [ordered]@{ Paths = @($d[$k].Paths); HasReg = [bool]$d[$k].HasReg; NoSaves = [bool]$d[$k].NoSaves }
         }
-        $obj[$key] = [ordered]@{ Paths = @($Paths | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) }); HasReg = [bool]$HasReg }
+        $obj[$key] = [ordered]@{ Paths = @($Paths | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) }); HasReg = [bool]$HasReg; NoSaves = [bool]$NoSaves }
         $f = Get-SaveFoundFile
         $tmp = $f + '.tmp'
         [System.IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $obj -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
@@ -58109,7 +59444,7 @@ function Get-SaveFoundInfo ([string]$Name, [long]$SteamAppId = 0) {
             $pth = [string]$pp
             if ([System.IO.Directory]::Exists($pth) -or [System.IO.File]::Exists($pth)) { [void]$items.Add(@{ Kind = 'file'; Path = $pth; Source = 'found'; Label = '' }) }
         }
-        return @{ Items = @($items); HasReg = [bool]$d[$k].HasReg }
+        return @{ Items = @($items); HasReg = [bool]$d[$k].HasReg; NoSaves = [bool]$d[$k].NoSaves }
     } catch { return $null }
 }
 
@@ -61137,6 +62472,9 @@ function Show-ProgramSettingsDialog {
     $originalSteamInstallPath = [string]$global:steamInstallPath
     $originalSteamUserId = [string]$global:steamUserId
     $originalLanguage = [string]$global:language   # для отката, если язык переключили в окне, но не сохранили
+    # Ключи, которые реально использует окно настроек (пишет T, пока окно строится): живой перевод ищет соответствие
+    # «старый текст -> новый» только среди них, иначе строки других окон с одинаковым текстом делают соответствие неоднозначным.
+    $script:TKeyLog = New-Object 'System.Collections.Generic.HashSet[string]'
     $originalSuggestGameLaunchers = [bool]$global:suggestGameLaunchers
     $originalUseExeIcons = [bool]$global:useExeIcons
     $originalNewGameLangEnabled = [bool]$global:newGameLangEnabled
@@ -63668,6 +65006,8 @@ function Show-ProgramSettingsDialog {
     # Все строки окна строятся через T при создании, поэтому поступаем так: до переключения запоминаем текст каждого
     # ключа на старом языке, после — на новом, и заменяем у контролов совпавшие тексты (поля ввода не трогаем).
     # Строки с подстановками (путь, число записей и т.п.) обновляются явно ниже.
+    $dlgKeys = $script:TKeyLog
+    $script:TKeyLog = $null
     $applyLiveLanguage = {
         try {
             $li = $cmbLanguage.SelectedIndex
@@ -63677,8 +65017,13 @@ function Show-ProgramSettingsDialog {
             if ([string]::IsNullOrWhiteSpace($newLang) -or $newLang -eq $oldLang) { return }
 
             $keys = New-Object System.Collections.Generic.HashSet[string]
-            foreach ($lc in @($oldLang, $newLang, 'en', 'ru')) {
-                if ($script:I18n.ContainsKey($lc)) { foreach ($k in @($script:I18n[$lc].Keys)) { [void]$keys.Add([string]$k) } }
+            if ($null -ne $dlgKeys -and $dlgKeys.Count -gt 0) {
+                foreach ($k in $dlgKeys) { [void]$keys.Add([string]$k) }
+                foreach ($k in @('sw_db_status_known', 'sw_db_status_none', 'settings_title')) { [void]$keys.Add($k) }
+            } else {
+                foreach ($lc in @($oldLang, $newLang, 'en', 'ru')) {
+                    if ($script:I18n.ContainsKey($lc)) { foreach ($k in @($script:I18n[$lc].Keys)) { [void]$keys.Add([string]$k) } }
+                }
             }
             $oldTexts = @{}
             foreach ($k in $keys) { $oldTexts[$k] = [string](T $k) }
@@ -63694,7 +65039,25 @@ function Show-ProgramSettingsDialog {
                 $n = [string](T $k)
                 if ($textMap.ContainsKey($o)) { if ([string]$textMap[$o] -ne $n) { $textMap[$o] = $null } } else { $textMap[$o] = $n }
             }
-            $mapText = { param([string]$s); if ($textMap.ContainsKey($s) -and $null -ne $textMap[$s]) { return [string]$textMap[$s] }; return $null }
+            # Запасная карта: текст на любом другом языке -> новый. Нужна, если подпись осталась на языке, не равном
+            # предыдущему (после неудачного перевода). Основная карта (по предыдущему языку) важнее.
+            $anyMap = @{}
+            foreach ($lc in @($script:I18n.Keys)) {
+                if ([string]$lc -eq $oldLang) { continue }
+                foreach ($k in $keys) {
+                    if (-not $script:I18n[$lc].ContainsKey($k)) { continue }
+                    $o = [string]$script:I18n[$lc][$k]
+                    if ([string]::IsNullOrWhiteSpace($o) -or $o -ceq [string](T $k)) { continue }
+                    $n = [string](T $k)
+                    if ($anyMap.ContainsKey($o)) { if ([string]$anyMap[$o] -ne $n) { $anyMap[$o] = $null } } else { $anyMap[$o] = $n }
+                }
+            }
+            $mapText = {
+                param([string]$s)
+                if ($textMap.ContainsKey($s)) { if ($null -ne $textMap[$s]) { return [string]$textMap[$s] }; return $null }
+                if ($anyMap.ContainsKey($s) -and $null -ne $anyMap[$s]) { return [string]$anyMap[$s] }
+                return $null
+            }
 
             $dlg.SuspendLayout()
             $walkControls = {
@@ -64200,6 +65563,7 @@ function Show-EditorAlternativeCover($slot, [string]$title) {
             default { return }
         }
         $target = Join-Path $global:tempCovers $fileName
+        try { $script:EditorPendingFull.Remove([string]$target) } catch {}
         # При выборе иконки сбрасываем остальные расширения, чтобы Get-TempIconPath
         # не вернул старый чёрный/чужой файл.
         if ($title -match '^\s*5\.') {
@@ -64235,12 +65599,43 @@ function Show-EditorAlternativeCover($slot, [string]$title) {
         $pickedIsFull = [bool]$script:sgdbChooserPickedIsFull
         $script:sgdbChooserPickedBytes = $null
         $script:sgdbChooserPickedIsFull = $false
+        # Окно выбора на WebView2: байтов миниатюры нет, есть только ссылка. Для слотов 1-3 качаем маленькую миниатюру, а не полный файл.
+        $pickedThumbUrl = [string]$script:sgdbChooserPickedThumbUrl
+        $script:sgdbChooserPickedThumbUrl = ''
+        if (($null -eq $pickedBytes -or $pickedBytes.Length -lt 512) -and ($title -match '^\s*[12345]\.') -and ($title -notmatch '^\s*4\.' -or $pickedThumbUrl -match '(?i)\.(png|webp)(\?|$)') -and -not [string]::IsNullOrWhiteSpace($pickedThumbUrl) -and ($pickedThumbUrl -ne [string]$chosen) -and ($pickedThumbUrl -match '^(?i)https?://')) {
+            # WebM-миниатюра анимированной обложки теперь тоже берётся: слот играет её как видео, полный файл докачивается позже. У иконки (слот 5) миниатюра показывается сразу, пока качается полный файл.
+            $thT0 = [datetime]::Now
+            $thOk = $false
+            try {
+                $thTmp = Join-Path $global:tempCovers 'sgdb_pick_thumb.jpg'
+                $global:uiPumpDuringDownload = $true
+                try {
+                    if ([bool](Download-RemoteImage $pickedThumbUrl $thTmp $(if ($title -match '^\s*5\.') { 64 } else { 512 }))) { $pickedBytes = [System.IO.File]::ReadAllBytes($thTmp); $pickedIsFull = $false; $thOk = $true }
+                } finally { $global:uiPumpDuringDownload = $false }
+                try { Remove-Item -LiteralPath $thTmp -Force -ErrorAction SilentlyContinue } catch {}
+            } catch {}
+            try { Write-SlotWvLog ('THUMB ' + $fileName + ': миниатюра по ссылке ' + $(if ($thOk) { 'скачана' } else { 'НЕ СКАЧАЛАСЬ' }) + ' за ' + [string][int]([datetime]::Now - $thT0).TotalMilliseconds + ' мс (' + $pickedThumbUrl + ')') } catch {}
+        }
         $haveThumb = ($null -ne $pickedBytes -and $pickedBytes.Length -ge 512)
         $downloadedOk = $false
         if ($haveThumb -and $pickedIsFull) {
             # Миниатюра в окне выбора — это и есть полное изображение: второй раз не качаем.
             try { [System.IO.File]::WriteAllBytes($target, [byte[]]$pickedBytes); $downloadedOk = $true } catch { $downloadedOk = $false }
         }
+        elseif ($haveThumb -and ($title -match '^\s*[1234]\.')) {
+            # Вертикальная, горизонтальная, Hero: в слот ставится та же миниатюра, что в окне выбора, и сразу. Полный файл не качаем:
+            # его докачают при сохранении, просмотре («глаз», правая кнопка) или выборе рамки (Ensure-EditorTargetFull).
+            try {
+                [System.IO.File]::WriteAllBytes($target, [byte[]]$pickedBytes)
+                $pfi = New-Object System.IO.FileInfo($target)
+                $script:LastPickTick = [datetime]::Now
+                try { Write-SlotWvLog ('PICK ' + $fileName + ': миниатюра ' + [string]$pickedBytes.Length + ' байт, полный файл отложен (' + [string]$chosen + ')') } catch {}
+                $script:EditorPendingFull[[string]$target] = @{ Url = [string]$chosen; MinSz = 512; Len = [long]$pfi.Length; Ticks = [long]$pfi.LastWriteTimeUtc.Ticks; Slot = $slot }
+                $downloadedOk = $true
+            } catch { $downloadedOk = $false; try { $script:EditorPendingFull.Remove([string]$target) } catch {} }
+        }
+        $script:LastPickTick = [datetime]::Now
+        if ($downloadedOk) { } else { try { Write-SlotWvLog ('PICK ' + $fileName + ': полный файл качается сразу (миниатюра=' + [string]$haveThumb + ', миниатюра полная=' + [string]$pickedIsFull + ', ссылка на миниатюру=' + $pickedThumbUrl + ')') } catch {} }
         $interimShown = $false
         $prevBadgeSource = ''
         try { $prevBadgeSource = [string]$slot.Source } catch {}
@@ -64266,8 +65661,10 @@ function Show-EditorAlternativeCover($slot, [string]$title) {
             if (-not $downloadedOk) {
                 # Иконки бывают крошечными (пиксель-арт < 512 байт) — для слота иконки порог ниже.
                 $minSz = if ($title -match '^\s*5\.') { 64 } else { 512 }
+                $fullDlT0 = [datetime]::Now
                 try { $downloadedOk = [bool](Use-SgdbPrefetch ([string]$chosen) $target $minSz) } catch { $downloadedOk = $false }
                 if (-not $downloadedOk) { $downloadedOk = [bool](Download-RemoteImage ([string]$chosen) $target $minSz) }
+                try { Write-SlotWvLog ('FULLDL ' + $fileName + ': полный файл ' + $(if ($downloadedOk) { 'скачан' } else { 'НЕ скачан' }) + ' за ' + [string][int]([datetime]::Now - $fullDlT0).TotalMilliseconds + ' мс') } catch {}
             }
             # Полный файл не скачался, но миниатюра из окна выбора уже есть — берём её, а не сбрасываем слот в заглушку.
             if (-not $downloadedOk -and $haveThumb) {
@@ -74181,7 +75578,7 @@ function Show-SteamLibraryBrowser {
     $script:libMainDlg = $dlg
     $dlg.Add_HandleCreated({ param($s, $e); try { [FormPaintHelper]::DisableTransitions($s.Handle) } catch {} })
     Enable-SCScrollSkin $dlg
-    $dlg.Text = (T 'lib_browser_title')
+    $dlg.Text = "$($global:appTitle) $($global:appVersion)"
     $dlg.Size = New-Object System.Drawing.Size(980, 720)
     $dlg.MinimumSize = New-Object System.Drawing.Size(1018, 480)
     $dlg.StartPosition = 'CenterParent'
@@ -74201,29 +75598,8 @@ function Show-SteamLibraryBrowser {
     $dlg.BackColor = $steamUi.Bg
     $dlg.ForeColor = $steamUi.Text
     $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-    # В окне библиотеки используем именно значок Steam, а не значок самого приложения.
-    # Если steam.exe недоступен, оставляем штатную иконку программы как безопасный fallback.
-    try {
-        $librarySteamIcon = $null
-        $steamIconCandidates = New-Object System.Collections.Generic.List[string]
-        try {
-            $configuredSteamExe = [string](Get-ConfiguredSteamExePath)
-            if (-not [string]::IsNullOrWhiteSpace($configuredSteamExe)) { [void]$steamIconCandidates.Add($configuredSteamExe) }
-        } catch {}
-        try {
-            $regSteamExe = (Get-ItemProperty -Path 'HKCU:\Software\Valve\Steam' -Name 'SteamExe' -ErrorAction SilentlyContinue).SteamExe
-            if (-not [string]::IsNullOrWhiteSpace([string]$regSteamExe)) { [void]$steamIconCandidates.Add([string]$regSteamExe) }
-        } catch {}
-        foreach ($steamIconPath in @('C:\Program Files (x86)\Steam\steam.exe','C:\Program Files\Steam\steam.exe')) { [void]$steamIconCandidates.Add($steamIconPath) }
-        foreach ($steamIconPath in $steamIconCandidates) {
-            try {
-                if (-not (Test-Path -LiteralPath $steamIconPath -PathType Leaf)) { continue }
-                $librarySteamIcon = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path -LiteralPath $steamIconPath).Path)
-                if ($null -ne $librarySteamIcon) { break }
-            } catch {}
-        }
-        if ($null -ne $librarySteamIcon) { $dlg.Icon = $librarySteamIcon } else { $dlg.Icon = $form.Icon }
-    } catch { try { $dlg.Icon = $form.Icon } catch {} }
+    # Значок и заголовок окна библиотеки — те же, что у главного окна (значок программы, название и версия).
+    try { $appIconLib = Get-AppIcon; if ($null -ne $appIconLib) { $dlg.Icon = $appIconLib } elseif ($null -ne $form.Icon) { $dlg.Icon = $form.Icon } } catch { try { $dlg.Icon = $form.Icon } catch {} }
     # Не показываем пустой кадр: окно появляется только после первой раскладки сетки.
     $dlg.Opacity = 0
     try {
@@ -85166,7 +86542,7 @@ function Show-SteamLibraryBrowser {
 
         $script:libSaveRunning = $true
         $script:libSaveCancel = $false
-        $cDone = 0; $cRec = 0; $cSkip = 0; $cNone = 0; $cFail = 0
+        $cDone = 0; $cRec = 0; $cSkip = 0; $cNone = 0; $cNoYet = 0; $cFail = 0
         $repRows = New-Object System.Collections.Generic.List[object]
         $pendingPick = New-Object System.Collections.Generic.List[object]   # игры с несколькими найденными местами: выбор — одним окном после поиска
         $wasCancelled = $false
@@ -85211,8 +86587,15 @@ function Show-SteamLibraryBrowser {
                             $regs = @($loc.Items | Where-Object { [string]$_.Kind -eq 'reg' })
                         }
                         if ($roots.Count -eq 0 -and $regs.Count -eq 0) {
-                            $cNone++
-                            [void]$repRows.Add([PSCustomObject]@{ Status = 'none'; Name = $nm; Details = '' })
+                            if (@($loc.Entries).Count -gt 0) {
+                                # Игра есть в базе Ludusavi, но файлов сохранений на диске ещё нет (не запускалась): «пока нет», а не «не найдены».
+                                $cNoYet++
+                                try { [void](Set-SaveFound $gp.Name $gp.SteamAppId ([string[]]@()) $false $true) } catch {}
+                                [void]$repRows.Add([PSCustomObject]@{ Status = 'noyet'; Name = $nm; Details = '' })
+                            } else {
+                                $cNone++
+                                [void]$repRows.Add([PSCustomObject]@{ Status = 'none'; Name = $nm; Details = '' })
+                            }
                         } else {
                             $nFiles = 0
                             $srcs = New-Object System.Collections.ArrayList
@@ -85310,10 +86693,11 @@ function Show-SteamLibraryBrowser {
         $lines = New-Object System.Collections.Generic.List[string]
         [void]$lines.Add((T 'save_scan_recorded' @($cRec)))
         [void]$lines.Add((T 'save_res_unchanged' @($cSkip)))
+        if ($cNoYet -gt 0) { [void]$lines.Add((T 'save_res_noyet' @($cNoYet))) }
         [void]$lines.Add((T 'save_res_nosaves' @($cNone)))
         if ($cFail -gt 0) { [void]$lines.Add((T 'save_res_fail' @($cFail))) }
         if ($wasCancelled) { [void]$lines.Add((T 'lib_upd_cancelled')) }
-        $labels = @{ ok = (T 'save_st_defined'); same = (T 'save_st_same'); none = (T 'save_st_nosaves'); fail = (T 'save_st_fail') }
+        $labels = @{ ok = (T 'save_st_defined'); same = (T 'save_st_same'); none = (T 'save_row_not_found'); noyet = (T 'save_st_noyet'); fail = (T 'save_st_fail') }
         $icon = if ($cFail -gt 0) { [System.Windows.Forms.MessageBoxIcon]::Warning } else { [System.Windows.Forms.MessageBoxIcon]::Information }
         try {
             Show-LibActionReport -Owner $dlg -SummaryLines $lines.ToArray() -Rows $repRows.ToArray() -Icon $icon -StatusLabels $labels
@@ -88945,6 +90329,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
     }
     # Выбор обложки - только по левой кнопке: правая открывает крупный просмотр (см. Add-EditorFrameControls).
     $slots.Vertical.Picture.Add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { & $onSlotVerticalClick } })
+    $slots.Vertical | Add-Member -NotePropertyName ClickAction -NotePropertyValue $onSlotVerticalClick -Force
     # Если обложки в источнике нет, поверх Picture лежит заглушка Missing —
     # клик по ней тоже должен открывать альтернативы (в т.ч. из SGDB).
     $slots.Vertical.Missing.Add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { & $onSlotVerticalClick } })
@@ -88956,6 +90341,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
     }
     # Выбор обложки - только по левой кнопке: правая открывает крупный просмотр (см. Add-EditorFrameControls).
     $slots.Horizontal.Picture.Add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { & $onSlotHorizontalClick } })
+    $slots.Horizontal | Add-Member -NotePropertyName ClickAction -NotePropertyValue $onSlotHorizontalClick -Force
     # Если обложки в источнике нет, поверх Picture лежит заглушка Missing —
     # клик по ней тоже должен открывать альтернативы (в т.ч. из SGDB).
     $slots.Horizontal.Missing.Add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { & $onSlotHorizontalClick } })
@@ -88967,6 +90353,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
     }
     # В композиции клик по превью разбирает MouseUp (логотип или фон), см. Initialize-EditorCompose.
     if (-not $script:LogoComposeEnabled -or $null -eq $slots.Hero.PSObject.Properties['ComposeLogo']) { $slots.Hero.Picture.Add_Click($onSlotHeroClick) }
+    $slots.Hero | Add-Member -NotePropertyName ClickAction -NotePropertyValue $onSlotHeroClick -Force
     # Если обложки в источнике нет, поверх Picture лежит заглушка Missing —
     # клик по ней тоже должен открывать альтернативы (в т.ч. из SGDB).
     $slots.Hero.Missing.Add_Click($onSlotHeroClick)
@@ -88977,6 +90364,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
         Show-EditorAlternativeCover $slots.Logo (T 'slot_logo')
     }
     $slots.Logo.Picture.Add_Click($onSlotLogoClick)
+    $slots.Logo | Add-Member -NotePropertyName ClickAction -NotePropertyValue $onSlotLogoClick -Force
     # Если обложки в источнике нет, поверх Picture лежит заглушка Missing —
     # клик по ней тоже должен открывать альтернативы (в т.ч. из SGDB).
     $slots.Logo.Missing.Add_Click($onSlotLogoClick)
@@ -88988,6 +90376,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
     }
     # Выбор иконки - только по левой кнопке: правая открывает крупный просмотр (см. лупу в заголовке слота).
     $slots.Icon.Picture.Add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { & $onSlotIconClick } })
+    $slots.Icon | Add-Member -NotePropertyName ClickAction -NotePropertyValue $onSlotIconClick -Force
     # Если обложки в источнике нет, поверх Picture лежит заглушка Missing —
     # клик по ней тоже должен открывать альтернативы (в т.ч. из SGDB).
     $slots.Icon.Missing.Add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { & $onSlotIconClick } })
@@ -92519,6 +93908,7 @@ $menuD.ShowImageMargin = $false
         $loadedExistingCovers=$false
         if($editMode -and $existingShortcut -ne $null){
             try {
+                $global:EditorOpeningSaved = $true
                 $loadedExistingCovers=Copy-ExistingShortcutCoversToTemp $existingShortcut
                 if($loadedExistingCovers){
                     # Значок источника у уже сохранённых обложек: читаем из
@@ -92594,6 +93984,7 @@ $menuD.ShowImageMargin = $false
                         } catch {}
                         try { if ($null -ne $updateIconExeState) { & $updateIconExeState } } catch {}
                     }
+                    $global:EditorOpeningSaved = $false
                     $slots.Vertical.ExpectedSource=$vSource
                     $slots.Horizontal.ExpectedSource=$hSource
                     $slots.Hero.ExpectedSource=$heroSource
@@ -92608,6 +93999,7 @@ $menuD.ShowImageMargin = $false
                     $status.Text=(T 'st_covers_loaded')
                 }
             } catch {}
+            $global:EditorOpeningSaved = $false
         }
 
         if($loadedExistingCovers){
