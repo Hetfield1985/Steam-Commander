@@ -6,6 +6,34 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.4.3] - 2026-12-05
+
+### Added
+* **Status *No saves yet* in the save scan.** If a game is known to the Ludusavi database but there are no save files on the disk yet (the game has not been run), the *Presence* column shows a grey *No saves* instead of *Not found*. The same status is counted in the scan report (a separate line *No saves: N*), sorts between *Unchanged* and *Not found*, and is kept in the cache of the row flags. The texts are translated into all languages of the program.
+* **Animated covers in the full-size preview are played by WebView2.** Animated WebP and APNG in the preview window (eye / right click) are played by the browser layer, like in the picker window, instead of frame-by-frame decoding with `anim_dump`. If WebView2 is not available or does not load the file, the window switches to the previous way by itself. The switch is `$script:PreviewWebAnimEnabled`.
+* **Animated covers in the slots of the game card are played by WebView2.** The vertical and horizontal covers, the icon and the Hero without a logo (WebP / APNG / GIF) are played by a WebView2 layer over the slot; static pictures of the slots go through the same layer. Left and right clicks on the layer are passed to the slot, so choosing and viewing work as before. The layer of a slot is hidden and reused when the cover is changed, so the browser core does not start again and the pause on changing the picture is gone. If the browser does not load the file in 15 s or fails, the previous way is used. The switches are `$script:SlotWebAnimEnabled`, `$script:SlotWebStaticEnabled` and `$script:SlotWebAnimHeroEnabled`.
+* **Hero with a logo is drawn by a WebView2 page.** The page gets the scene (background rectangle, blurred top and bottom, logo rectangle, marks of the positions) and sends the mouse back with the coordinates of the slot, so dragging the logo, the wheel, choosing the background / logo and the preview by the right button work with the same handlers.
+* **Thumbnail first in the SteamGridDB picker.** A template or a cover chosen in the picker is put into the slot at once as a small thumbnail (a PNG thumbnail when there is one, a WebM thumbnail for animated covers); the full file is downloaded later, when the game is saved, when the cover is viewed (eye / right click) or when a frame is chosen or its area is set. If the full file cannot be downloaded, the message *Could not download the template.* is shown (the card is not saved with a thumbnail by mistake).
+* **Spinner while a frame is applied.** The work with a frame on a static cover is done in the main thread, so a spinner is shown over the preview for that time. The arc keeps turning while the first frame of an animated WebP is being prepared.
+
+### Improved
+* **Frames on the vertical and horizontal covers appear together.** Frame builds on animated covers run in two processes at once (`$script:FramedAnimMaxParallel`), every build has its own job script, and ready covers wait for the rest of their group and are shown all at once. A first frame of an animated WebP is cached (the same cover is shown again without `anim_dump`).
+* **Faster opening of the card of an added game.** Static covers of a saved game are shown by the usual picture box, without the browser layer; animated ones work as before.
+* **The preview window opens at once** when the slot holds only a thumbnail: the thumbnail and the spinner are shown, the original is downloaded inside the window.
+* **Language switch in the settings is more reliable.** The live translation looks for the old text only among the keys that the settings window really used, so the lines of other windows with the same text do not make the match ambiguous; if a label stayed in a language that is not the previous one (after a failed translation), a fallback map "text in any language -> new" is used.
+* **The library window has the same title and icon as the main window** (program name with the version and the program icon) instead of the Steam icon and the separate title.
+
+### Fixed
+* **The *Presence* column cut the text** (*No saves...*) in the save scan mode: the width of the merged column was counted only for *Found*, *Not found* and *No backup*. The text *No saves* is counted now too, so the column is as wide as the longest value and the rest goes to the *Name* column.
+* **A dark square around the logo spinner over an animated Hero.** WinForms draws a transparent layer over WebView2 / frames as a hole. The spinner is an opaque layer now, cut to the ring itself by a region.
+* **A click on an animated slot did not reach the slot handler.** Left click on the browser layer calls the same handler as the click on the slot (the slot keeps it as `ClickAction`).
+
+### Changed
+* The log of the SteamGridDB picker window (`webview2\wv2.log`) and the log of the slot layers are switched off (the functions are left empty).
+* Application version is now 2.4.3.
+
+---
+
 ## [2.4.2] - 2026-12-03
 
 ### Added
