@@ -6,6 +6,27 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.4.4] - 2026-12-05
+
+### Added
+* **Portable mode.** A new *Portable mode* checkbox in the footer of the settings. When it is on, all program data (settings, backups, covers, cache) is kept in a `data` folder next to the EXE instead of `%APPDATA%\Steam Commander`. The mode is defined by the folder itself: if a `data` folder exists next to the EXE, the program is portable, so there are no marker files next to the EXE. The change is applied after a restart: the data is moved into `data` (or back to `%APPDATA%`, and the `data` folder is removed). The mode is not available if the program folder is write-protected. The `portable.flag` / `portable.off` markers of earlier test builds are converted automatically. Custom backup and save folders are not changed. The texts are translated into all languages of the program.
+* **System collections in the library window.** *Favorites*, *Hidden*, *VR library* and *Uncategorized* have their own icons in the group list and in all collection menus (library, tile context menu, panels). The group list is split into the *System* and *My collections* sections, and empty system groups are shown as in the collection menu. *Uncategorized* cannot be renamed.
+* **Browse button in empty panels.** When no folder is chosen in a panel, a *Browse...* button and a short hint are shown instead of an empty list.
+* **Hint about the SteamGridDB key.** If the cover picker is empty because the key is missing or was rejected, it now says so and points to *Settings -> API keys* instead of the generic empty text.
+* **Pop-up hints for the API keys** in the settings (with a link to the page where the key is obtained) instead of the lines under the fields.
+* **Placeholders in empty tables** of the settings (emulators, wrappers, frames) with a short hint what to add.
+
+### Improved
+* **The cover preview window is never larger than the main window** of the program (the previous limit by the screen is kept as well).
+* **Visual interface improvements:** a more compact and even layout of the settings, icons of the functions in the settings tabs, titles of the windows with the name of the window, backup status moved into the row of the backup buttons (*Restore* is now disabled instead of hidden), check marks, icons and text aligned on one line in the menus with a check column, tooltips no longer pile up when the cursor moves quickly between neighbouring buttons.
+* **Language switch in the settings** also refits the widths and texts of the tables, the *Game saves* block and the upscaler library block, so labels are not cut or moved onto the fields in any language.
+* **Embedded databases refreshed:** the Steam games snapshot and the game save database.
+
+### Changed
+* Application version is now 2.4.4.
+
+---
+
 ## [2.4.3] - 2026-12-05
 
 ### Added
