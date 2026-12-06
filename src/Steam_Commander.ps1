@@ -2690,6 +2690,7 @@ if (-not ('ScOwnerMinimizeHook' -as [type])) {
     try {
         Add-Type -ReferencedAssemblies @('System.Drawing','System.Windows.Forms') -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -2712,6 +2713,9 @@ public class ScOwnerThumbWindow : NativeWindow
     private static extern bool DeleteObject(IntPtr o);
 
     private Bitmap _shot;
+    // Источник «живого» снимка для превью на панели задач, пока окно не свёрнуто: владелец невидим (Opacity = 0),
+    // и без этого система показывала бы в превью устаревший снимок главного окна вместо открытой библиотеки.
+    public Func<Bitmap> Live;
     public MethodInvoker OnMinimize;
     public MethodInvoker OnActivated;
 
@@ -2740,8 +2744,30 @@ public class ScOwnerThumbWindow : NativeWindow
         try { DwmInvalidateIconicBitmaps(ownerHandle); } catch { }
     }
 
+    public void BeginLive(IntPtr ownerHandle)
+    {
+        if (Handle == IntPtr.Zero) AssignHandle(ownerHandle);
+        SetFlag(ownerHandle, 10, true);   // DWMWA_HAS_ICONIC_BITMAP
+        SetFlag(ownerHandle, 7, true);    // DWMWA_FORCE_ICONIC_REPRESENTATION
+        try { DwmInvalidateIconicBitmaps(ownerHandle); } catch { }
+    }
+
+    public void RefreshThumb()
+    {
+        try { if (Handle != IntPtr.Zero) DwmInvalidateIconicBitmaps(Handle); } catch { }
+    }
+
+    // Сбросить снимок свёрнутого окна, оставив живое превью включённым.
+    public void DropShot()
+    {
+        try { if (_shot != null) _shot.Dispose(); } catch { }
+        _shot = null;
+        RefreshThumb();
+    }
+
     public void End()
     {
+        Live = null;
         try
         {
             if (Handle != IntPtr.Zero)
@@ -2757,7 +2783,13 @@ public class ScOwnerThumbWindow : NativeWindow
 
     private void SendThumb(int maxW, int maxH)
     {
-        Bitmap s = _shot;
+        Bitmap s = _shot; bool own = false;
+        if (s == null && Live != null) { try { s = Live(); } catch { s = null; } own = (s != null); }
+        try { SendThumbFrom(s, maxW, maxH); } finally { if (own) { try { s.Dispose(); } catch { } } }
+    }
+
+    private void SendThumbFrom(Bitmap s, int maxW, int maxH)
+    {
         if (s == null || maxW <= 0 || maxH <= 0) return;
         double k = Math.Min((double)maxW / s.Width, (double)maxH / s.Height);
         int w = Math.Max(1, (int)(s.Width * k));
@@ -2776,7 +2808,13 @@ public class ScOwnerThumbWindow : NativeWindow
 
     private void SendLive()
     {
-        Bitmap s = _shot;
+        Bitmap s = _shot; bool own = false;
+        if (s == null && Live != null) { try { s = Live(); } catch { s = null; } own = (s != null); }
+        try { SendLiveFrom(s); } finally { if (own) { try { s.Dispose(); } catch { } } }
+    }
+
+    private void SendLiveFrom(Bitmap s)
+    {
         if (s == null) return;
         using (Bitmap b = new Bitmap(s.Width, s.Height, PixelFormat.Format32bppPArgb))
         {
@@ -2809,14 +2847,14 @@ public class ScOwnerThumbWindow : NativeWindow
             return;
         }
         // WM_DWMSENDICONICTHUMBNAIL = 0x0323 (lParam: старшее слово — макс. ширина, младшее — макс. высота)
-        if (m.Msg == 0x0323 && _shot != null)
+        if (m.Msg == 0x0323 && (_shot != null || Live != null))
         {
             try { long lp = (long)m.LParam; SendThumb((int)((lp >> 16) & 0xFFFF), (int)(lp & 0xFFFF)); } catch { }
             m.Result = IntPtr.Zero;
             return;
         }
         // WM_DWMSENDICONICLIVEPREVIEWBITMAP = 0x0326
-        if (m.Msg == 0x0326 && _shot != null)
+        if (m.Msg == 0x0326 && (_shot != null || Live != null))
         {
             try { SendLive(); } catch { }
             m.Result = IntPtr.Zero;
@@ -2846,6 +2884,17 @@ public class ScOwnerMinimizeHook : NativeWindow
     private static extern int SetWindowLong32(IntPtr h, int index, int value);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
     private static extern int GetWindowLong32(IntPtr h, int index);
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr h);
+    private delegate bool ScEnumProc(IntPtr h, IntPtr lp);
+    [DllImport("user32.dll")]
+    private static extern bool EnumThreadWindows(uint tid, ScEnumProc cb, IntPtr lp);
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
 
     [ComImport, Guid("56FDF342-FD6D-11d0-958A-006097C9A090"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IScTaskbarList
@@ -2897,6 +2946,83 @@ public class ScOwnerMinimizeHook : NativeWindow
     private readonly Form _owner;
     private bool _min;
     private int _savedX, _savedY;
+    private List<IntPtr> _kids = new List<IntPtr>();
+    private readonly List<Point> _kidPos = new List<Point>();
+    // Развёрнутое окно система за экран не переносит (возвращает на место), поэтому его прячем прозрачностью и пропускаем клики сквозь него.
+    private bool _hiddenByOpacity;
+    private double _savedOpacity = 1.0;
+    private System.Windows.Forms.Timer _liveTimer;
+
+    // Окно для превью кнопки программы: верхнее из окон цепочки, у которых нет своей кнопки на панели задач.
+    // Окно со своей кнопкой (например, карточка игры) показывается её собственным превью, и дублировать его здесь не нужно:
+    // иначе оба превью выглядят одинаково, а библиотеки в них не видно.
+    private IntPtr ThumbTarget()
+    {
+        IntPtr top = _dlg.Handle;
+        foreach (IntPtr h in OwnedAbove())
+        {
+            Form f = Control.FromHandle(h) as Form;
+            if (f != null && f.ShowInTaskbar) break;
+            top = h;
+        }
+        return top;
+    }
+
+    // Снимок окна для превью кнопки программы на панели задач (см. ThumbTarget).
+    private Bitmap CaptureTop()
+    {
+        try
+        {
+            if (_dlg.IsDisposed || !_dlg.IsHandleCreated) return null;
+            IntPtr topH = ThumbTarget();
+            RECT tr;
+            if (!GetWindowRect(topH, out tr)) return null;
+            int sw = tr.Right - tr.Left, sh = tr.Bottom - tr.Top;
+            if (sw < 2 || sh < 2) return null;
+            Bitmap shot = new Bitmap(sw, sh, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(shot))
+            {
+                IntPtr hdc = g.GetHdc();
+                try { PrintWindow(topH, hdc, 2); } finally { g.ReleaseHdc(hdc); }
+            }
+            return shot;
+        }
+        catch { return null; }
+    }
+
+    public Form Dialog { get { return _dlg; } }
+
+    // Свернуть всю цепочку (окно и всё, что открыто поверх него) так же, как по команде «Свернуть» у самого окна.
+    public void RequestMinimize()
+    {
+        try { Minimize(); } catch { }
+    }
+
+    // Видимые окна, открытые поверх окна _dlg (например, настройки, открытые из библиотеки): их цепочка владельцев ведёт к _dlg.
+    // Без них сворачивание уводило бы за экран только само _dlg, а такое окно оставалось бы на месте. Порядок: от нижнего к верхнему.
+    private List<IntPtr> OwnedAbove()
+    {
+        List<IntPtr> res = new List<IntPtr>();
+        try
+        {
+            List<IntPtr> all = new List<IntPtr>();
+            EnumThreadWindows(GetCurrentThreadId(), delegate (IntPtr h, IntPtr lp) { all.Add(h); return true; }, IntPtr.Zero);
+            List<IntPtr> parents = new List<IntPtr>();
+            parents.Add(_dlg.Handle);
+            for (int i = 0; i < parents.Count; i++)
+            {
+                foreach (IntPtr h in all)
+                {
+                    if (h == _dlg.Handle || res.Contains(h)) continue;
+                    if (!IsWindowVisible(h) || GetWindow(h, 4) != parents[i]) continue;   // GW_OWNER = 4
+                    res.Add(h);
+                    parents.Add(h);
+                }
+            }
+        }
+        catch { }
+        return res;
+    }
 
     public ScOwnerMinimizeHook(Form dlg, Form owner)
     {
@@ -2921,11 +3047,25 @@ public class ScOwnerMinimizeHook : NativeWindow
                 {
                     _thumb.Attach(_owner.Handle);
                     EnableWindow(_owner.Handle, true);
+                    // Превью кнопки на панели задач — снимок открытого окна (библиотеки), а не невидимого главного.
+                    _thumb.Live = CaptureTop;
+                    _thumb.BeginLive(_owner.Handle);
+                    if (_liveTimer == null)
+                    {
+                        _liveTimer = new System.Windows.Forms.Timer();
+                        _liveTimer.Interval = 1000;
+                        _liveTimer.Tick += delegate { if (!_min) _thumb.RefreshThumb(); };
+                    }
+                    _liveTimer.Start();
                 }
             }
             catch { }
         };
-        dlg.FormClosed += delegate { try { _thumb.End(); _thumb.Detach(); } catch { } };
+        dlg.FormClosed += delegate
+        {
+            try { if (_liveTimer != null) { _liveTimer.Stop(); _liveTimer.Dispose(); _liveTimer = null; } } catch { }
+            try { _thumb.End(); _thumb.Detach(); } catch { }
+        };
     }
 
     private static void SetOwner(IntPtr h, IntPtr owner)
@@ -2942,23 +3082,49 @@ public class ScOwnerMinimizeHook : NativeWindow
         RECT r;
         GetWindowRect(_dlg.Handle, out r);
         _savedX = r.Left; _savedY = r.Top;
+        // Окна поверх _dlg уходят за экран вместе с ним; в превью на панели задач - верхнее из них.
+        _kids = OwnedAbove();
+        _kidPos.Clear();
+        foreach (IntPtr k in _kids) { RECT kr; GetWindowRect(k, out kr); _kidPos.Add(new Point(kr.Left, kr.Top)); }
+        IntPtr topH = ThumbTarget();
+        RECT tr;
+        GetWindowRect(topH, out tr);
         // Снимок окна для превью на панели задач (до ухода за экран). Любая ошибка — просто обычное превью.
         try
         {
-            int sw = Math.Max(1, r.Right - r.Left), sh = Math.Max(1, r.Bottom - r.Top);
+            int sw = Math.Max(1, tr.Right - tr.Left), sh = Math.Max(1, tr.Bottom - tr.Top);
             Bitmap shot = new Bitmap(sw, sh, PixelFormat.Format32bppArgb);
             using (Graphics g = Graphics.FromImage(shot))
             {
                 IntPtr hdc = g.GetHdc();
-                try { PrintWindow(_dlg.Handle, hdc, 2); } finally { g.ReleaseHdc(hdc); }
+                try { PrintWindow(topH, hdc, 2); } finally { g.ReleaseHdc(hdc); }
             }
             _thumb.Begin(_owner.Handle, shot);
         }
-        catch { try { _thumb.End(); } catch { } }
+        catch { try { _thumb.DropShot(); } catch { } }
         // Без владельца окно не прячется системой вместе с ним (это завершало бы модальный цикл), поэтому уводим его за экран.
         SetOwner(_dlg.Handle, IntPtr.Zero);
         // SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
-        SetWindowPos(_dlg.Handle, IntPtr.Zero, -32000, -32000, 0, 0, 0x0001 | 0x0004 | 0x0010);
+        bool hideByOpacity = false;
+        try { hideByOpacity = (_dlg.WindowState == FormWindowState.Maximized); } catch { }
+        if (hideByOpacity)
+        {
+            _hiddenByOpacity = true;
+            try { _savedOpacity = _dlg.Opacity; _dlg.Opacity = 0; } catch { }
+            try
+            {
+                // WS_EX_TRANSPARENT = 0x20: клики проходят сквозь невидимое окно.
+                int ex2 = GetWindowLong32(_dlg.Handle, -20);
+                SetWindowLong32(_dlg.Handle, -20, ex2 | 0x00000020);
+                SetWindowPos(_dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020);
+            }
+            catch { }
+        }
+        else
+        {
+            SetWindowPos(_dlg.Handle, IntPtr.Zero, -32000, -32000, 0, 0, 0x0001 | 0x0004 | 0x0010);
+        }
+        foreach (IntPtr k in _kids) { try { SetWindowPos(k, IntPtr.Zero, -32000, -32000, 0, 0, 0x0001 | 0x0004 | 0x0010); } catch { } }
         HideTaskbarTab();
         // Модальный диалог блокирует владельца напрямую через EnableWindow (свойство Enabled при этом остаётся true, поэтому
         // присваивание Enabled ничего не снимает); у заблокированного окна клик по кнопке на панели задач его не
@@ -2978,14 +3144,42 @@ public class ScOwnerMinimizeHook : NativeWindow
     {
         if (!_min) return;
         _min = false;
-        try { _thumb.End(); } catch { }
+        try { _thumb.DropShot(); } catch { }
         if (_dlg.IsDisposed || !_dlg.IsHandleCreated || _owner.IsDisposed) return;
         SetOwner(_dlg.Handle, _owner.Handle);
         RestoreWindowStyle();
-        SetWindowPos(_dlg.Handle, IntPtr.Zero, _savedX, _savedY, 0, 0, 0x0001 | 0x0004 | 0x0010);
-        // Модальный цикл ShowDialog снова блокирует владельца; без этого клики уходят в главное окно под диалогом.
-        try { if (!_dlg.IsDisposed && _dlg.Modal) EnableWindow(_owner.Handle, false); } catch { }
-        try { _dlg.Activate(); } catch { }
+        if (_hiddenByOpacity)
+        {
+            _hiddenByOpacity = false;
+            try
+            {
+                int ex2 = GetWindowLong32(_dlg.Handle, -20);
+                SetWindowLong32(_dlg.Handle, -20, ex2 & ~0x00000020);
+                SetWindowPos(_dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020);
+            }
+            catch { }
+            try { _dlg.Opacity = _savedOpacity; } catch { }
+        }
+        else
+        {
+            SetWindowPos(_dlg.Handle, IntPtr.Zero, _savedX, _savedY, 0, 0, 0x0001 | 0x0004 | 0x0010);
+        }
+        for (int i = 0; i < _kids.Count && i < _kidPos.Count; i++)
+        {
+            try { if (IsWindow(_kids[i])) SetWindowPos(_kids[i], IntPtr.Zero, _kidPos[i].X, _kidPos[i].Y, 0, 0, 0x0001 | 0x0004 | 0x0010); } catch { }
+        }
+        IntPtr topK = _kids.Count > 0 ? _kids[_kids.Count - 1] : IntPtr.Zero;
+        _kids = new List<IntPtr>();
+        _kidPos.Clear();
+        // Владельца оставляем разблокированным, как после показа диалога (см. dlg.Shown): у заблокированного окна повторный клик
+        // по кнопке на панели задач не присылает ему команду «Свернуть». Клики по невидимому владельцу пропускает ScOwnerThumbWindow.
+        try { if (!_owner.IsDisposed && _owner.IsHandleCreated) EnableWindow(_owner.Handle, true); } catch { }
+        try
+        {
+            Form tf = (topK != IntPtr.Zero) ? Control.FromHandle(topK) as Form : null;
+            if (tf != null && !tf.IsDisposed) tf.Activate(); else _dlg.Activate();
+        }
+        catch { }
     }
 
     protected override void WndProc(ref Message m)
@@ -2994,6 +3188,32 @@ public class ScOwnerMinimizeHook : NativeWindow
         if (m.Msg == 0x0112 && (((long)m.WParam) & 0xFFF0) == 0xF020)
         {
             try { Minimize(); } catch { }
+            return;
+        }
+        base.WndProc(ref m);
+    }
+}
+
+// Кнопка «Свернуть» у окна, открытого поверх окна с ScOwnerMinimizeHook (настройки поверх библиотеки): сворачивает обоих разом.
+public class ScMinimizeForwarder : NativeWindow
+{
+    private readonly Form _f;
+    private readonly ScOwnerMinimizeHook _target;
+
+    public ScMinimizeForwarder(Form f, ScOwnerMinimizeHook target)
+    {
+        _f = f; _target = target;
+        if (f.IsHandleCreated) { AssignHandle(f.Handle); }
+        f.HandleCreated += delegate { try { if (Handle != IntPtr.Zero) ReleaseHandle(); AssignHandle(_f.Handle); } catch { } };
+        f.HandleDestroyed += delegate { try { if (Handle != IntPtr.Zero) ReleaseHandle(); } catch { } };
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        // WM_SYSCOMMAND = 0x0112, SC_MINIMIZE = 0xF020
+        if (m.Msg == 0x0112 && (((long)m.WParam) & 0xFFF0) == 0xF020)
+        {
+            try { _target.RequestMinimize(); } catch { }
             return;
         }
         base.WndProc(ref m);
@@ -3009,6 +3229,21 @@ function Enable-SCOwnerMinimize {
         if (-not ('ScOwnerMinimizeHook' -as [type])) { return }
         if ($null -eq $script:scOwnerMinimizeHooks) { $script:scOwnerMinimizeHooks = New-Object System.Collections.ArrayList }
         [void]$script:scOwnerMinimizeHooks.Add((New-Object ScOwnerMinimizeHook($Dialog, $Owner)))
+        $Dialog.MinimizeBox = $true
+    } catch {}
+}
+# Кнопка «Свернуть» у окна поверх окна, которое уже сворачивается через Enable-SCOwnerMinimize (настройки поверх библиотеки):
+# сворачивает оба окна разом.
+function Enable-SCMinimizeForward {
+    param([System.Windows.Forms.Form]$Dialog, [System.Windows.Forms.Form]$Target)
+    try {
+        if ($null -eq $Dialog -or $null -eq $Target -or $null -eq $script:scOwnerMinimizeHooks) { return }
+        if (-not ('ScMinimizeForwarder' -as [type])) { return }
+        $hook = $null
+        foreach ($h in @($script:scOwnerMinimizeHooks)) { try { if ([object]::ReferenceEquals($h.Dialog, $Target)) { $hook = $h } } catch {} }
+        if ($null -eq $hook) { return }
+        if ($null -eq $script:scMinimizeForwarders) { $script:scMinimizeForwarders = New-Object System.Collections.ArrayList }
+        [void]$script:scMinimizeForwarders.Add((New-Object ScMinimizeForwarder($Dialog, $hook)))
         $Dialog.MinimizeBox = $true
     } catch {}
 }
@@ -4717,6 +4952,9 @@ public class SmartExeComboBox : ComboBox
     private const int VK_DOWN = 0x28;
     private const int VK_UP = 0x26;
 
+    // Колесо над закрытым полем не должно менять выбор (в настройках оно случайно переключало язык и другие значения).
+    public bool BlockWheel;
+
     [DllImport("uxtheme.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
     private static extern int SetWindowTheme(IntPtr hWnd, string pszSubAppName, string pszSubIdList);
 
@@ -5118,6 +5356,7 @@ public class SmartExeComboBox : ComboBox
 
     protected override void WndProc(ref Message m)
     {
+        if (BlockWheel && m.Msg == WM_MOUSEWHEEL && popupForm == null) { return; }
         if (_dim)
         {
             if (m.Msg == WM_LBUTTONDOWN || m.Msg == WM_LBUTTONDBLCLK || m.Msg == WM_MOUSEWHEEL) { return; }
@@ -6329,7 +6568,7 @@ Set-SplashProgress 0.52
 # Единая версия приложения — используется в заголовке главного окна, в
 # подписи внизу окна настроек и в User-Agent HTTP-запросов. Меняйте только
 # здесь при выпуске новой версии.
-$global:appVersion = "2.4.4"
+$global:appVersion = "2.4.5"
 $global:appTitle = "Steam Commander"
 # Ссылки на исходный код и поддержку автора (окно «Поддержать» в настройках). Меняйте только здесь.
 $global:appRepoUrl = "https://github.com/Hetfield1985/Steam-Commander"
@@ -6574,7 +6813,7 @@ frames_underlay = 'Подложка'
         lib_filter_hide = 'Скрыть все'
         lib_filter_collections = 'Коллекции'
         lib_coll_all = 'Все коллекции'
-        lib_coll_group = 'Группировать по коллекциям'
+        lib_coll_group = 'Группировать по коллекциям'
         lib_coll_sec_sys = 'Системные'
         lib_coll_sec_user = 'Мои коллекции'
         lib_filter_coll_none = 'Без категории'
@@ -6684,6 +6923,10 @@ frames_underlay = 'Подложка'
         sdet_pick_hint_track = 'Во время игры файлы создавались или менялись здесь. Отметьте места сохранений игры:'
         sdet_btn_use = 'Принять'
         sdet_btn_track = 'Запустить игру'
+        sdet_origin_track = 'Отслеживание игры'
+        sdet_btn_add = 'Добавить'
+        sdet_origin_manual = 'Вручную'
+        sdet_add_pick = 'Выберите папку с сохранениями игры'
         sdet_btn_finish = 'Завершить'
         sdet_confirm_track = 'Сохранения игры «{0}» не найдены (база, пути эмуляторов, Steam Cloud, эвристика). Запустить игру и отследить создаваемые ею файлы?'
         sdet_run_hint = 'Поиграйте, дойдите до сохранения (сделайте его вручную или дождитесь автосохранения) и закройте игру. Детектор завершится сам после выхода из игры либо по кнопке «Завершить».'
@@ -6698,6 +6941,7 @@ frames_underlay = 'Подложка'
         sdet_set_ok = 'Сохранения определены, мест: {0}'
         sdet_reset_ok = 'Определённые сохранения сброшены'
         sdet_info = 'файлов: {0}, {1}, изменено {2}'
+        sdet_info_date = 'изменено {0}'
         sdet_open_folder = 'Открыть папку'
         sdet_unit_kb = 'КБ'
         sdet_unit_b = 'Б'
@@ -6712,6 +6956,13 @@ frames_underlay = 'Подложка'
         sdet_btn_check_all = 'Отметить все'
         sdet_btn_uncheck_all = 'Снять все'
         sdet_btn_skip_all = 'Пропустить все'
+        sdet_scan_hint_all = 'Отметьте папки, которые нужно считать сохранениями игры (галочка у названия игры отмечает все её папки). Двойной щелчок по папке открывает её.'
+        sdet_res_pick = 'Найдены сохранения, ждут вашего выбора: {0}'
+        sdet_st_found = 'Найдено папок: {0}'
+        sdet_expand = 'Развернуть'
+        sdet_collapse = 'Свернуть'
+        sdet_expand_all = 'Развернуть все'
+        sdet_collapse_all = 'Свернуть все'
         save_scan_pick_skipped = 'Не запомнено: выбор пропущен'
         save_card_found_tip = 'Сохранения этой игры найдены'
         save_card_notfound_tip = 'Сохранения этой игры не найдены'
@@ -6801,6 +7052,7 @@ frames_underlay = 'Подложка'
         set_startup_open = 'Открывать при запуске'
         set_startup_panels = 'Файловые панели'
         set_startup_library = 'Окно библиотеки'
+        set_startup_last = 'Последнее открытое'
         win_library = 'Библиотека'
         set_ui_lang = 'Язык интерфейса'
         steam_pending_note = 'Перезапустите Steam для применения изменений'
@@ -7344,6 +7596,10 @@ frames_underlay = 'Подложка'
         rom_core_icon_tip = 'Клик — выбрать эмулятор. Правая кнопка — выбрать ядро RetroArch (сохраняется в профиле).'
         btn_remove_lib = 'Удалить из библиотеки'
         btn_remove_lib_tip = 'Удалить из библиотеки отмеченные игры ({0}). Файлы на диске не затрагиваются. Shift — удалить и саму игру с диска (сначала запускается деинсталлятор).'
+        btn_remove_mode_tip = 'Режим удаления: в списках останутся игры из библиотеки. Отметьте игры и подтвердите нижней кнопкой. Если игры отмечены заранее — кнопка удаляет их сразу.'
+        btn_remove_mode_on_tip = 'Режим удаления включён: отметьте игры и нажмите нижнюю кнопку. Нажмите ещё раз, чтобы выйти из режима.'
+        btn_remove_batch = 'Удалить выбранные игры из библиотеки'
+        btn_remove_batch_n = 'Удалить из библиотеки ({0})'
         btn_remove_disk_tip = 'Shift: ПОЛНОСТЬЮ удалить с диска отмеченные файлы и папки ({0}). Игры из библиотеки сначала убираются из неё. В Корзину файлы не попадают.'
         disk_remove_confirm = 'ПОЛНОСТЬЮ УДАЛИТЬ с диска отмеченные файлы и папки ({0})?\n\n{1}\n\nЭто действие безвозвратно: в Корзину они не попадают.'
         disk_remove_done = 'Удалено с диска: {0}.'
@@ -7617,7 +7873,7 @@ frames_underlay = 'Backdrop'
         lib_filter_hide = 'Hide all'
         lib_filter_collections = 'Collections'
         lib_coll_all = 'All collections'
-        lib_coll_group = 'Group by collections'
+        lib_coll_group = 'Group by collections'
         lib_coll_sec_sys = 'System'
         lib_coll_sec_user = 'My collections'
         lib_filter_coll_none = 'Uncategorized'
@@ -7727,6 +7983,10 @@ frames_underlay = 'Backdrop'
         sdet_pick_hint_track = 'Files were created or changed here while the game was running. Tick the save locations:'
         sdet_btn_use = 'Accept'
         sdet_btn_track = 'Launch the game'
+        sdet_origin_track = 'Game tracking'
+        sdet_btn_add = 'Add'
+        sdet_origin_manual = 'Manually added'
+        sdet_add_pick = 'Select the folder with the game''s saves'
         sdet_btn_finish = 'Finish'
         sdet_confirm_track = 'The saves of {0} were not found (database, emulator paths, Steam Cloud, heuristics). Launch the game and watch the files it creates?'
         sdet_run_hint = 'Play until the game writes a save (save manually or wait for an autosave), then close the game. The detector finishes by itself when the game exits, or press Finish.'
@@ -7741,6 +8001,7 @@ frames_underlay = 'Backdrop'
         sdet_set_ok = 'Saves defined, locations: {0}'
         sdet_reset_ok = 'Defined saves were reset'
         sdet_info = 'files: {0}, {1}, modified {2}'
+        sdet_info_date = 'modified {0}'
         sdet_open_folder = 'Open folder'
         sdet_unit_kb = 'KB'
         sdet_unit_b = 'B'
@@ -7755,6 +8016,13 @@ frames_underlay = 'Backdrop'
         sdet_btn_check_all = 'Check all'
         sdet_btn_uncheck_all = 'Uncheck all'
         sdet_btn_skip_all = 'Skip all'
+        sdet_scan_hint_all = 'Tick the folders that should count as the game saves (the checkbox next to a game name toggles all its folders). Double-click a folder to open it.'
+        sdet_res_pick = 'Saves found, waiting for your choice: {0}'
+        sdet_st_found = 'Folders found: {0}'
+        sdet_expand = 'Expand'
+        sdet_collapse = 'Collapse'
+        sdet_expand_all = 'Expand all'
+        sdet_collapse_all = 'Collapse all'
         save_scan_pick_skipped = 'Not stored: selection skipped'
         save_card_found_tip = 'Saves of this game were found'
         save_card_notfound_tip = 'Saves of this game were not found'
@@ -7844,6 +8112,7 @@ frames_underlay = 'Backdrop'
         set_startup_open = 'Open on startup'
         set_startup_panels = 'File panels'
         set_startup_library = 'Library window'
+        set_startup_last = 'Last opened'
         win_library = 'Library'
         set_ui_lang = 'Interface language'
         steam_pending_note = 'Restart Steam to apply the changes'
@@ -8387,6 +8656,10 @@ frames_underlay = 'Backdrop'
         rom_core_icon_tip = 'Click to choose the emulator. Right-click to choose a RetroArch core (saved in the profile).'
         btn_remove_lib = 'Remove from library'
         btn_remove_lib_tip = 'Remove the checked games from the library ({0}). Files on disk are not touched. Hold Shift to also delete the installed game from disk (its uninstaller is run first).'
+        btn_remove_mode_tip = 'Remove mode: only games from the library stay in the lists. Check the games and confirm with the bottom button. If games are already checked, this button removes them right away.'
+        btn_remove_mode_on_tip = 'Remove mode is on: check the games and press the bottom button. Click again to leave the mode.'
+        btn_remove_batch = 'Remove selected games from library'
+        btn_remove_batch_n = 'Remove from library ({0})'
         btn_remove_disk_tip = 'Shift: PERMANENTLY delete the checked files and folders from disk ({0}). Library games are removed from the library first. Nothing goes to the Recycle Bin.'
         disk_remove_confirm = 'PERMANENTLY DELETE the checked files and folders from disk ({0})?\n\n{1}\n\nThis cannot be undone: they do not go to the Recycle Bin.'
         disk_remove_done = 'Deleted from disk: {0}.'
@@ -8532,7 +8805,7 @@ frames_underlay = 'Backdrop'
         lib_filter_hide = '全部隐藏'
         lib_filter_collections = '分类'
         lib_coll_all = '全部分类'
-        lib_coll_group = '按分类分组'
+        lib_coll_group = '按分类分组'
         lib_coll_sec_sys = '系统'
         lib_coll_sec_user = '我的分类'
         lib_filter_coll_none = '未分类'
@@ -8629,6 +8902,10 @@ frames_underlay = 'Backdrop'
         sdet_pick_hint_track = '游戏运行期间此处的文件被创建或修改。请勾选存档位置：'
         sdet_btn_use = '确定'
         sdet_btn_track = '启动游戏'
+        sdet_origin_track = '游戏跟踪'
+        sdet_btn_add = '添加'
+        sdet_origin_manual = '手动添加'
+        sdet_add_pick = '选择游戏存档所在的文件夹'
         sdet_btn_finish = '完成'
         sdet_confirm_track = '在数据库中未找到“{0}”的存档。是否启动游戏并监视其创建的文件？'
         sdet_run_hint = '请玩到游戏写入存档（手动存档或等待自动存档），然后关闭游戏。游戏退出后检测器会自动结束，也可点击“完成”。'
@@ -8643,6 +8920,7 @@ frames_underlay = 'Backdrop'
         sdet_set_ok = '已确定存档位置：{0} 处'
         sdet_reset_ok = '已重置确定的存档'
         sdet_info = '文件：{0}，{1}，修改于 {2}'
+        sdet_info_date = '修改于 {0}'
         sdet_open_folder = '打开文件夹'
         sdet_unit_kb = 'KB'
         sdet_unit_b = 'B'
@@ -8735,6 +9013,7 @@ frames_underlay = 'Backdrop'
         set_startup_open = '启动时打开'
         set_startup_panels = '文件面板'
         set_startup_library = '库窗口'
+        set_startup_last = '上次打开的'
         win_library = '库'
         set_ui_lang = '界面语言'
         steam_pending_note = '请重启 Steam 以应用更改'
@@ -9565,7 +9844,7 @@ frames_underlay = '底图'
         lib_filter_hide = 'Ocultar todo'
         lib_filter_collections = 'Colecciones'
         lib_coll_all = 'Todas las colecciones'
-        lib_coll_group = 'Agrupar por colecciones'
+        lib_coll_group = 'Agrupar por colecciones'
         lib_coll_sec_sys = 'Del sistema'
         lib_coll_sec_user = 'Mis colecciones'
         lib_filter_coll_none = 'Sin categoría'
@@ -9662,6 +9941,10 @@ frames_underlay = '底图'
         sdet_pick_hint_track = 'Durante el juego se crearon o cambiaron archivos aquí. Marca las ubicaciones de las partidas:'
         sdet_btn_use = 'Aceptar'
         sdet_btn_track = 'Iniciar el juego'
+        sdet_origin_track = 'Seguimiento del juego'
+        sdet_btn_add = 'Añadir'
+        sdet_origin_manual = 'Añadido manualmente'
+        sdet_add_pick = 'Selecciona la carpeta con las partidas del juego'
         sdet_btn_finish = 'Terminar'
         sdet_confirm_track = 'No se encontraron las partidas de «{0}» en la base de datos. ¿Iniciar el juego y vigilar los archivos que crea?'
         sdet_run_hint = 'Juega hasta que el juego escriba una partida (guarda a mano o espera al autoguardado) y cierra el juego. El detector termina solo al salir del juego, o pulsa Terminar.'
@@ -9676,6 +9959,7 @@ frames_underlay = '底图'
         sdet_set_ok = 'Partidas definidas, ubicaciones: {0}'
         sdet_reset_ok = 'Se restablecieron las partidas definidas'
         sdet_info = 'archivos: {0}, {1}, modificado {2}'
+        sdet_info_date = 'modificado {0}'
         sdet_open_folder = 'Abrir carpeta'
         sdet_unit_kb = 'KB'
         sdet_unit_b = 'B'
@@ -9768,6 +10052,7 @@ frames_underlay = '底图'
         set_startup_open = 'Abrir al iniciar'
         set_startup_panels = 'Paneles de archivos'
         set_startup_library = 'Ventana de la biblioteca'
+        set_startup_last = 'Último abierto'
         win_library = 'Biblioteca'
         set_ui_lang = 'Idioma de la interfaz'
         steam_pending_note = 'Reinicia Steam para aplicar los cambios'
@@ -10598,7 +10883,7 @@ frames_underlay = 'Fondo de muestra'
         lib_filter_hide = 'Ocultar tudo'
         lib_filter_collections = 'Coleções'
         lib_coll_all = 'Todas as coleções'
-        lib_coll_group = 'Agrupar por coleções'
+        lib_coll_group = 'Agrupar por coleções'
         lib_coll_sec_sys = 'Do sistema'
         lib_coll_sec_user = 'Minhas coleções'
         lib_filter_coll_none = 'Sem categoria'
@@ -10695,6 +10980,10 @@ frames_underlay = 'Fondo de muestra'
         sdet_pick_hint_track = 'Durante o jogo, arquivos foram criados ou alterados aqui. Marque os locais dos saves:'
         sdet_btn_use = 'Aceitar'
         sdet_btn_track = 'Iniciar o jogo'
+        sdet_origin_track = 'Rastreamento do jogo'
+        sdet_btn_add = 'Adicionar'
+        sdet_origin_manual = 'Adicionado manualmente'
+        sdet_add_pick = 'Selecione a pasta com os saves do jogo'
         sdet_btn_finish = 'Concluir'
         sdet_confirm_track = 'Os saves de «{0}» não foram encontrados na base de dados. Iniciar o jogo e monitorar os arquivos que ele cria?'
         sdet_run_hint = 'Jogue até o jogo gravar um save (salve manualmente ou aguarde o autosave) e feche o jogo. O detector termina sozinho ao sair do jogo, ou clique em Concluir.'
@@ -10709,6 +10998,7 @@ frames_underlay = 'Fondo de muestra'
         sdet_set_ok = 'Saves definidos, locais: {0}'
         sdet_reset_ok = 'Os saves definidos foram redefinidos'
         sdet_info = 'arquivos: {0}, {1}, alterado em {2}'
+        sdet_info_date = 'alterado em {0}'
         sdet_open_folder = 'Abrir pasta'
         sdet_unit_kb = 'KB'
         sdet_unit_b = 'B'
@@ -10801,6 +11091,7 @@ frames_underlay = 'Fondo de muestra'
         set_startup_open = 'Abrir ao iniciar'
         set_startup_panels = 'Painéis de arquivos'
         set_startup_library = 'Janela da biblioteca'
+        set_startup_last = 'Último aberto'
         win_library = 'Biblioteca'
         set_ui_lang = 'Idioma da interface'
         steam_pending_note = 'Reinicie o Steam para aplicar as alterações'
@@ -11631,7 +11922,7 @@ frames_underlay = 'Fundo de amostra'
         lib_filter_hide = 'Alle ausblenden'
         lib_filter_collections = 'Sammlungen'
         lib_coll_all = 'Alle Sammlungen'
-        lib_coll_group = 'Nach Sammlungen gruppieren'
+        lib_coll_group = 'Nach Sammlungen gruppieren'
         lib_coll_sec_sys = 'System'
         lib_coll_sec_user = 'Meine Sammlungen'
         lib_filter_coll_none = 'Ohne Kategorie'
@@ -11728,6 +12019,10 @@ frames_underlay = 'Fundo de amostra'
         sdet_pick_hint_track = 'Während des Spiels wurden hier Dateien erstellt oder geändert. Wähle die Orte der Spielstände aus:'
         sdet_btn_use = 'Übernehmen'
         sdet_btn_track = 'Spiel starten'
+        sdet_origin_track = 'Spielverfolgung'
+        sdet_btn_add = 'Hinzufügen'
+        sdet_origin_manual = 'Manuell hinzugefügt'
+        sdet_add_pick = 'Ordner mit den Spielständen des Spiels auswählen'
         sdet_btn_finish = 'Beenden'
         sdet_confirm_track = 'Die Spielstände von „{0}“ wurden in der Datenbank nicht gefunden. Das Spiel starten und die von ihm erzeugten Dateien überwachen?'
         sdet_run_hint = 'Spiele, bis das Spiel einen Spielstand schreibt (manuell speichern oder auf das Autosave warten), und schließe das Spiel. Der Detektor endet von selbst, wenn das Spiel beendet wird, oder klicke auf Beenden.'
@@ -11742,6 +12037,7 @@ frames_underlay = 'Fundo de amostra'
         sdet_set_ok = 'Spielstände festgelegt, Orte: {0}'
         sdet_reset_ok = 'Festgelegte Spielstände wurden zurückgesetzt'
         sdet_info = 'Dateien: {0}, {1}, geändert {2}'
+        sdet_info_date = 'geändert {0}'
         sdet_open_folder = 'Ordner öffnen'
         sdet_unit_kb = 'KB'
         sdet_unit_b = 'B'
@@ -11834,6 +12130,7 @@ frames_underlay = 'Fundo de amostra'
         set_startup_open = 'Beim Start öffnen'
         set_startup_panels = 'Dateipanels'
         set_startup_library = 'Bibliotheksfenster'
+        set_startup_last = 'Zuletzt geöffnet'
         win_library = 'Bibliothek'
         set_ui_lang = 'Sprache der Oberfläche'
         steam_pending_note = 'Starten Sie Steam neu, um die Änderungen zu übernehmen'
@@ -13025,8 +13322,16 @@ $global:autoUpdateUpscalers = $false
 # перед записью и запускает его после; 'manual' - Steam закрывает и запускает пользователь, а программа
 # не пишет в файлы Steam, пока он запущен (этапы 2-4 плана подключают это значение).
 $global:steamRestartMode = 'auto'
-# Что открывать при запуске программы: 'panels' (файловые панели, по умолчанию) или 'library' (окно библиотеки).
-$global:startupOpen = 'panels'
+# Что открывать при запуске программы: 'last' (то, что было открыто при выходе, по умолчанию), 'panels' (файловые панели)
+# или 'library' (окно библиотеки). $global:startupLastView - что было открыто при последнем выходе ('panels' или 'library').
+$global:startupOpen = 'last'
+$global:startupLastView = 'panels'
+function Get-StartupEffectiveOpen {
+    $m = ([string]$global:startupOpen).ToLowerInvariant()
+    if ($m -eq 'last') { $m = ([string]$global:startupLastView).ToLowerInvariant() }
+    if ($m -eq 'library') { return 'library' }
+    return 'panels'
+}
 # Положение и размер логотипа «по умолчанию» (галочка в слоте «Фон и логотип» карточки игры).
 # Пока logoDefaultEnabled = $true, эти значения применяются ко всем карточкам, ромам и автоимпорту.
 $global:logoDefaultEnabled = $false
@@ -15081,7 +15386,11 @@ function Load-Configuration {
                 }
                 if ($line.StartsWith("startupOpen=")) {
                     $suo = ([string]$line.Substring("startupOpen=".Length).Trim()).ToLowerInvariant()
-                    $global:startupOpen = if ($suo -eq 'library') { 'library' } else { 'panels' }
+                    $global:startupOpen = if ($suo -eq 'library') { 'library' } elseif ($suo -eq 'panels') { 'panels' } else { 'last' }
+                }
+                if ($line.StartsWith("startupLastView=")) {
+                    $slv = ([string]$line.Substring("startupLastView=".Length).Trim()).ToLowerInvariant()
+                    $global:startupLastView = if ($slv -eq 'library') { 'library' } else { 'panels' }
                 }
                 if ($line.StartsWith("useExeIcons=")) { $global:useExeIcons = ([string]$line.Substring(12).Trim()).ToLowerInvariant() -eq "true" }
                 if ($line.StartsWith("newGameLangEnabled=")) { $global:newGameLangEnabled = ([string]$line.Substring(19).Trim()).ToLowerInvariant() -eq "true" }
@@ -19823,6 +20132,7 @@ function Test-MainAddModeActive { try { return [bool]$script:mainAddMode } catch
 function Set-MainAddModeCore ([bool]$On) {
     if ([bool]$script:mainAddMode -eq $On) { return }
     $script:mainAddMode = $On
+    if ($On -and [bool]$script:mainRemoveMode) { $script:mainRemoveMode = $false; try { Update-MainRemoveButtonLook } catch {} }   # добавление вытесняет режим удаления
     if ($On) {
         # Одно действие вытесняет другое: апскейлеры/сохранения выключаются, колонки возвращаются к обычным (или Эмулятор/Враппер).
         $hadAction = $false
@@ -19848,6 +20158,57 @@ function Set-MainAddModeCore ([bool]$On) {
 function Set-MainAddMode ([bool]$On) {
     Suspend-MainPanelsRedraw
     try { Set-MainAddModeCore $On } finally { Resume-MainPanelsRedraw }
+}
+
+# Режим удаления (корзина между панелями, когда не отмечено ни одной игры): по тому же принципу, что и режим добавления.
+# Из панелей скрываются все игры, которых нет в библиотеке Steam, и лицензионные игры Steam (их корзина не удаляет, см. Apply-PanelView),
+# а нижняя кнопка становится «Удалить из библиотеки» со значком корзины. Повторный клик по корзине, выбор апскейлеров/сохранений,
+# режим добавления, ROMs/Wrappers, «Обновить» и конец удаления выключают режим. Если игры отмечены ДО нажатия на корзину - удаляются сразу.
+$script:mainRemoveMode = $false
+function Test-MainRemoveModeActive { try { return [bool]$script:mainRemoveMode } catch { return $false } }
+function Update-MainRemoveButtonLook {
+    try {
+        if ($null -eq $btnMainRemoveLib) { return }
+        $on = [bool]$script:mainRemoveMode
+        $btnMainRemoveLib.Tag = $(if ($on) { 'on' } else { '' })
+        $btnMainRemoveLib.FlatAppearance.BorderColor = $(if ($on) { $steamUi.Accent2 } else { $steamUi.Border })
+        $btnMainRemoveLib.Invalidate()
+    } catch {}
+}
+function Set-MainRemoveModeCore ([bool]$On, [bool]$Rebuild = $true) {
+    if ([bool]$script:mainRemoveMode -eq $On) { return }
+    $script:mainRemoveMode = $On
+    if ($On) {
+        # Одно действие вытесняет другое: добавление, апскейлеры и сохранения выключаются, колонки возвращаются к обычным.
+        $hadAction = $false
+        try { $hadAction = [bool](Test-MainActionModeActive) } catch {}
+        if ([bool]$script:mainAddMode) {
+            $script:mainAddMode = $false
+            try { $btnMainAddGames.FlatAppearance.BorderColor = $steamUi.Border; $btnMainAddGames.Invalidate() } catch {}
+        }
+        $script:mainLibsMode = ''
+        $script:mainSavesMode = ''
+        $script:mainCollOnlyLibrary = $false
+        try { Set-MainLibsFlyout $false } catch {}
+        try { Set-MainSavesFlyout $false } catch {}
+        if ($hadAction) {
+            try {
+                $alt = ''
+                if ([bool]$script:wrappersModeEnabled) { $alt = 'wrap' }
+                elseif ([bool]$script:romsModeEnabled) { $alt = 'emu' }
+                Set-PanelAltColumnsMode $alt
+            } catch {}
+        }
+    }
+    Update-MainRemoveButtonLook
+    if ($Rebuild) {
+        foreach ($rmSrc in @('C', 'D')) { try { Apply-PanelView $rmSrc } catch {} }
+        try { Update-MainLibraryButtonState } catch {}
+    }
+}
+function Set-MainRemoveMode ([bool]$On) {
+    Suspend-MainPanelsRedraw
+    try { Set-MainRemoveModeCore $On } finally { Resume-MainPanelsRedraw }
 }
 
 # Режимы апскейлеров («Обновить»/«Вернуть») и сохранений («Бэкап»/«Вернуть»): из панелей пропадают игры, с которыми действие ничего не сделает
@@ -19933,6 +20294,7 @@ function Set-MainAddGamesButtonBusy ([bool]$Busy) {
 
 # Краткая зелёная вспышка значка после клика (~0.5 с); рамка — Accent2, как у активных кнопок.
 $script:mainBtnPulseUntil = @{}
+$script:mainAddRunning = $false
 $script:mainBtnPulseTimer = $null
 function Test-MainBtnGreenPulse ($btn) {
     try {
@@ -19951,7 +20313,7 @@ function Clear-MainBtnGreenPulse ($btn) {
         # Рамку не трогаем, если кнопка в «занятом» состоянии обновления (синяя рамка busy).
         $busy = $false
         try { if ([object]::ReferenceEquals($btn, $btnRefreshLibrary) -and [bool]$script:refreshBtnBusy) { $busy = $true } } catch {}
-        try { if ([object]::ReferenceEquals($btn, $btnMainAddGames) -and [bool]$script:mainAddMode) { $busy = $true } } catch {}
+        try { if ([object]::ReferenceEquals($btn, $btnMainAddGames) -and ([bool]$script:mainAddMode -or [bool]$script:mainAddRunning)) { $busy = $true } } catch {}
         if (-not $busy) {
             try { $btn.FlatAppearance.BorderColor = $steamUi.Border } catch {}
         }
@@ -20011,6 +20373,8 @@ $btnMainAddGames.Add_Paint({
         $g = $e.Graphics
         $pulse = $false
         try { $pulse = [bool](Test-MainBtnGreenPulse $sender) } catch {}
+        # Пока идёт добавление игр (карточки, пакет), значок остаётся зелёным до самого конца процедуры.
+        try { if ([bool]$script:mainAddRunning) { $pulse = $true } } catch {}
         $hot = $false
         try { $hot = ($sender.Enabled -and $sender.ClientRectangle.Contains($sender.PointToClient([System.Windows.Forms.Cursor]::Position))) } catch {}
         try { if ($sender.Enabled -and [bool]$script:addBlockHot) { $hot = $true } } catch {}
@@ -20042,7 +20406,7 @@ $btnMainAddGames.Add_Click({
         # Нижняя кнопка скрыта, когда на её месте другое действие (смена рамок, коллекций, эмулятора...). Для добавления временно показываем её
         # как «Добавить»: на время пакета она служит кнопкой отмены. Когда пакет закончится, Update-MainLibraryButtonState вернёт нужную кнопку.
         if (-not [bool]$btnAddToSteam.Visible) {
-            foreach ($ob in @($btnSteamLibrary, $btnRestartSteam, $btnSwapEmuMain, $btnApplyColl, $btnApplyFrames, $btnApplyLibs, $btnApplySaves)) {
+            foreach ($ob in @($btnSteamLibrary, $btnRestartSteam, $btnSwapEmuMain, $btnApplyColl, $btnApplyFrames, $btnApplyLibs, $btnApplySaves, $btnRemoveFromSteam)) {
                 try { if ($null -ne $ob) { $ob.Visible = $false } } catch {}
             }
             $btnAddToSteam.Tag = (T 'btn_add_batch_n' @([int]$script:mainAddableCount))
@@ -20050,7 +20414,15 @@ $btnMainAddGames.Add_Click({
             $btnAddToSteam.Enabled = $true
         }
         # Дальше - то же добавление, что у нижней кнопки: берёт только игры, которых ещё нет в Steam (уже добавленные пропускает).
-        $btnAddToSteam.PerformClick()
+        # Кнопка остаётся зелёной (значок и рамка), пока не закончится вся процедура добавления: PerformClick возвращается только после последней карточки.
+        $script:mainAddRunning = $true
+        try { $btnMainAddGames.FlatAppearance.BorderColor = $steamUi.Accent2; $btnMainAddGames.Invalidate() } catch {}
+        try {
+            $btnAddToSteam.PerformClick()
+        } finally {
+            $script:mainAddRunning = $false
+            try { Clear-MainBtnGreenPulse $btnMainAddGames } catch {}
+        }
     } catch {}
 })
 $form.Controls.Add($btnMainAddGames)
@@ -20813,65 +21185,69 @@ function Draw-LibsGlyph ($g, [single]$cx, [single]$cy, $col, [single]$size) {
     }
 }
 
-# Значок «обновить апскейлеры»: шестерёнка (8 зубцов) с кружком и стрелкой вверх внутри. Рисуется кодом в цвете оформления
-# (контур шестерёнки и кружка - линией, стрелка - заливкой), центр - ($cx, $cy), размер при Scale = 1 около 22 px.
-# Толщина линий и стебель стрелки подгоняются под целые пиксели экрана, чтобы края не размывались.
+# Значок «обновить апскейлеры»: те же две круговые стрелки, что у значка «вернуть» (Draw-RestoreClockCore: тот же размер и положение, пиксель в пиксель),
+# а внутри вместо часов - минималистичная шестерёнка (6 зубцов, отверстие) ровно по центру. Белый рисунок на прозрачном фоне (PNG 103x103 в base64),
+# перекрашивается в цвет темы ($col, с учётом его прозрачности). Центр - ($cx, $cy), размер как у значка «вернуть».
+$script:UpgradeIconB64 = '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'
+$script:UpgradeIconBmp = $null
+# Вариант для малого размера (кнопки окна библиотеки, около 19 px): те же стрелки, шестерёнка крупнее, с высокими зубцами и заметным отверстием, чтобы не расплывалась.
+$script:UpgradeIconSmallB64 = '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'
+$script:UpgradeIconSmallBmp = $null
 function Draw-LibsUpgradeGlyph ($g, [single]$cx, [single]$cy, $col, [single]$Scale = 1.0) {
-    $pen = $null; $hb = $null; $gp = $null; $gState = $null
+    $ia = $null; $gState = $null
     try {
+        # Размер на экране: 21 * 1.05 * Scale; до 24 px берётся малый вариант.
+        $useSmall = ((21.0 * 1.05 * [double]$Scale) -le 24.0)
+        if ($useSmall) {
+            if ($null -eq $script:UpgradeIconSmallBmp) {
+                $ms = New-Object System.IO.MemoryStream (,[Convert]::FromBase64String([string]$script:UpgradeIconSmallB64))
+                try {
+                    $tmp = [System.Drawing.Image]::FromStream($ms)
+                    try { $script:UpgradeIconSmallBmp = New-Object System.Drawing.Bitmap($tmp) } finally { $tmp.Dispose() }
+                } finally { $ms.Dispose() }
+            }
+            $ubmp = $script:UpgradeIconSmallBmp
+        } else {
+            if ($null -eq $script:UpgradeIconBmp) {
+                $ms = New-Object System.IO.MemoryStream (,[Convert]::FromBase64String([string]$script:UpgradeIconB64))
+                try {
+                    $tmp = [System.Drawing.Image]::FromStream($ms)
+                    try { $script:UpgradeIconBmp = New-Object System.Drawing.Bitmap($tmp) } finally { $tmp.Dispose() }
+                } finally { $ms.Dispose() }
+            }
+            $ubmp = $script:UpgradeIconBmp
+        }
         $gState = $g.Save()
         $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $cm = New-Object System.Drawing.Imaging.ColorMatrix
+        $cm.Matrix00 = [single]($col.R / 255.0)
+        $cm.Matrix11 = [single]($col.G / 255.0)
+        $cm.Matrix22 = [single]($col.B / 255.0)
+        $cm.Matrix33 = [single]($col.A / 255.0)
+        $cm.Matrix44 = [single]1.0
+        $ia = New-Object System.Drawing.Imaging.ImageAttributes
+        $ia.SetColorMatrix($cm)
+        $sc = [single](1.05 * $Scale)
+        $g.TranslateTransform($cx, $cy); $g.ScaleTransform($sc, $sc)
+        $s = 21.0
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
         $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-        $g.TranslateTransform($cx, $cy)
-        $g.ScaleTransform($Scale, $Scale)
-        $u = 1.0 / [double]$Scale   # единиц на один пиксель экрана
-        $pw = [Math]::Max(1.0, [Math]::Round(1.7 * [double]$Scale))   # толщина линии в пикселях экрана (целая)
-        $pen = New-Object System.Drawing.Pen($col, [single]($pw * $u))
-        $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-        $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-        $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Miter
-        $hb = New-Object System.Drawing.SolidBrush($col)
-        $ro = 10.4; $ri = 8.2
-        $pts = New-Object 'System.Collections.Generic.List[System.Drawing.PointF]'
-        $addPt = {
-            param([double]$rad, [double]$aDeg)
-            $a = $aDeg * [Math]::PI / 180.0
-            $pts.Add((New-Object System.Drawing.PointF([single]($rad * [Math]::Cos($a)), [single]($rad * [Math]::Sin($a)))))
-        }
-        for ($k = 0; $k -lt 8; $k++) {
-            $c = $k * 45.0 - 90.0
-            & $addPt $ri ($c - 14.0)
-            & $addPt $ro ($c - 10.0)
-            & $addPt $ro ($c + 10.0)
-            & $addPt $ri ($c + 14.0)
-            & $addPt $ri ($c + 22.5)
-        }
-        $gp = New-Object System.Drawing.Drawing2D.GraphicsPath
-        $gp.AddPolygon($pts.ToArray())
-        $g.DrawPath($pen, $gp)
-        $rc = 5.2
-        $g.DrawEllipse($pen, [single](-$rc), [single](-$rc), [single](2 * $rc), [single](2 * $rc))
-        # Стрелка вверх (заливка) строго по оси значка: стебель чётной ширины в пикселях экрана (края попадают на границы пикселей без сдвига).
-        $ox = 0.0; $sw = ([Math]::Max(2.0, 2.0 * [Math]::Round(([double]$Scale + 0.5)))) / 2.0 * $u
-        $g.FillPolygon($hb, [System.Drawing.PointF[]]@(
-            (New-Object System.Drawing.PointF([single]($ox), [single](-3.9))),
-            (New-Object System.Drawing.PointF([single]($ox + 3.4), [single](-0.5))),
-            (New-Object System.Drawing.PointF([single]($ox + $sw), [single](-0.5))),
-            (New-Object System.Drawing.PointF([single]($ox + $sw), [single]3.7)),
-            (New-Object System.Drawing.PointF([single]($ox - $sw), [single]3.7)),
-            (New-Object System.Drawing.PointF([single]($ox - $sw), [single](-0.5))),
-            (New-Object System.Drawing.PointF([single]($ox - 3.4), [single](-0.5)))))
+        $l = -$s / 2.0
+        $pts = [System.Drawing.PointF[]]@(
+            (New-Object System.Drawing.PointF([single]$l, [single]$l)),
+            (New-Object System.Drawing.PointF([single]($l + $s), [single]$l)),
+            (New-Object System.Drawing.PointF([single]$l, [single]($l + $s))))
+        $src = New-Object System.Drawing.RectangleF(0, 0, [single]$ubmp.Width, [single]$ubmp.Height)
+        $g.DrawImage($ubmp, $pts, $src, [System.Drawing.GraphicsUnit]::Pixel, $ia)
     } catch {} finally {
-        if ($null -ne $pen) { $pen.Dispose() }
-        if ($null -ne $hb) { $hb.Dispose() }
-        if ($null -ne $gp) { $gp.Dispose() }
+        if ($null -ne $ia) { $ia.Dispose() }
         if ($null -ne $gState) { try { $g.Restore($gState) } catch {} }
     }
 }
 
 # Старые значки окна библиотеки: «обновить» (две круговые стрелки) и «вернуть» (одна стрелка против часовой). Центр — ($cx, $cy).
 function Draw-LibsRefreshGlyph ($g, [single]$cx, [single]$cy, $col, [bool]$Undo, [single]$Scale = 1.0) {
-    # «Обновить» теперь рисуется шестерёнкой со стрелкой вверх (Draw-LibsUpgradeGlyph); круговые стрелки остались только для $Undo.
+    # «Обновить» теперь рисуется шестерёнкой в двух круговых стрелках, как у «вернуть» (Draw-LibsUpgradeGlyph); круговые стрелки остались только для $Undo.
     if (-not $Undo) { Draw-LibsUpgradeGlyph $g $cx $cy $col $Scale; return }
     $pen = $null; $hb = $null; $gState = $null
     try {
@@ -20974,11 +21350,12 @@ function Draw-LibsUndoGlyph ($g, [single]$cx, [single]$cy, $col, [single]$Scale 
 }
 
 function New-MainLibsIconBitmap ([bool]$Undo) {
+    # Холст 20x20 (рисуется 1:1): глифы того же размера, что на кнопках окна библиотеки (возврат 0.86, обновление 0.95).
     $bmp = New-Object System.Drawing.Bitmap(20, 20)
     $gr = [System.Drawing.Graphics]::FromImage($bmp)
     try {
-        if ($Undo) { Draw-LibsUndoGlyph $gr ([single]10) ([single]10) $steamUi.Text ([single]0.78) }
-        else { Draw-LibsRefreshGlyph $gr ([single]10) ([single]10) $steamUi.Text $false ([single]0.85) }
+        if ($Undo) { Draw-LibsUndoGlyph $gr ([single]10) ([single]10) $steamUi.Text ([single]0.86) }
+        else { Draw-LibsRefreshGlyph $gr ([single]10) ([single]10) $steamUi.Text $false ([single]0.86) }
     } finally { $gr.Dispose() }
     return $bmp
 }
@@ -21010,7 +21387,7 @@ $btnMainLibs.Add_Paint({
         # Действие выбрано: вместо общего значка группы показывается значок выбранного действия (как на боковой кнопке).
         $lcx = [single]($sender.ClientSize.Width / 2.0); $lcy = [single]($sender.ClientSize.Height / 2.0)
         switch ([string]$script:mainLibsMode) {
-            'upd'   { Draw-LibsRefreshGlyph $e.Graphics $lcx $lcy $col $false ([single]1.15) }
+            'upd'   { Draw-LibsRefreshGlyph $e.Graphics $lcx $lcy $col $false ([single]1.1) }
             'rst'   { Draw-LibsUndoGlyph $e.Graphics $lcx $lcy $col ([single]1.1) }
             default { Draw-LibsGlyph $e.Graphics $lcx $lcy $col ([single]21) }
         }
@@ -21027,7 +21404,7 @@ $script:mainLibsSubPaint = {
         try { $hot = ($sender.Enabled -and $sender.ClientRectangle.Contains($sender.PointToClient([System.Windows.Forms.Cursor]::Position))) } catch {}
         $col = if (-not $sender.Enabled) { $steamUi.Muted } elseif ([string]$sender.Tag -eq 'sel') { $steamUi.ModeOn } elseif ($hot) { $steamUi.Accent2 } else { $steamUi.Text }
         if ([string]$sender.Name -eq 'rst') { Draw-LibsUndoGlyph $e.Graphics ([single]($sender.ClientSize.Width / 2.0)) ([single]($sender.ClientSize.Height / 2.0)) $col ([single]1.1) }
-        else { Draw-LibsRefreshGlyph $e.Graphics ([single]($sender.ClientSize.Width / 2.0)) ([single]($sender.ClientSize.Height / 2.0)) $col $false ([single]1.15) }
+        else { Draw-LibsRefreshGlyph $e.Graphics ([single]($sender.ClientSize.Width / 2.0)) ([single]($sender.ClientSize.Height / 2.0)) $col $false ([single]1.1) }
     } catch {}
 }
 function New-MainLibsSubButton ([string]$Name) {
@@ -21199,6 +21576,7 @@ function Set-MainLibsMode ([string]$Mode) {
 function Set-MainLibsModeCore ([string]$Mode) {
     if ([string]$script:mainLibsMode -eq $Mode) { $Mode = '' }   # повторное нажатие на выбранный вариант снимает выбор
     if ($Mode -ne '' -and [bool]$script:mainAddMode) { try { Set-MainAddModeCore $false } catch {} }   # апскейлеры вытесняют режим добавления
+    if ($Mode -ne '' -and [bool]$script:mainRemoveMode) { try { Set-MainRemoveModeCore $false } catch {} }   # ...и режим удаления
     $script:mainLibsMode = $Mode
     if ($Mode -ne '') { $script:mainSavesMode = '' }   # нижняя кнопка одна: выбор апскейлеров снимает выбор сохранений
     if ($Mode -ne '') { Clear-MainCollectionSelection }   # выбор апскейлеров вытесняет выбор коллекций
@@ -21742,6 +22120,8 @@ using System;
 using System.Windows.Forms;
 public class ScSafeListBox : ListBox
 {
+    // Без системной рамки фокуса: после открытия папки (окно проводника забирает активацию) она появлялась вокруг строки.
+    protected override bool ShowFocusCues { get { return false; } }
     protected override void OnHandleDestroyed(EventArgs e)
     {
         try { base.OnHandleDestroyed(e); }
@@ -21923,12 +22303,13 @@ function Draw-MainSavesGlyph ($g, [single]$cx, [single]$cy, $col, [string]$Kind,
 }
 
 function New-MainSavesIconBitmap ([string]$Kind) {
+    # Холст 20x20 (рисуется 1:1): глифы тех же размеров, что на кнопках окна библиотеки (лупа и лоток 16 px, возврат 0.86).
     $bmp = New-Object System.Drawing.Bitmap(20, 20)
     $gr = [System.Drawing.Graphics]::FromImage($bmp)
     try {
-        if ($Kind -eq 'restore') { Draw-LibsUndoGlyph $gr ([single]10) ([single]10) $steamUi.Text ([single]0.78) }
-        elseif ($Kind -eq 'scan') { Draw-MainSavesGlyph $gr ([single]10) ([single]10) $steamUi.Text 'scan' ([single]0.85) }
-        else { Draw-MainSavesGlyph $gr ([single]10) ([single]10) $steamUi.Text 'backup' ([single]0.85) }
+        if ($Kind -eq 'restore') { Draw-LibsUndoGlyph $gr ([single]10) ([single]10) $steamUi.Text ([single]0.86) }
+        elseif ($Kind -eq 'scan') { Draw-MainSavesGlyph $gr ([single]10) ([single]10) $steamUi.Text 'scan16' ([single]1) }
+        else { Draw-MainSavesGlyph $gr ([single]10) ([single]10) $steamUi.Text 'backup16' ([single]1) }
     } finally { $gr.Dispose() }
     return $bmp
 }
@@ -22262,6 +22643,7 @@ function Set-MainSavesModeCore ([string]$Mode) {
     # после операций): раньше каждый выбор значка заново считал все строки обеих панелей.
     if ([string]$script:mainSavesMode -eq $Mode) { $Mode = '' }   # повторное нажатие на выбранный вариант снимает выбор
     if ($Mode -ne '' -and [bool]$script:mainAddMode) { try { Set-MainAddModeCore $false } catch {} }   # сохранения вытесняют режим добавления
+    if ($Mode -ne '' -and [bool]$script:mainRemoveMode) { try { Set-MainRemoveModeCore $false } catch {} }   # ...и режим удаления
     $script:mainSavesMode = $Mode
     if ($Mode -ne '') { $script:mainLibsMode = '' }                # нижняя кнопка одна: выбор сохранений снимает выбор апскейлеров
     if ($Mode -ne '') { Clear-MainCollectionSelection }   # выбор сохранений вытесняет выбор коллекций
@@ -22504,7 +22886,7 @@ function Invoke-MainSavesOperation ([string]$Mode, $OnlyGames = $null) {
                     if ($null -ne (Get-SaveDefined $gp.Name $gp.SteamAppId)) {
                         # Сохранения уже определены вручную (детектор) — выбор пользователя не трогаем.
                         $cSkip++
-                        [void]$repRows.Add([PSCustomObject]@{ Status = 'same'; Name = $nm; Details = (T 'save_scan_already') })
+                        [void]$repRows.Add([PSCustomObject]@{ Status = 'same'; Name = $nm; Details = (T 'save_scan_already'); GP = $gp; Defined = $true })
                     } else {
                         $extra = @()
                         try {
@@ -22549,15 +22931,9 @@ function Invoke-MainSavesOperation ([string]$Mode, $OnlyGames = $null) {
                                 # Определённые сохранения хранят только пути к файлам: ключи реестра выпали бы из бэкапа, поэтому не записываем.
                                 $cSkip++
                                 [void]$repRows.Add([PSCustomObject]@{ Status = 'same'; Name = $nm; Details = ((T 'save_scan_noreg') + ' — ' + $det) })
-                            } elseif ($roots.Count -gt 1) {
-                                # Несколько мест сохранений: автоматически не записываем — пользователь отметит нужные галочками.
-                                [void]$pendingPick.Add([PSCustomObject]@{ Name = $nm; GP = $gp; Roots = @($roots) })
-                            } elseif (Set-SaveDefined $gp.Name $gp.SteamAppId ([string[]]@($roots | ForEach-Object { [string]$_.Path })) -Origins (New-SaveOriginMap $roots)) {
-                                $cRec++
-                                [void]$repRows.Add([PSCustomObject]@{ Status = 'ok'; Name = $nm; Details = $det })
                             } else {
-                                $cFail++
-                                [void]$repRows.Add([PSCustomObject]@{ Status = 'fail'; Name = $nm; Details = 'defined_saves.json' })
+                                # Найденные папки (одна или несколько) показываются в общем окне результатов: пользователь снимает галочки с лишних, запоминается только отмеченное.
+                                [void]$pendingPick.Add([PSCustomObject]@{ Name = $nm; GP = $gp; Roots = @($roots) })
                             }
                         }
                     }
@@ -22608,51 +22984,15 @@ function Invoke-MainSavesOperation ([string]$Mode, $OnlyGames = $null) {
         try { Update-MainLibraryButtonState } catch {}
     }
 
-    # Поиск: игры с несколькими найденными местами сохранений - ОДНО окно со всеми играми (галочками).
-    # «Принять» — запоминаются отмеченные места (игра без отметок пропускается); «Пропустить все» — ничего не запоминается.
-    if ($isScan -and $pendingPick.Count -gt 0) {
-        $groups = New-Object System.Collections.ArrayList
-        foreach ($pp in $pendingPick) {
-            [void]$groups.Add([PSCustomObject]@{ Name = [string]$pp.Name; Cands = @(New-SaveDetectorCandidatesFromRoots $pp.Roots) })
-        }
-        $pick = $null
-        try { $pick = Show-SaveDetectorMultiPicker -Owner $form -Groups @($groups) } catch { $pick = $null }
-        for ($gi = 0; $gi -lt $pendingPick.Count; $gi++) {
-            $pp = $pendingPick[$gi]
-            $paths = @()
-            if ($null -ne $pick -and [string]$pick.Action -eq 'use' -and $pick.Chosen.ContainsKey($gi)) { $paths = @($pick.Chosen[$gi]) }
-            if ($paths.Count -eq 0) {
-                $cSkip++
-                [void]$repRows.Add([PSCustomObject]@{ Status = 'same'; Name = $pp.Name; Details = (T 'save_scan_pick_skipped') })
-                continue
-            }
-            try {
-                $chosen = @($pp.Roots | Where-Object { $paths -contains [string]$_.Path })
-                $nFiles = 0
-                $srcs = New-Object System.Collections.ArrayList
-                foreach ($rt in $chosen) {
-                    $nFiles += @($rt.Files).Count
-                    $sn = $(if ([string]$rt.Source -eq 'manifest') { 'Ludusavi' } else { [string]$rt.Label })
-                    if (-not [string]::IsNullOrWhiteSpace($sn) -and -not $srcs.Contains($sn)) { [void]$srcs.Add($sn) }
-                }
-                $det = (T 'save_row_files' @($nFiles))
-                if ($srcs.Count -gt 0) { $det += (' — ' + ((@($srcs | Select-Object -First 3)) -join ', ')) }
-                $det += (' — ' + [string]$paths[0])
-                if ($paths.Count -gt 1) { $det += (' (+' + ($paths.Count - 1) + ')') }
-                if (Set-SaveDefined $pp.GP.Name $pp.GP.SteamAppId ([string[]]$paths) -Origins (New-SaveOriginMap $chosen)) {
-                    $cRec++
-                    [void]$repRows.Add([PSCustomObject]@{ Status = 'ok'; Name = $pp.Name; Details = $det })
-                } else {
-                    $cFail++
-                    [void]$repRows.Add([PSCustomObject]@{ Status = 'fail'; Name = $pp.Name; Details = 'defined_saves.json' })
-                }
-            } catch {
-                $cFail++
-                [void]$repRows.Add([PSCustomObject]@{ Status = 'fail'; Name = $pp.Name; Details = [string]$_.Exception.Message })
-            }
-        }
+    # Поиск: одно окно результатов (сводка + все игры; у игр с найденными папками раскрывающиеся списки с галочками).
+    # «Принять» запоминает отмеченные папки, «Пропустить все» ничего не запоминает.
+    if ($isScan) {
+        $cntS = @{ Rec = $cRec; Skip = $cSkip; None = $cNone; NoYet = $cNoYet; Fail = $cFail }
+        try { Show-SaveScanResults -Owner $form -PendingPick $pendingPick -RepRows $repRows -Cnt $cntS -WasCancelled $wasCancelled -Games $games } catch { try { Write-LauncherLog ('mainSaves results: ' + $_.Exception.Message) } catch {} }
+        $cRec = [int]$cntS.Rec; $cSkip = [int]$cntS.Skip; $cFail = [int]$cntS.Fail
     }
 
+    if (-not $isScan) {
     $lines = New-Object System.Collections.Generic.List[string]
     if ($isScan) {
         [void]$lines.Add((T 'save_scan_recorded' @($cRec)))
@@ -22677,6 +23017,7 @@ function Invoke-MainSavesOperation ([string]$Mode, $OnlyGames = $null) {
         Show-LibActionReport -Owner $form -SummaryLines $lines.ToArray() -Rows $repRows.ToArray() -Icon $icon -StatusLabels $labels
     } catch {
         try { Show-AppMessageBox($form, ($lines -join "`n"), $global:appTitle, [System.Windows.Forms.MessageBoxButtons]::OK, $icon) | Out-Null } catch {}
+    }
     }
     # Операция завершена (или отменена) - отметки своё дело сделали, снимаем их и обновляем списки.
     try { $global:checkedC.Clear(); $global:checkedD.Clear(); Refresh-Panels } catch {}
@@ -22722,6 +23063,7 @@ function Update-LibCollItemVisual ($item) {
 # Карточка: Sel — выбрано сейчас, Init — было задано игре. «Без категории» отмечено, пока не выбрана ни одна коллекция;
 # у уже добавленной игры без коллекций оно считается «заданным раньше».
 function Update-CardCollMenuVisuals ($cardColl, $menu) {
+    Update-MenuGuardTick   # каждый выбор пункта продлевает защиту от клика насквозь (см. Test-MenuClickGuard)
     $sel = @{}; foreach ($x in @($cardColl.Sel)) { $sel[[string]$x] = $true }
     $ini = @{}; foreach ($x in @($cardColl.Init)) { $ini[[string]$x] = $true }
     $touchedK = @{}
@@ -23830,6 +24172,7 @@ function Show-MainCollEditorMenu {
         })
         if ($scrollRows.Count -gt 0) { Enable-MenuWheelScroll $menu 18 $scrollRows }
         $script:mainCollEditorHotTimer.Start()
+        Attach-MenuClickEater $menu
         $menu.Show($btnMainColl, (New-Object System.Drawing.Point(($btnMainColl.Width + 2), 0)), [System.Windows.Forms.ToolStripDropDownDirection]::BelowRight)
         Update-MainCollButtonLook
     } catch {
@@ -23987,6 +24330,7 @@ $btnMainColl.Add_Click({
             Enable-MenuWheelScroll $cmenu 18 $null $mcH
         } catch {}
         $script:mainCollMenuCtl = $cmenu
+        Attach-MenuClickEater $cmenu
         $cmenu.Show($btnMainColl, (New-Object System.Drawing.Point(($btnMainColl.Width + 2), 0)), [System.Windows.Forms.ToolStripDropDownDirection]::BelowRight)
         try { Update-MainCollButtonLook } catch {}   # пока список открыт, кнопка подсвечена синим
     } catch {
@@ -25764,6 +26108,7 @@ $btnSwapEmuMain.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
 $btnSwapEmuMain.Cursor = [System.Windows.Forms.Cursors]::Hand
 $btnSwapEmuMain.Visible = $false
 $script:steamSwapButtonIcon = $null
+$script:steamSwapParentIcon = $null   # значок кнопки режима ROMs / Wrappers: рисуется перед значком эмулятора / враппера
 $pnlBatchActions.Controls.Add($btnSwapEmuMain)
 
 # «Сменить коллекции (N)» — на том же месте. Появляется, когда отмечены только уже добавленные игры и в списке коллекций
@@ -25790,7 +26135,7 @@ $collIconG = [System.Drawing.Graphics]::FromImage($script:collButtonIcon)
 try {
     $collIconBr = New-Object System.Drawing.SolidBrush($steamUi.Text)
     try {
-        foreach ($cp in @(@(1,1), @(11,1), @(1,11), @(11,11))) { $collIconG.FillRectangle($collIconBr, [int]$cp[0], [int]$cp[1], 8, 8) }
+        foreach ($cp in @(@(2,2), @(11,2), @(2,11), @(11,11))) { $collIconG.FillRectangle($collIconBr, [int]$cp[0], [int]$cp[1], 7, 7) }   # как в окне библиотеки: клетка 7, зазор 2
     } finally { $collIconBr.Dispose() }
 } finally { $collIconG.Dispose() }
 $pnlBatchActions.Controls.Add($btnApplyColl)
@@ -25828,15 +26173,26 @@ $btnApplyFrames.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
 $btnApplyFrames.Cursor = [System.Windows.Forms.Cursors]::Hand
 $btnApplyFrames.TabStop = $false
 $btnApplyFrames.Visible = $false
-# Значок рамок (рамка с картинкой внутри, как на кнопке «Рамки обложек»), 20x20.
+# Значок рамок: тот же рисунок, что на кнопке «Рамки обложек» между панелями (Draw-FrameButtonGlyphPx 20 5 0.9), 20x20.
 $script:framesButtonIcon = New-Object System.Drawing.Bitmap(20, 20)
 $framesIconG = [System.Drawing.Graphics]::FromImage($script:framesButtonIcon)
 try {
-    $framesIconPn = New-Object System.Drawing.Pen($steamUi.Text, 2)
+    # Тот же значок, что на кнопке рамок в окне библиотеки (Invoke-EditorDrawIcon 'coverframe', сетка 20x20, 16 px по габариту).
+    $framesIconG.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $framesIconG.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::None
+    $framesIconBr = New-Object System.Drawing.SolidBrush($steamUi.Text)
     try {
-        $framesIconG.DrawRectangle($framesIconPn, 2, 1, 15, 17)
-        $framesIconG.DrawRectangle($framesIconPn, 6, 5, 7, 9)
-    } finally { $framesIconPn.Dispose() }
+        foreach ($fc in @(
+            @(2.8,2.0, 17.2,2.0, 13.2,6.0, 6.8,6.0),
+            @(2.0,2.8, 6.0,6.8, 6.0,13.2, 2.0,17.2),
+            @(18.0,2.8, 18.0,17.2, 14.0,13.2, 14.0,6.8),
+            @(2.8,18.0, 6.8,14.0, 13.2,14.0, 17.2,18.0))) {
+            $fpts = [System.Drawing.PointF[]]@(
+                [System.Drawing.PointF]::new([single]$fc[0], [single]$fc[1]), [System.Drawing.PointF]::new([single]$fc[2], [single]$fc[3]),
+                [System.Drawing.PointF]::new([single]$fc[4], [single]$fc[5]), [System.Drawing.PointF]::new([single]$fc[6], [single]$fc[7]))
+            $framesIconG.FillPolygon($framesIconBr, $fpts)
+        }
+    } finally { $framesIconBr.Dispose() }
 } finally { $framesIconG.Dispose() }
 $pnlBatchActions.Controls.Add($btnApplyFrames)
 $btnApplyFrames.Add_Click({
@@ -25884,7 +26240,7 @@ $script:libsApplyIcon = $script:libsUpdButtonIcon
 try {
     $script:libsParentButtonIcon = New-Object System.Drawing.Bitmap(20, 20)
     $lpG = [System.Drawing.Graphics]::FromImage($script:libsParentButtonIcon)
-    try { Draw-LibsGlyph $lpG ([single]10) ([single]10) $steamUi.Text ([single]19) } finally { $lpG.Dispose() }
+    try { Draw-LibsGlyph $lpG ([single]10) ([single]10) $steamUi.Text ([single]16) } finally { $lpG.Dispose() }
 } catch { $script:libsParentButtonIcon = $null }
 $pnlBatchActions.Controls.Add($btnApplyLibs)
 $btnApplyLibs.Add_Click({
@@ -25924,9 +26280,54 @@ $script:savesApplyIcon = $script:savesBackupButtonIcon
 try {
     $script:savesParentButtonIcon = New-Object System.Drawing.Bitmap(20, 20)
     $spG = [System.Drawing.Graphics]::FromImage($script:savesParentButtonIcon)
-    try { Draw-MainSavesGlyph $spG ([single]10) ([single]10) $steamUi.Text 'saves' ([single]1.0) } finally { $spG.Dispose() }
+    try { Draw-MainSavesGlyph $spG ([single]10) ([single]10) $steamUi.Text 'saves16' ([single]1.0) } finally { $spG.Dispose() }
 } catch { $script:savesParentButtonIcon = $null }
 $pnlBatchActions.Controls.Add($btnApplySaves)
+
+# «Удалить из библиотеки (N)» - на том же месте. Появляется в режиме удаления (корзина между панелями при пустых отметках, см. Update-MainLibraryButtonState).
+$btnRemoveFromSteam = New-Object System.Windows.Forms.Button
+$btnRemoveFromSteam.Tag = ''
+$btnRemoveFromSteam.Text = ''
+$btnRemoveFromSteam.Location = New-Object System.Drawing.Point(260, 0)
+$btnRemoveFromSteam.Size = New-Object System.Drawing.Size(520, 42)
+$btnRemoveFromSteam.FlatStyle = "Flat"
+$btnRemoveFromSteam.FlatAppearance.BorderColor = $steamUi.Accent2
+$btnRemoveFromSteam.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(35,78,106)
+$btnRemoveFromSteam.BackColor = [System.Drawing.Color]::FromArgb(25,55,75)
+$btnRemoveFromSteam.ForeColor = $steamUi.Text
+$btnRemoveFromSteam.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 10.5)
+$btnRemoveFromSteam.Image = $null
+$btnRemoveFromSteam.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
+$btnRemoveFromSteam.Cursor = [System.Windows.Forms.Cursors]::Hand
+$btnRemoveFromSteam.TabStop = $false
+$btnRemoveFromSteam.Visible = $false
+# Значок корзины 20x20 - тот же рисунок, что на кнопке между панелями.
+try {
+    $script:removeButtonIcon = New-Object System.Drawing.Bitmap(20, 20)
+    $rbG = [System.Drawing.Graphics]::FromImage($script:removeButtonIcon)
+    $rbPen = $null
+    try {
+        $rbG.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $rbPen = New-Object System.Drawing.Pen($steamUi.Text, 2.0)
+        $rbPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+        $rbPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+        $rbPen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+        # Тот же рисунок и размер, что у корзины в окне библиотеки: вокруг центра, масштаб 0.9.
+        $rbG.TranslateTransform([single]10, [single]10)
+        $rbG.ScaleTransform([single]0.9, [single]0.9)
+        $rbG.DrawLine($rbPen, -9, -6, 9, -6)
+        $rbG.DrawLine($rbPen, -3, -6, -3, -9)
+        $rbG.DrawLine($rbPen, -3, -9, 3, -9)
+        $rbG.DrawLine($rbPen, 3, -9, 3, -6)
+        $rbG.DrawLine($rbPen, -7, -3, -6, 9)
+        $rbG.DrawLine($rbPen, -6, 9, 6, 9)
+        $rbG.DrawLine($rbPen, 6, 9, 7, -3)
+        $rbG.DrawLine($rbPen, [single]-2.5, 0, [single]-2.5, 6)
+        $rbG.DrawLine($rbPen, [single]2.5, 0, [single]2.5, 6)
+    } finally { if ($null -ne $rbPen) { $rbPen.Dispose() }; $rbG.Dispose() }
+} catch { $script:removeButtonIcon = $null }
+$pnlBatchActions.Controls.Add($btnRemoveFromSteam)
+
 $btnApplySaves.Add_Click({
     try {
         if (-not $script:mainSavesBusy -and ($script:moveInProgress -or $script:batchInProgress -or $script:smartBatchActive)) { return }
@@ -26055,6 +26456,7 @@ $pnlBatchActions.Add_Resize({
         $btnApplyFrames.Left = [int](($pnlBatchActions.ClientSize.Width - $btnApplyFrames.Width) / 2)
         $btnApplyLibs.Left = [int](($pnlBatchActions.ClientSize.Width - $btnApplyLibs.Width) / 2)
         $btnApplySaves.Left = [int](($pnlBatchActions.ClientSize.Width - $btnApplySaves.Width) / 2)
+        $btnRemoveFromSteam.Left = [int](($pnlBatchActions.ClientSize.Width - $btnRemoveFromSteam.Width) / 2)
         $btnSettings.Left = $pnlBatchActions.ClientSize.Width - $btnSettings.Width
         $btnRestartSteam.Left = [int](($pnlBatchActions.ClientSize.Width - $btnRestartSteam.Width) / 2)
     } catch {}
@@ -26082,6 +26484,7 @@ function Save-Configuration {
             "autoUpdateUpscalers=$($global:autoUpdateUpscalers)",
             "steamRestartMode=$($global:steamRestartMode)",
             "startupOpen=$($global:startupOpen)",
+            "startupLastView=$($global:startupLastView)",
             "steamApiKey=$($global:steamApiKey)",
             "backupFolderPath=$($global:backupFolderPath)",
             "saveBackupFolderPath=$($global:saveBackupFolderPath)",
@@ -26208,6 +26611,63 @@ function Get-WrapperRevertIconBitmap {
         } finally { $pn.Dispose() }
     } finally { $gr.Dispose() }
     $script:wrapperRevertIconBmp = $bmp
+    return $bmp
+}
+
+# Значок кнопок режимов между панелями («ROMs» - геймпад, «Wrappers» - круг в квадрате) для нижней кнопки «Сменить эмулятор / враппер»:
+# рисуется перед значком самого эмулятора / враппера. Те же рисунки и размеры, что в Paint-MainModeIcon (глиф 22 px), холст 22x22, Tag 'native'.
+function Get-MainModeParentIconBitmap([string]$Kind) {
+    $key = $(if ($Kind -eq 'wrap') { 'wrap' } else { 'emu' })
+    if ($null -eq $script:mainModeParentIcons) { $script:mainModeParentIcons = @{} }
+    $cached = $script:mainModeParentIcons[$key]
+    if ($null -ne $cached) { return $cached }
+    # Размеры как у значков кнопок в окне библиотеки (они чуть меньше, чем на кнопках между панелями): геймпад - маска шириной 18 px,
+    # враппер - кружок 8 px в квадратной рамке 16x16 толщиной 2 px. Холст 20x20 (рисуется 1:1), глиф по центру.
+    $col = $steamUi.Text
+    $bmp = New-Object System.Drawing.Bitmap(20, 20)
+    if ($key -eq 'emu') {
+        $tmpB = New-Object System.Drawing.Bitmap(30, 30)
+        $gr = [System.Drawing.Graphics]::FromImage($tmpB)
+        $done = $false
+        try {
+            $gr.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+            $gr.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+            try { $done = [bool](Draw-EmuGlyphPixel $gr 30 30 $col 18) } catch { $done = $false }   # как в окне библиотеки: кнопка 30x30, маска 18 px
+            if (-not $done) {
+                $pn = New-Object System.Drawing.Pen($col, 1.4)
+                try {
+                    $pn.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+                    $pn.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+                    $gr.DrawEllipse($pn, 7, 12, 16, 9)
+                    $gr.DrawLine($pn, 11, 12, 11, 9)
+                    $gr.DrawLine($pn, 19, 12, 19, 9)
+                    $gr.DrawLine($pn, 9, 21, 7, 24)
+                    $gr.DrawLine($pn, 21, 21, 23, 24)
+                } finally { $pn.Dispose() }
+            }
+        } finally { $gr.Dispose() }
+        $gb = [System.Drawing.Graphics]::FromImage($bmp)
+        try { $gb.DrawImage($tmpB, (New-Object System.Drawing.Rectangle(0, 0, 20, 20)), 5, 5, 20, 20, [System.Drawing.GraphicsUnit]::Pixel) } finally { $gb.Dispose(); $tmpB.Dispose() }
+    } else {
+        # Рисунок и координаты 1:1 из кнопки «Враппер» окна библиотеки (холст 30x30, как кнопка: кружок 8 в точной середине, рамка 16 толщиной 2),
+        # затем вырезается центральный квадрат 20x20 - положение кружка внутри рамки не смещается.
+        $tmpW = New-Object System.Drawing.Bitmap(30, 30)
+        $gr = [System.Drawing.Graphics]::FromImage($tmpW)
+        $br = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+        try {
+            $gr.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+            $gr.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+            $gr.FillEllipse($br, [single]11, [single]11, [single]8, [single]8)
+            $gr.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::None
+            $gr.FillRectangle($br, 7, 7, 16, 2)
+            $gr.FillRectangle($br, 7, 21, 16, 2)
+            $gr.FillRectangle($br, 7, 9, 2, 12)
+            $gr.FillRectangle($br, 21, 9, 2, 12)
+        } finally { $br.Dispose(); $gr.Dispose() }
+        $gb = [System.Drawing.Graphics]::FromImage($bmp)
+        try { $gb.DrawImage($tmpW, (New-Object System.Drawing.Rectangle(0, 0, 20, 20)), 5, 5, 20, 20, [System.Drawing.GraphicsUnit]::Pixel) } finally { $gb.Dispose(); $tmpW.Dispose() }
+    }
+    $script:mainModeParentIcons[$key] = $bmp
     return $bmp
 }
 
@@ -27457,6 +27917,8 @@ function Apply-PanelView ([string]$source, [string[]]$forceSelectedNames = $null
     }
     # Режим добавления: в панелях остаются только игры, которых ещё нет в библиотеке Steam.
     if ([bool]$script:mainAddMode) { $view = @($view | Where-Object { -not (Test-PanelItemInLibrary $_.Name $_.Path) }) }
+    # Режим удаления: остаются только игры из библиотеки, которые корзина умеет убирать (лицензионные игры Steam скрыты).
+    if ([bool]$script:mainRemoveMode) { $view = @($view | Where-Object { (Test-PanelItemInLibrary $_.Name $_.Path) -and -not (Test-PanelPathIsSteamApp ([string]$_.Path)) }) }
     # Режимы апскейлеров/сохранений: убираем игры, с которыми действие ничего не сделает (в «Поиске» сохранений видны все).
     $rfKind = Get-MainRowFilterKind
     if ($rfKind -ne '') { $view = @($view | Where-Object { -not (Test-MainRowHiddenByMode $rfKind ([string]$_.Name) ([string]$_.Path)) }) }
@@ -29597,10 +30059,12 @@ function Invoke-MainRemoveFromLibrary ($Games = $null, [bool]$DeleteFiles = $fal
         } else {
             $ask = (T 'lib_remove_confirm' @($gameNames.Count)).Replace('\n', "`n")
         }
-        # При удалении файлов с диска - тревожный красный значок (17), иначе обычное предупреждение.
-        $askIcon = $(if ($DeleteFiles) { 17 } else { [int][System.Windows.Forms.MessageBoxIcon]::Warning })
-        $ans = Show-AppMessageBox($form, $ask, $global:appTitle, [System.Windows.Forms.MessageBoxButtons]::YesNo, $askIcon)
-        if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+        # Подтверждение спрашиваем только при полном удалении с диска (Shift): тревожный красный значок (17).
+        # Простое удаление из библиотеки (файлы на диске не затрагиваются) выполняется сразу, без вопроса.
+        if ($DeleteFiles) {
+            $ans = Show-AppMessageBox($form, $ask, $global:appTitle, [System.Windows.Forms.MessageBoxButtons]::YesNo, 17)
+            if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+        }
 
         # Деинсталляторы игр: запускаем по очереди и ждём, пока пользователь завершит удаление. Игры, у которых удаление
         # не завершено (отмена, ошибка запуска), остаются в библиотеке и их файлы не трогаются.
@@ -29728,7 +30192,11 @@ function Invoke-MainRemoveFromLibrary ($Games = $null, [bool]$DeleteFiles = $fal
         if ($explicitGames) {
             # Одна игра из контекстного меню: снимаем галочки только у удалённых, остальные отметки не трогаем.
             foreach ($cg in $checked) { try { if ([string]$cg.Source -eq 'C') { $global:checkedC.Remove([string]$cg.Name) } else { $global:checkedD.Remove([string]$cg.Name) } } catch {} }
-        } else { try { $global:checkedC.Clear(); $global:checkedD.Clear() } catch {} }
+        } else {
+            try { $global:checkedC.Clear(); $global:checkedD.Clear() } catch {}
+            # Удаление отработало - режим удаления заканчивается (панели перестроит Refresh-Panels ниже).
+            try { Set-MainRemoveModeCore $false $false } catch {}
+        }
         try { Refresh-Panels } catch {}
         try { if ($null -ne $rmRes -and [int]$rmRes.Done -gt 0) { $script:libLauncherCollDefault = @{}; $script:libLauncherCollByGame = @{}; $script:libLauncherCollSession = @{}; $script:libLauncherCollFresh = $false } } catch {}
         $lines = New-Object System.Collections.Generic.List[string]
@@ -32556,6 +33024,7 @@ function Set-PickMenuChoice($Item) {
             if ($null -ne $xt.PSObject.Properties['Pick'] -and [bool]$xt.Pick) {
                 $x.Text = [string]$xt.BaseText
                 $mode = 'empty'; if ([object]::ReferenceEquals($x, $Item)) { $mode = 'solid' }
+                try { if ($null -ne $xt.PSObject.Properties['Single'] -and [bool]$xt.Single) { $mode = 'none'; if ([object]::ReferenceEquals($x, $Item)) { $mode = 'mark' } } } catch {}
                 Set-SCMenuCheckVisual $x $mode
             } elseif ($null -ne $xt.PSObject.Properties['IsApply'] -and [bool]$xt.IsApply) {
                 $xt.Pending = $Item.Tag
@@ -32680,7 +33149,7 @@ function Show-BulkFrameMenu {
             $mi = New-Object System.Windows.Forms.ToolStripMenuItem
             $mi.AccessibleName = $text
             $mi.BackColor = $bg; $mi.ForeColor = $steamUi.Text
-            $mi.Tag = [PSCustomObject]@{ Pick = $WithApply; BaseText = $text.Replace('&', '&&'); Sel = $sel; Targets = $targets; Owner = $Owner; Done = $OnDone; OnSelect = $OnSelect }
+            $mi.Tag = [PSCustomObject]@{ Pick = $WithApply; Single = ($WithApply -and $totalM -eq 1 -and $Preselect -eq ''); BaseText = $text.Replace('&', '&&'); Sel = $sel; Targets = $targets; Owner = $Owner; Done = $OnDone; OnSelect = $OnSelect }
             $nM = 0
             foreach ($stM in $statesM) { if (Test-BulkOptionMatches $sel $stM) { $nM++ } }
             $shown = $text.Replace('&', '&&')
@@ -32697,6 +33166,8 @@ function Show-BulkFrameMenu {
             # Меню без «Применить» (главное окно): при одной игре или уже выбранном варианте выбор одиночный - «птичка» без пустых квадратов.
             # В меню с «Применить» оставлено как есть: его клик перерисовывает пункты через Set-PickMenuChoice.
             if (-not $WithApply -and ($Preselect -ne '' -or $totalM -eq 1)) { $mode = $(if ($mode -eq 'empty') { 'none' } else { 'mark' }) }
+            # Меню с «Применить» (окно библиотеки) и одна игра: тоже одиночный выбор; клик перерисовывает пункты через Set-PickMenuChoice (признак Single).
+            if ($WithApply -and $totalM -eq 1 -and $Preselect -eq '') { $mode = $(if ($mode -eq 'empty') { 'none' } else { 'mark' }) }
             Set-SCMenuCheckVisual $mi $mode
             if ($WithApply) {
                 $mi.Add_Click({
@@ -32762,6 +33233,7 @@ function Show-BulkFrameMenu {
         }
         try { if ($null -ne $Anchor) { $Anchor.Tag = 'on'; $Anchor.FlatAppearance.BorderColor = $steamUi.Accent2; $Anchor.Invalidate(); $Anchor.Update() } } catch {}
         # Контекстное меню: точка курсора. Главное окно ($WithApply = $false): справа от кнопки. Библиотека: под кнопкой.
+        Attach-MenuClickEater $menu
         if ($null -ne $AtPoint) {
             $menu.Show([System.Drawing.Point]$AtPoint)
         } elseif ($null -eq $Anchor) {
@@ -47413,6 +47885,8 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
                 $wv.Focus()
             } catch {}
         })
+        # Список не уже своей кнопки.
+        try { $menu.MinimumSize = New-Object System.Drawing.Size([int]$btn.Width, 0) } catch {}
         $menu.Show($btn, (New-Object System.Drawing.Point(0, $btn.Height)))
     }
 
@@ -47445,6 +47919,7 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
         try {
             if ([string]$st.MenuKind -eq 'Sort' -and ([datetime]::Now - [datetime]$st.MenuClosedAt).TotalMilliseconds -lt 400) { $st.MenuKind = ''; return }
             foreach ($smItem in @($sortMenu.Items)) { $smItem.Checked = ([string]$smItem.Tag -eq [string]$st.SortMode) }
+            try { $sortMenu.MinimumSize = New-Object System.Drawing.Size([int]$btnSort.Width, 0) } catch {}   # не уже своей кнопки
             $sortMenu.Show($btnSort, (New-Object System.Drawing.Point(0, $btnSort.Height)))
         } catch {}
     })
@@ -48768,6 +49243,7 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
     $btnSort.Add_Click({
         try {
             foreach($smItem in @($sortMenu.Items)){ $smItem.Checked=([string]$smItem.Tag -eq [string]$dialogState.SortMode) }
+            try { $sortMenu.MinimumSize=New-Object System.Drawing.Size([int]$btnSort.Width,0) } catch {}   # не уже своей кнопки
             $sortMenu.Show($btnSort,(New-Object System.Drawing.Point(0,$btnSort.Height)))
         } catch {}
     })
@@ -48960,6 +49436,7 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
                 if($dialogState.FilterDirty){ $dialogState.FilterDirty=$false; & $applyFilters }
             } catch {}
         })
+        try { $menu.MinimumSize=New-Object System.Drawing.Size([int]$btn.Width,0) } catch {}   # не уже своей кнопки
         $menu.Show($btn,(New-Object System.Drawing.Point(0,$btn.Height)))
     }
     $btnDim.Add_Click({ param($s,$ea) try { & $showFilterMenu $s 'Dim' } catch {} })
@@ -50716,7 +51193,7 @@ function Set-SteamButtonIcons {
         try {
             $dbFl = [System.Reflection.BindingFlags]::Instance -bor [System.Reflection.BindingFlags]::NonPublic
             $dbProp = [System.Windows.Forms.Control].GetProperty('DoubleBuffered', $dbFl)
-            foreach ($dbCtl in @($pnlBatchActions, $btnAddToSteam, $btnSteamLibrary, $btnSwapEmuMain, $btnRestartSteam, $btnApplyColl, $btnApplyFrames, $btnApplyLibs, $btnApplySaves)) {
+            foreach ($dbCtl in @($pnlBatchActions, $btnAddToSteam, $btnSteamLibrary, $btnSwapEmuMain, $btnRestartSteam, $btnApplyColl, $btnApplyFrames, $btnApplyLibs, $btnApplySaves, $btnRemoveFromSteam)) {
                 try { if ($null -ne $dbCtl) { $dbProp.SetValue($dbCtl, $true, $null) } } catch {}
             }
         } catch {}
@@ -50734,7 +51211,7 @@ $drawSteamButtonContent = {
         $btn = $sender
         $g = $e.Graphics
         $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::ClearTypeGridFit
-        $icon = if ($btn -eq $btnAddToSteam) { $script:steamAddButtonIcon } elseif ($btn -eq $btnSwapEmuMain) { $script:steamSwapButtonIcon } elseif ($btn -eq $btnApplyColl) { $(if ($script:applyAllMode) { $null } else { $script:collButtonIcon }) } elseif ($btn -eq $btnApplyFrames) { $script:framesButtonIcon } elseif ($btn -eq $btnApplyLibs) { $script:libsApplyIcon } elseif ($btn -eq $btnApplySaves) { $script:savesApplyIcon } else { $script:steamLibraryButtonIcon }
+        $icon = if ($btn -eq $btnAddToSteam) { $script:steamAddButtonIcon } elseif ($btn -eq $btnSwapEmuMain) { $script:steamSwapButtonIcon } elseif ($btn -eq $btnApplyColl) { $(if ($script:applyAllMode) { $null } else { $script:collButtonIcon }) } elseif ($btn -eq $btnApplyFrames) { $script:framesButtonIcon } elseif ($btn -eq $btnApplyLibs) { $script:libsApplyIcon } elseif ($btn -eq $btnApplySaves) { $script:savesApplyIcon } elseif ($btn -eq $btnRemoveFromSteam) { $script:removeButtonIcon } else { $script:steamLibraryButtonIcon }
         $text = [string]$btn.Tag
         if ([string]::IsNullOrWhiteSpace($text)) { return }
         if ($btn -eq $btnSteamLibrary -and $script:sizeCalcBtnSwapped) { $icon = $null }   # «Отменить подсчёт» — без значка Steam
@@ -50744,16 +51221,22 @@ $drawSteamButtonContent = {
         $plus = ($btn -eq $btnAddToSteam -and -not $script:batchInProgress)
         $mainText = $text
 
-        $plusBox = 16
+        $plusBox = 18   # меньше, чем на средней кнопке (22): вровень с остальными значками нижних кнопок
         $plusSize = if ($plus) { [System.Drawing.SizeF]::new($plusBox, $plusBox) } else { [System.Drawing.SizeF]::new(0,0) }
         $textSize = $g.MeasureString($mainText, $font)
         $gap1 = if ($icon) { 7 } else { 0 }
         $gap2 = if ($plus) { 8 } else { 0 }
-        $iconW = if ($icon) { 20 } else { 0 }
+        # Значки с Tag 'native' (действия «Библиотеки»/«Сохранения», холст 26x26) рисуются в своём размере, остальные - 20x20.
+        $icW = 20
+        try { if ($icon -and [string]$icon.Tag -eq 'native') { $icW = [int]$icon.Width } } catch {}
+        $iconW = if ($icon) { $icW } else { 0 }
         # Кнопки «... библиотеки» / «... сохранения»: перед значком действия рисуется значок основной (родительской) кнопки.
         $parentIcon = $null
-        if ($btn -eq $btnApplyLibs) { $parentIcon = $script:libsParentButtonIcon } elseif ($btn -eq $btnApplySaves) { $parentIcon = $script:savesParentButtonIcon }
-        $parentW = if ($parentIcon) { 20 + 5 } else { 0 }
+        if ($btn -eq $btnApplyLibs) { $parentIcon = $script:libsParentButtonIcon } elseif ($btn -eq $btnApplySaves) { $parentIcon = $script:savesParentButtonIcon } elseif ($btn -eq $btnSwapEmuMain) { $parentIcon = $script:steamSwapParentIcon }
+        # Родительский значок с Tag 'native' (значок кнопки режима ROMs / Wrappers, 22x22) рисуется в своём размере, остальные - 20x20.
+        $pIcW = 20
+        try { if ($parentIcon -and [string]$parentIcon.Tag -eq 'native') { $pIcW = [int]$parentIcon.Width } } catch {}
+        $parentW = if ($parentIcon) { $pIcW + 5 } else { 0 }
         # Кнопка библиотеки: [значок Steam] Библиотека / Импорт [значки всех лончеров из вкладок библиотеки].
         # Значки лончеров идут после текста; в режиме «Отменить подсчёт» (текст другой) их нет.
         $launcherIcons = @()
@@ -50775,12 +51258,12 @@ $drawSteamButtonContent = {
             $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
             if ($parentIcon) {
                 # Значок уже 20x20 - выводим 1:1 без интерполяции; больший исходник (значок Steam) уменьшаем качественно.
-                $g.InterpolationMode = $(if ($parentIcon.Width -eq 20 -and $parentIcon.Height -eq 20) { [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor } else { [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic })
-                $g.DrawImage($parentIcon, [int]$x, [int]$yIcon, 20, 20); $x += $parentW
+                $g.InterpolationMode = $(if ($parentIcon.Width -eq $pIcW -and $parentIcon.Height -eq $pIcW) { [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor } else { [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic })
+                $g.DrawImage($parentIcon, [int]$x, [int][Math]::Round(($btn.ClientSize.Height - $pIcW) / 2.0), $pIcW, $pIcW); $x += $parentW
             }
             if ($icon) {
-                $g.InterpolationMode = $(if ($icon.Width -eq 20 -and $icon.Height -eq 20) { [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor } else { [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic })
-                $g.DrawImage($icon, [int]$x, [int]$yIcon, 20, 20); $x += $iconW + $gap1
+                $g.InterpolationMode = $(if ($icon.Width -eq $icW -and $icon.Height -eq $icW) { [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor } else { [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic })
+                $g.DrawImage($icon, [int]$x, [int][Math]::Round(($btn.ClientSize.Height - $icW) / 2.0), $icW, $icW); $x += $iconW + $gap1
             }
             if ($plus) {
                 $yPlus = [float](($btn.ClientSize.Height - $plusBox) / 2.0)
@@ -50807,6 +51290,7 @@ $btnApplyColl.Add_Paint($drawSteamButtonContent)
 $btnApplyFrames.Add_Paint($drawSteamButtonContent)
 $btnApplyLibs.Add_Paint($drawSteamButtonContent)
 $btnApplySaves.Add_Paint($drawSteamButtonContent)
+$btnRemoveFromSteam.Add_Paint($drawSteamButtonContent)
 
 function Get-SteamGridDbSourceIconBitmap {
     try {
@@ -53064,6 +53548,69 @@ function Set-EditorEmulatorFrame([string]$KitId) {
     } catch {}
 }
 
+# Значок окна менеджера (эмуляторы / врапперы / рамки): тот же глиф, что на кнопке этого окна на панели библиотеки.
+# Kind: 'emu' | 'wrap' | 'frames'. Глиф рисуется светлым на прозрачном фоне (заголовок окна тёмный), результат кэшируется.
+$global:libBtnFormIcons = @{}
+function Get-LibButtonFormIcon([string]$Kind) {
+    if ($global:libBtnFormIcons.ContainsKey($Kind) -and $null -ne $global:libBtnFormIcons[$Kind]) { return $global:libBtnFormIcons[$Kind] }
+    $small = $null; $big = $null; $g = $null; $g2 = $null
+    try {
+        $S = 24
+        $small = New-Object System.Drawing.Bitmap($S, $S, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $g = [System.Drawing.Graphics]::FromImage($small)
+        $g.Clear([System.Drawing.Color]::Transparent)
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $col = [System.Drawing.Color]::FromArgb(255, 235, 238, 243)
+        if ($Kind -eq 'emu') {
+            $ok = $false
+            try { $ok = [bool](Draw-EmuGlyphPixel $g $S $S $col 18) } catch { $ok = $false }
+            if (-not $ok) { return $null }
+        } elseif ($Kind -eq 'wrap') {
+            # Как на кнопке враппера: сплошной круг в квадратной рамке.
+            $br = New-Object System.Drawing.SolidBrush($col)
+            try {
+                $dia = 8; $sq = 16; $t = 2
+                $g.FillEllipse($br, [single](($S - $dia) / 2), [single](($S - $dia) / 2), [single]$dia, [single]$dia)
+                $sx = [int](($S - $sq) / 2)
+                $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::None
+                $g.FillRectangle($br, $sx, $sx, $sq, $t)
+                $g.FillRectangle($br, $sx, ($sx + $sq - $t), $sq, $t)
+                $g.FillRectangle($br, $sx, ($sx + $t), $t, ($sq - 2 * $t))
+                $g.FillRectangle($br, ($sx + $sq - $t), ($sx + $t), $t, ($sq - 2 * $t))
+            } finally { $br.Dispose() }
+        } elseif ($Kind -eq 'frames') {
+            Invoke-EditorDrawIcon $g 'coverframe' $col (New-Object System.Drawing.Size($S, $S)) $false
+        } else { return $null }
+        # 32x32 с запасом: Windows сама уменьшит до размера заголовка (16 px при 100% масштабе).
+        $big = New-Object System.Drawing.Bitmap(32, 32, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $g2 = [System.Drawing.Graphics]::FromImage($big)
+        $g2.Clear([System.Drawing.Color]::Transparent)
+        $g2.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $g2.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $g2.DrawImage($small, 0, 0, 32, 32)
+        $ico = [System.Drawing.Icon]::FromHandle($big.GetHicon())
+        $global:libBtnFormIcons[$Kind] = $ico
+        return $ico
+    } catch { return $null } finally {
+        if ($null -ne $g2) { try { $g2.Dispose() } catch {} }
+        if ($null -ne $g) { try { $g.Dispose() } catch {} }
+        if ($null -ne $big) { try { $big.Dispose() } catch {} }
+        if ($null -ne $small) { try { $small.Dispose() } catch {} }
+    }
+}
+
+# Ставит значок в заголовок окна менеджера. У FixedDialog значка в заголовке нет, поэтому рамка окна - FixedSingle (размер тот же, кнопки сворачивания/разворачивания по-прежнему отключены).
+function Set-ManagerFormIcon($Form, [string]$Kind) {
+    try {
+        $ic = Get-LibButtonFormIcon $Kind
+        if ($null -eq $ic) { return }
+        $Form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedSingle
+        $Form.Icon = $ic
+        $Form.ShowIcon = $true
+    } catch {}
+}
+
 function Show-EditorFrameManagerDialog($owner) {
     $f = $null
     try {
@@ -53075,6 +53622,7 @@ function Show-EditorFrameManagerDialog($owner) {
             $btnMainFrames.Update()
         } catch {}
         $f = New-FramesDlgForm (Get-EditorFrameText 'frames_title' 'Рамки обложек') 640 430
+        Set-ManagerFormIcon $f 'frames'
         $pnl = New-Object System.Windows.Forms.Panel
         $pnl.Location = New-Object System.Drawing.Point(12, 12)
         $pnl.Size = New-Object System.Drawing.Size(616, 406)
@@ -53095,6 +53643,7 @@ function Show-EmulatorsManagerDialog($owner) {
     $f = $null
     try {
         $f = New-FramesDlgForm (T 'rom_popup_hdr') 760 430
+        Set-ManagerFormIcon $f 'emu'
         $pnl = New-Object System.Windows.Forms.Panel
         $pnl.Location = New-Object System.Drawing.Point(12, 12)
         $pnl.Size = New-Object System.Drawing.Size(736, 406)
@@ -53115,6 +53664,7 @@ function Show-WrappersManagerDialog($owner) {
     $f = $null
     try {
         $f = New-FramesDlgForm (T 'wrap_popup_hdr') 760 430
+        Set-ManagerFormIcon $f 'wrap'
         $pnl = New-Object System.Windows.Forms.Panel
         $pnl.Location = New-Object System.Drawing.Point(12, 12)
         $pnl.Size = New-Object System.Drawing.Size(736, 406)
@@ -53498,6 +54048,7 @@ function Initialize-SCContextChecklist {
 # или потеря активности окном закрывают меню. Щелчок по самой кнопке, открывшей меню, только закрывает его (сам щелчок гасится,
 # иначе кнопка тут же открыла бы меню снова).
 function Enable-MenuDismiss($Menu, $Group, $Button) {
+    Register-MenuGuard $Menu
     try {
         if (-not ('SCMenuDismiss' -as [type])) {
             Add-Type -ReferencedAssemblies @('System.Drawing','System.Windows.Forms') -TypeDefinition @'
@@ -53546,18 +54097,40 @@ public sealed class SCMenuDismiss : IMessageFilter
     private readonly Rectangle swallow;
     private readonly Form form;
     private bool done = false;
+    private bool armed = false;
+    // Щелчок мышью в окнах со встроенным браузером (WebView2) до перехватчика сообщений приложения не доходит: опрашиваем кнопки мыши сами.
+    // Меню закрывается, если кнопку нажали вне меню (и вне открытого подменю и кнопки, открывшей меню: её щелчок обрабатывает фильтр сообщений).
+    private void PollOutsideClick()
+    {
+        if (done) return;
+        try
+        {
+            if (root.IsDisposed || !root.Visible) { Finish(); return; }
+            if (Control.MouseButtons == MouseButtons.None) { armed = true; return; }
+            if (!armed) return;   // кнопка ещё удерживается с момента открытия меню
+            Point p = Control.MousePosition;
+            if (Inside(p)) return;
+            if (swallow.Contains(p)) return;
+            Finish();
+        }
+        catch { }
+    }
     private SCMenuDismiss(ToolStripDropDown r, ToolStripDropDownItem g, Rectangle s, Form f) { root = r; grp = g; swallow = s; form = f; }
     private bool Inside(Point p)
     {
-        if (root.Visible && root.Bounds.Contains(p)) return true;
+        if (root.Bounds.Contains(p)) return true;
         if (grp != null && grp.HasDropDownItems && grp.DropDown.Visible && grp.DropDown.Bounds.Contains(p)) return true;
         return false;
     }
-    private void Finish()
+    // Нажатие вне меню гасится вместе с отпусканием: первый щелчок только закрывает меню (как в библиотеке), действие кнопки/обложки не выполняется.
+    private bool eatUp = false;
+    private int eatUntil = 0;
+    private void Finish() { Finish(false); }
+    private void Finish(bool keepFilter)
     {
         if (done) return;
         done = true;
-        try { Application.RemoveMessageFilter(this); } catch { }
+        if (!keepFilter) { try { Application.RemoveMessageFilter(this); } catch { } }
         try { if (tipTimer != null) { tipTimer.Stop(); tipTimer.Dispose(); tipTimer = null; } } catch { }
         SweepTips(true);
         try { if (form != null) form.Deactivate -= OnDeactivate; } catch { }
@@ -53567,9 +54140,17 @@ public sealed class SCMenuDismiss : IMessageFilter
     private void OnDeactivate(object s, EventArgs e) { Finish(); }
     public bool PreFilterMessage(ref Message m)
     {
-        if (done) return false;
-        if (root.IsDisposed || !root.Visible) { Finish(); return false; }
         int msg = m.Msg;
+        if (done)
+        {
+            if (eatUp)
+            {
+                if (unchecked(Environment.TickCount - eatUntil) > 0) { eatUp = false; try { Application.RemoveMessageFilter(this); } catch { } return false; }
+                if (msg == 0x202 || msg == 0x205 || msg == 0x208) { eatUp = false; try { Application.RemoveMessageFilter(this); } catch { } return true; }
+            }
+            return false;
+        }
+        if (root.IsDisposed || !root.Visible) { Finish(); return false; }
         // Пока курсор над меню, движение и «зависание» мыши не доходят до окон под ним (превью, кнопки): иначе у них
         // срабатывают их обработчики и всплывают подсказки фонового интерфейса.
         if (msg == 0x200 || msg == 0x2A1)
@@ -53578,17 +54159,26 @@ public sealed class SCMenuDismiss : IMessageFilter
             {
                 bool own = (m.HWnd == root.Handle);
                 try { if (!own && grp != null && grp.DropDown.IsHandleCreated && m.HWnd == grp.DropDown.Handle) own = true; } catch { }
+                try { if (!own) { for (Control oc = Control.FromHandle(m.HWnd); oc != null; oc = oc.Parent) { if (oc is ToolStripDropDown) { own = true; break; } } } } catch { }
                 if (!own) return true;
             }
             return false;
         }
-        if (msg == 0x201 || msg == 0x204 || msg == 0x207 || msg == 0xA1 || msg == 0xA4 || msg == 0xA7)
+        if (msg == 0x201 || msg == 0x204 || msg == 0x207 || msg == 0x203 || msg == 0x206 || msg == 0x209)
         {
             Point p = Control.MousePosition;
             if (Inside(p)) return false;
-            bool sw = (msg == 0x201) && swallow.Contains(p);
+            // Клик в клиентской области любого окна программы: закрываем меню и гасим клик целиком (нажатие и отпускание).
+            eatUp = true; eatUntil = Environment.TickCount + 1500;
+            Finish(true);
+            return true;
+        }
+        if (msg == 0xA1 || msg == 0xA4 || msg == 0xA7)
+        {
+            // Клик по заголовку окна: меню закрывается, сам клик не гасится (перетаскивание окна работает).
+            if (Inside(Control.MousePosition)) return false;
             Finish();
-            return sw;
+            return false;
         }
         if (msg == 0x100 && (int)(long)m.WParam == 27) { Finish(); return true; }
         return false;
@@ -53600,7 +54190,7 @@ public sealed class SCMenuDismiss : IMessageFilter
         d.SweepTips(false);
         d.tipTimer = new Timer();
         d.tipTimer.Interval = 30;
-        d.tipTimer.Tick += delegate { d.SweepTips(false); };
+        d.tipTimer.Tick += delegate { d.SweepTips(false); d.PollOutsideClick(); };
         d.tipTimer.Start();
         if (f != null) f.Deactivate += d.OnDeactivate;
         r.Closed += delegate { d.Finish(); };
@@ -53618,6 +54208,51 @@ public sealed class SCMenuDismiss : IMessageFilter
                 $Menu.Add_Closed({ try { [SCToolTip]::Suppress = $false } catch {} })
             }
         } catch {}
+    } catch {}
+}
+
+# Единая защита всплывающих меню от «клика насквозь». Каждое меню регистрируется здесь (Attach-MenuClickEater для меню с автозакрытием,
+# Enable-MenuDismiss для меню с AutoClose = $false). Клики по встроенному браузеру WebView2 (превью hero, сетка библиотеки) обычные фильтры
+# сообщений не видят, поэтому места, куда они приходят, спрашивают Test-MenuClickGuard: он истинен, пока открыто любое
+# зарегистрированное меню и 0,7 секунды после его закрытия или выбора пункта (Update-MenuGuardTick).
+$script:menuGuardMenus = New-Object System.Collections.ArrayList
+$script:menuGuardTick = 0
+function Update-MenuGuardTick { try { $script:menuGuardTick = [Environment]::TickCount } catch {} }
+function Register-MenuGuard($Menu) {
+    try {
+        if ($null -eq $Menu) { return }
+        for ($gi = $script:menuGuardMenus.Count - 1; $gi -ge 0; $gi--) {
+            $gm = $script:menuGuardMenus[$gi]
+            if ($null -eq $gm -or $gm.IsDisposed) { $script:menuGuardMenus.RemoveAt($gi) }
+        }
+        if (-not $script:menuGuardMenus.Contains($Menu)) {
+            [void]$script:menuGuardMenus.Add($Menu)
+            $Menu.Add_Closed({ Update-MenuGuardTick })
+        }
+    } catch {}
+}
+function Test-MenuOpen {
+    try {
+        foreach ($gm in @($script:menuGuardMenus)) { if ($null -ne $gm -and -not $gm.IsDisposed -and $gm.Visible) { return $true } }
+    } catch {}
+    return $false
+}
+function Test-MenuClickGuard {
+    try {
+        if (Test-MenuOpen) { return $true }
+        $gt = [int]$script:menuGuardTick
+        if ($gt -ne 0) { $age = [Environment]::TickCount - $gt; if ($age -ge 0 -and $age -lt 700) { return $true } }
+    } catch {}
+    return $false
+}
+
+# Меню кнопок «Коллекции» и «Рамки», правоклик-меню игр: первый щелчок вне меню только закрывает его и не доходит до элемента
+# под курсором (фильтр LibMenuClickEater). Вызывается перед показом меню.
+function Attach-MenuClickEater($Menu) {
+    try {
+        if ($null -eq $Menu) { return }
+        Register-MenuGuard $Menu
+        if ($null -ne ('LibMenuClickEater' -as [type])) { [LibMenuClickEater]::Attach($Menu) }
     } catch {}
 }
 
@@ -58113,6 +58748,22 @@ function Get-SaveHeurExeNames ([string]$BaseDir) {
     return @($names)
 }
 
+# Другая часть той же серии: ключи различаются номером (beholder / beholder3, baldursgate / baldursgate3) или римской цифрой (… / …ii).
+# Такие папки не считаются «похожими по названию»: сохранения другой части игры не должны попадать в эту.
+function Test-SaveHeurSequelMismatch ([string]$A, [string]$B) {
+    try {
+        $da = (@([regex]::Matches($A, '\d+') | ForEach-Object { $_.Value }) -join ',')
+        $db = (@([regex]::Matches($B, '\d+') | ForEach-Object { $_.Value }) -join ',')
+        if ($da -ne $db) { return $true }
+        $sh = $A; $lo = $B
+        if ($A.Length -gt $B.Length) { $sh = $B; $lo = $A }
+        if ($lo.StartsWith($sh) -and $lo.Length -gt $sh.Length) {
+            if ($lo.Substring($sh.Length) -match '^(ii|iii|iv|vi|vii|viii|ix)$') { return $true }
+        }
+    } catch {}
+    return $false
+}
+
 # Основная функция. Возвращает элементы того же вида, что Find-GameSaveLocations: @{ Kind='file'; Path; Source='heuristic'; Label; Score }.
 function Find-SaveHeuristic {
     param([string]$Name = '', [long]$SteamAppId = 0, [string]$BaseDir = '', [string]$RootDir = '', [string[]]$ExtraNames = @())
@@ -58172,7 +58823,7 @@ function Find-SaveHeuristic {
                     else {
                         $sh = [Math]::Min($fk.Length, $nk.Length)
                         $lo = [Math]::Max($fk.Length, $nk.Length)
-                        if ($sh -ge 5 -and ($sh / [double]$lo) -ge 0.5 -and ($fk.Contains($nk) -or $nk.Contains($fk))) { $sc = 60 }
+                        if ($sh -ge 5 -and ($sh / [double]$lo) -ge 0.5 -and ($fk.Contains($nk) -or $nk.Contains($fk)) -and -not (Test-SaveHeurSequelMismatch $fk $nk)) { $sc = 60 }
                     }
                     if ($sc -gt $best) { $best = $sc }
                 }
@@ -59748,7 +60399,10 @@ function Read-SaveDefinedStore {
                 # Origins: откуда взят каждый путь (Ludusavi, эмулятор кряка, эвристика...). У старых записей поля нет.
                 $orig = @{}
                 try { if ($null -ne $p.Value.Origins) { foreach ($op in @($p.Value.Origins.PSObject.Properties)) { if (-not [string]::IsNullOrWhiteSpace([string]$op.Value)) { $orig[[string]$op.Name] = [string]$op.Value } } } } catch {}
-                $data[[string]$p.Name] = @{ Name = [string]$p.Value.Name; Paths = @($paths); Date = [string]$p.Value.Date; Source = [string]$p.Value.Source; Origins = $orig }
+                # Rejected: найденные раньше, но отвергнутые пользователем папки (у них галочка не ставится; новые папки получают галочку).
+                $rejL = New-Object System.Collections.ArrayList
+                try { foreach ($x in @($p.Value.Rejected)) { if (-not [string]::IsNullOrWhiteSpace([string]$x)) { [void]$rejL.Add([string]$x) } } } catch {}
+                $data[[string]$p.Name] = @{ Name = [string]$p.Value.Name; Paths = @($paths); Date = [string]$p.Value.Date; Source = [string]$p.Value.Source; Origins = $orig; Rejected = @($rejL) }
             }
         }
         $script:saveDefData = $data
@@ -59773,6 +60427,7 @@ function Write-SaveDefinedStore ($Data) {
                 foreach ($ok in @($og.Keys | Sort-Object)) { $ogo[[string]$ok] = [string]$og[$ok] }
                 $ent['Origins'] = $ogo
             }
+            try { if (@($Data[$k].Rejected).Count -gt 0) { $ent['Rejected'] = @($Data[$k].Rejected | ForEach-Object { [string]$_ }) } } catch {}
             $obj[[string]$k] = $ent
         }
         $json = ConvertTo-Json -InputObject $obj -Depth 5
@@ -59821,14 +60476,20 @@ function New-SaveOriginMap ($Items, [string[]]$OnlyPaths = $null) {
     return $m
 }
 
-function Set-SaveDefined ([string]$Name, [long]$SteamAppId, [string[]]$Paths, [string]$Source = 'auto', [hashtable]$Origins = $null) {
+function Set-SaveDefined ([string]$Name, [long]$SteamAppId, [string[]]$Paths, [string]$Source = 'auto', [hashtable]$Origins = $null, [string[]]$Rejected = $null) {
     try {
         $d = Read-SaveDefinedStore
         $copy = @{}
         foreach ($k in @($d.Keys)) { $copy[[string]$k] = $d[$k] }
         $ogNew = @{}
         if ($null -ne $Origins) { foreach ($ok in @($Origins.Keys)) { if (@($Paths) -contains [string]$ok) { $ogNew[[string]$ok] = [string]$Origins[$ok] } } }
-        $copy[(Get-SaveDefinedKey $Name $SteamAppId)] = @{ Name = [string]$Name; Paths = @($Paths); Date = [datetime]::Now.ToString('yyyy-MM-dd HH:mm:ss'); Source = $Source; Origins = $ogNew }
+        # Отвергнутые папки: прежний список + новые отвергнутые, минус те, что приняты сейчас.
+        $rejMap = @{}
+        $keyNew = Get-SaveDefinedKey $Name $SteamAppId
+        try { if ($d.ContainsKey($keyNew)) { foreach ($rx in @($d[$keyNew].Rejected)) { if (-not [string]::IsNullOrWhiteSpace([string]$rx)) { $rejMap[([string]$rx).TrimEnd('\', '/').ToLowerInvariant()] = [string]$rx } } } } catch {}
+        foreach ($rx in @($Rejected)) { if (-not [string]::IsNullOrWhiteSpace([string]$rx)) { $rejMap[([string]$rx).TrimEnd('\', '/').ToLowerInvariant()] = [string]$rx } }
+        foreach ($px in @($Paths)) { $rejMap.Remove(([string]$px).TrimEnd('\', '/').ToLowerInvariant()) }
+        $copy[$keyNew] = @{ Name = [string]$Name; Paths = @($Paths); Date = [datetime]::Now.ToString('yyyy-MM-dd HH:mm:ss'); Source = $Source; Origins = $ogNew; Rejected = @($rejMap.Values) }
         return (Write-SaveDefinedStore $copy)
     } catch { return $false }
 }
@@ -60291,6 +60952,32 @@ function New-SaveDetectorCandidatesFromRoots ([object[]]$Roots) {
     return @($out)
 }
 
+# Кандидаты из уже определённых (сохранённых) путей игры: все отмечены. Число файлов/размер считаются с ограничением, чтобы окно открывалось быстро.
+function New-SaveDetectorCandidatesFromDefined ($Defined) {
+    $out = New-Object System.Collections.ArrayList
+    foreach ($p in @($Defined.Paths)) {
+        $pp = [string]$p
+        if ([string]::IsNullOrWhiteSpace($pp)) { continue }
+        $bytes = [long]0; $last = [datetime]::MinValue; $n = 0
+        try {
+            if ([System.IO.Directory]::Exists($pp)) {
+                foreach ($fp in [System.IO.Directory]::EnumerateFiles($pp, '*', [System.IO.SearchOption]::AllDirectories)) {
+                    $n++
+                    try { $fi = New-Object System.IO.FileInfo($fp); $bytes += [long]$fi.Length; if ($fi.LastWriteTime -gt $last) { $last = $fi.LastWriteTime } } catch {}
+                    if ($n -ge 3000) { break }
+                }
+            } elseif ([System.IO.File]::Exists($pp)) {
+                $fi = New-Object System.IO.FileInfo($pp); $n = 1; $bytes = [long]$fi.Length; $last = $fi.LastWriteTime
+            }
+        } catch {}
+        $og = ''
+        try { $og = [string]$Defined.Origins[$pp] } catch {}
+        if ([string]::IsNullOrWhiteSpace($og)) { try { if ([string]$Defined.Source -eq 'track') { $og = (T 'sdet_origin_track') } } catch {} }
+        [void]$out.Add([PSCustomObject]@{ Path = $pp; Kind = 'file'; Files = $n; Bytes = $bytes; Last = $last; Score = 100; Checked = $true; Origin = $og })
+    }
+    return @($out)
+}
+
 # Анализ собранных файлов: группировка по папкам, отсев шума, оценка. Возвращает кандидатов по убыванию оценки.
 #   Hits       — SCSaveHit[] из SCSaveWatcher.Snapshot();
 #   NoiseDirs  — папки (нижний регистр), где файлы менялись ещё ДО запуска игры (фон) — они исключаются;
@@ -60453,217 +61140,113 @@ function New-SaveDetectorButton ($Pal, [string]$Text, [int]$X, [int]$Y, [int]$W 
     return $b
 }
 
-# Список найденных мест с флажками. Результат: @{ Action = 'use' | 'track' | 'cancel'; Paths = @(отмеченные) }.
-#   AllowTrack — показать кнопку «Запустить игру» (отследить запуском вместо найденного по базе).
-function Show-SaveDetectorPicker {
-    param($Owner, [object[]]$Candidates, [string]$HintKey, [bool]$AllowTrack = $false)
-    $result = @{ Action = 'cancel'; Paths = @() }
-    $pal = Get-SaveDetectorPalette
-    $cands = @($Candidates)
-    $f = New-SCForm
+# Значок заголовка окна детектора: та же дискета, что на кнопке «Сохранения» (белая, 32x32, создаётся один раз).
+$script:SaveDetectorWinIcon = $null
+function Get-SaveDetectorWindowIcon {
+    if ($null -ne $script:SaveDetectorWinIcon) { return $script:SaveDetectorWinIcon }
     try {
-        $f.Text = (T 'sdet_title')
-        $f.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
-        $f.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterParent
-        $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.ShowInTaskbar = $false
-        $f.ClientSize = New-Object System.Drawing.Size(660, 330)
-        $dlgW = [int]$f.ClientSize.Width
-        $f.BackColor = $pal.Bg; $f.ForeColor = $pal.Text
-        $f.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
-        $lbl = New-Object System.Windows.Forms.Label
-        $lbl.Text = (T $HintKey); $lbl.Location = New-Object System.Drawing.Point(16, 14); $lbl.Size = New-Object System.Drawing.Size(($dlgW - 32), 40)
-        $lbl.ForeColor = $pal.Text
-        $f.Controls.Add($lbl)
-        # Список мест: свой рисунок (квадратные галочки как в списках игр программы). Отметка ставится ТОЛЬКО щелчком по самой галочке
-        # (или пробелом), двойной щелчок по строке открывает папку, одиночный щелчок по тексту только выделяет строку.
-        $selCol = [System.Drawing.Color]::FromArgb(38, 76, 108)
-        $altCol = $pal.Bg
-        $accCol = [System.Drawing.Color]::FromArgb(102, 192, 244)
-        try { if ($null -ne $steamUi) { if ($null -ne $steamUi.Selected) { $selCol = $steamUi.Selected }; if ($null -ne $steamUi.Panel) { $altCol = $steamUi.Panel }; if ($null -ne $steamUi.Accent) { $accCol = $steamUi.Accent } } } catch {}
-        $rowFont = New-Object System.Drawing.Font('Segoe UI', 9.5)
-        $state = New-Object 'System.Collections.Generic.List[bool]'
-        $infos = New-Object System.Collections.ArrayList
-        $clb = New-Object ScSafeListBox
-        $clb.Location = New-Object System.Drawing.Point(16, 58); $clb.Size = New-Object System.Drawing.Size(($dlgW - 32), 214)
-        $clb.BackColor = $pal.Panel2; $clb.ForeColor = $pal.Text; $clb.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
-        $clb.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
-        $clb.ItemHeight = 26; $clb.IntegralHeight = $false
-        $clb.Font = $rowFont
-        foreach ($c in $cands) {
-            $when = ''
-            try { if ([datetime]$c.Last -gt [datetime]::MinValue) { $when = ([datetime]$c.Last).ToString('yyyy-MM-dd HH:mm') } } catch {}
-            [void]$infos.Add((T 'sdet_info' @([int]$c.Files, (Format-SaveDetectorSize ([long]$c.Bytes)), $when)))
-            [void]$clb.Items.Add([string]$c.Path)
-            $state.Add([bool]$c.Checked)
-        }
-        $clb.Add_DrawItem({
-            param($s, $e)
+        $bmp = New-Object System.Drawing.Bitmap(32, 32, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            $gi = [System.Drawing.Graphics]::FromImage($bmp)
             try {
-                if ($e.Index -lt 0 -or $e.Index -ge $cands.Count) { return }
-                $g = $e.Graphics
-                $sel = $e.State.HasFlag([System.Windows.Forms.DrawItemState]::Selected)
-                $bgc = $altCol
-                if ($sel) { $bgc = $selCol } elseif (($e.Index % 2) -eq 0) { $bgc = $pal.Panel2 }
-                $bb = New-Object System.Drawing.SolidBrush($bgc)
-                try { $g.FillRectangle($bb, $e.Bounds) } finally { $bb.Dispose() }
-                $cb = New-Object System.Drawing.Rectangle(($e.Bounds.X + 8), ($e.Bounds.Y + [int](($e.Bounds.Height - 14) / 2)), 14, 14)
-                if ([bool]$state[$e.Index]) {
-                    $fb = New-Object System.Drawing.SolidBrush($accCol)
-                    try { $g.FillRectangle($fb, $cb) } finally { $fb.Dispose() }
-                    $cp = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 1.6)
-                    try {
-                        $g.DrawLine($cp, ($cb.X + 3), ($cb.Y + 7), ($cb.X + 6), ($cb.Y + 10))
-                        $g.DrawLine($cp, ($cb.X + 6), ($cb.Y + 10), ($cb.X + 11), ($cb.Y + 3))
-                    } finally { $cp.Dispose() }
-                } else {
-                    $bc = $pal.Muted
-                    if ($sel) { $bc = [System.Drawing.Color]::White }
-                    $bp = New-Object System.Drawing.Pen($bc, 1.2)
-                    try { $g.DrawRectangle($bp, $cb) } finally { $bp.Dispose() }
-                }
-                $fl = [System.Windows.Forms.TextFormatFlags]::Left -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix -bor [System.Windows.Forms.TextFormatFlags]::NoPadding
-                $inf = '[' + [string]$infos[$e.Index] + ']'
-                $infW = [System.Windows.Forms.TextRenderer]::MeasureText($g, $inf, $rowFont).Width
-                $infX = [Math]::Max(($e.Bounds.X + 30 + 120), ($e.Bounds.Right - $infW - 10))
-                $pathRect = New-Object System.Drawing.Rectangle(($e.Bounds.X + 30), $e.Bounds.Y, [Math]::Max(10, ($infX - ($e.Bounds.X + 30) - 8)), $e.Bounds.Height)
-                [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$cands[$e.Index].Path, $rowFont, $pathRect, $pal.Text, $fl)
-                $infMuted = $pal.Muted
-                if ($sel) { $infMuted = [System.Drawing.Color]::FromArgb(225, 225, 225) }
-                $infRect = New-Object System.Drawing.Rectangle($infX, $e.Bounds.Y, [Math]::Max(10, ($e.Bounds.Right - $infX - 4)), $e.Bounds.Height)
-                [System.Windows.Forms.TextRenderer]::DrawText($g, $inf, $rowFont, $infRect, $infMuted, $fl)
-            } catch {}
-        }.GetNewClosure())
-        $f.Controls.Add($clb)
-        # Отметка — только по самой галочке (зона 0..30 px по горизонтали); пробел — отметить выделенную строку.
-        $clb.Add_MouseDown({
-            param($s, $ev)
-            try {
-                if ($ev.Button -ne [System.Windows.Forms.MouseButtons]::Left) { return }
-                $i = $s.IndexFromPoint($ev.Location)
-                if ($i -lt 0 -or $i -ge $cands.Count) { return }
-                if ($ev.X -lt 30) {
-                    $state[$i] = (-not [bool]$state[$i])
-                    $s.Invalidate($s.GetItemRectangle($i))
-                }
-            } catch {}
-        }.GetNewClosure())
-        $clb.Add_KeyDown({
-            param($s, $ev)
-            try {
-                if ($ev.KeyCode -eq [System.Windows.Forms.Keys]::Space) {
-                    $i = $s.SelectedIndex
-                    if ($i -ge 0 -and $i -lt $cands.Count) { $state[$i] = (-not [bool]$state[$i]); $s.Invalidate($s.GetItemRectangle($i)) }
-                    $ev.Handled = $true; $ev.SuppressKeyPress = $true
-                }
-            } catch {}
-        }.GetNewClosure())
-        # Подсказка с полным путём при наведении и меню «Открыть папку» по правой кнопке.
-        $pathTip = New-SCToolTip
-        $pathTip.InitialDelay = 300; $pathTip.AutoPopDelay = 30000; $pathTip.ReshowDelay = 100
-        $tipState = @{ Last = -1 }
-        $clb.Add_MouseMove({
-            param($s, $ev)
-            try {
-                $i = $s.IndexFromPoint($ev.Location)
-                if ($i -lt 0 -or $i -ge $cands.Count) { if ($tipState.Last -ne -1) { $tipState.Last = -1; $pathTip.Hide($s) }; return }
-                if ($i -ne $tipState.Last) {
-                    $tipState.Last = $i
-                    $pathTip.Show([string]$cands[$i].Path, $s, ($ev.X + 14), ($ev.Y + 22), 30000)
-                }
-            } catch {}
-        }.GetNewClosure())
-        $clb.Add_MouseLeave({ try { $tipState.Last = -1; $pathTip.Hide($clb) } catch {} }.GetNewClosure())
-        $openPath = {
-            param([string]$pth)
-            try {
-                if ([string]::IsNullOrWhiteSpace($pth)) { return }
-                if (Test-Path -LiteralPath $pth -PathType Container) {
-                    Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $pth + '"')
-                } elseif (Test-Path -LiteralPath $pth -PathType Leaf) {
-                    Start-Process -FilePath 'explorer.exe' -ArgumentList ('/select,"' + $pth + '"')
-                } else {
-                    $par = Split-Path -Path $pth -Parent
-                    if ($par -and (Test-Path -LiteralPath $par)) { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $par + '"') }
-                }
-            } catch {}
-        }.GetNewClosure()
-        # Двойной щелчок по строке (не по галочке) открывает папку.
-        $clb.Add_MouseDoubleClick({
-            param($s, $ev)
-            try {
-                if ($ev.Button -ne [System.Windows.Forms.MouseButtons]::Left -or $ev.X -lt 30) { return }
-                $i = $s.IndexFromPoint($ev.Location)
-                if ($i -lt 0 -or $i -ge $cands.Count) { return }
-                & $openPath ([string]$cands[$i].Path)
-            } catch {}
-        }.GetNewClosure())
-        $ctx = (New-PanelCtxMenu)
-        $ctx.BackColor = $pal.Panel2; $ctx.ForeColor = $pal.Text
-        # Тёмный рендерер меню (как в остальных меню программы): иначе слева торчит белая колонка под значки.
-        try { Initialize-SCFilterRenderer; $ctx.Renderer = (New-Object SCFilterRenderer) } catch {}
-        $ctx.ShowCheckMargin = $false; $ctx.ShowImageMargin = $false
-        $miOpen = $ctx.Items.Add((T 'sdet_open_folder'))
-        $menuState = @{ Path = '' }
-        $miOpen.Add_Click({ try { & $openPath ([string]$menuState.Path) } catch {} }.GetNewClosure())
-        $clb.Add_MouseDown({
-            param($s, $ev)
-            try {
-                if ($ev.Button -ne [System.Windows.Forms.MouseButtons]::Right) { return }
-                $i = $s.IndexFromPoint($ev.Location)
-                if ($i -lt 0 -or $i -ge $cands.Count) { return }
-                $s.SelectedIndex = $i
-                $menuState.Path = [string]$cands[$i].Path
-                $pathTip.Hide($s); $tipState.Last = -1
-                $ctx.Show($s, $ev.Location)
-            } catch {}
-        }.GetNewClosure())
-        $btnUse = New-SaveDetectorButton $pal (T 'sdet_btn_use') 16 284 140 $true
-        $btnTrack = New-SaveDetectorButton $pal (T 'sdet_btn_track') 164 284 160 $true
-        $btnCancel = New-SaveDetectorButton $pal (T 'card_cancel') ($dlgW - 16 - 140) 284 140 $false
-        $btnTrack.Visible = $AllowTrack
-        $btnUse.Add_Click({
-            $paths = New-Object System.Collections.ArrayList
-            for ($i = 0; $i -lt $cands.Count; $i++) { if ([bool]$state[$i]) { [void]$paths.Add([string]$cands[$i].Path) } }
-            if ($paths.Count -eq 0) { return }
-            $result.Action = 'use'
-            $result.Paths = @($paths)
-            $f.DialogResult = [System.Windows.Forms.DialogResult]::OK
-        }.GetNewClosure())
-        $btnTrack.Add_Click({
-            $result.Action = 'track'
-            $f.DialogResult = [System.Windows.Forms.DialogResult]::OK
-        }.GetNewClosure())
-        $btnCancel.Add_Click({ $f.DialogResult = [System.Windows.Forms.DialogResult]::Cancel }.GetNewClosure())
-        $f.Controls.Add($btnUse); $f.Controls.Add($btnTrack); $f.Controls.Add($btnCancel)
-        $f.AcceptButton = $btnUse; $f.CancelButton = $btnCancel
-        if ($Owner -is [System.Windows.Forms.Form]) { [void]$f.ShowDialog($Owner) } else { [void]$f.ShowDialog() }
-    } finally { try { $f.Dispose() } catch {} }
-    return $result
+                $gi.Clear([System.Drawing.Color]::Transparent)
+                $gi.TranslateTransform(16, 16)
+                Draw-SaveFloppyCore $gi ([System.Drawing.Color]::White) ([single]28)
+            } finally { $gi.Dispose() }
+            $hIcon = $bmp.GetHicon()
+            $script:SaveDetectorWinIcon = [System.Drawing.Icon]::FromHandle($hIcon)
+        } finally { $bmp.Dispose() }
+    } catch { $script:SaveDetectorWinIcon = $null }
+    return $script:SaveDetectorWinIcon
 }
 
-# Общее окно выбора для нескольких игр сразу (массовый поиск в библиотеке): список сгруппирован по играм,
-# у каждого места — своя галочка, у названия игры — галочка «все места игры» (частичная отметка показывается квадратом).
-# Groups — массив @{ Name; Cands } (Cands — как у Show-SaveDetectorPicker). Результат: @{ Action = 'use' | 'cancel'; Chosen = @{ индекс игры = string[] } }.
-function Show-SaveDetectorMultiPicker {
-    param($Owner, [object[]]$Groups)
-    $result = @{ Action = 'cancel'; Chosen = @{} }
+# Значок игры для списка детектора (16x16): значок строки библиотеки, иначе значок основного exe в папке игры. Считается при первой отрисовке строки и кэшируется.
+$script:SaveDetectorGameIcons = @{}
+function Get-SaveDetectorGameIcon ([string]$BaseDir, [string]$Exe = '') {
+    $ck = (($BaseDir.TrimEnd('\', '/')) + '|' + $Exe).ToLowerInvariant()
+    if ($ck -eq '|') { try { Write-SgdbTimingLog 'SDICON empty BaseDir and Exe -> no icon' } catch {}; return $null }
+    if ($script:SaveDetectorGameIcons.ContainsKey($ck)) { return $script:SaveDetectorGameIcons[$ck] }
+    $bmp = $null
+    $sdLog = ''
+    try {
+        $sdLog = 'SDICON bd=[' + $BaseDir + '] ex=[' + $Exe + '] exeExists=' + $(if ([string]::IsNullOrWhiteSpace($Exe)) { 'n/a' } else { [string][System.IO.File]::Exists($Exe) })
+        # 1) exe игры (для обёртки SCLauncher.exe уже подставлен настоящий exe).
+        if (-not [string]::IsNullOrWhiteSpace($Exe) -and [System.IO.File]::Exists($Exe)) { $bmp = Get-PanelFileIconBitmap $Exe 16 }
+        $sdLog += ' | step1(exe)=' + $(if ($null -ne $bmp) { 'OK' } else { 'null' })
+        # 2) значок строки библиотеки (иконка Steam / своя).
+        if ($null -eq $bmp -and -not [string]::IsNullOrWhiteSpace($BaseDir)) {
+            $rowKey = ''
+            try { $rowKey = [string](Get-NormalizedGamePathKey $BaseDir) } catch {}
+            $inIcons = $false
+            try { $inIcons = ($rowKey -and $global:installedGameIcons.ContainsKey($rowKey)) } catch {}
+            try { $bmp = Get-InstalledGameRowIcon $BaseDir 16 } catch { $bmp = $null; $sdLog += ' | step2 ERR ' + $_.Exception.Message }
+            $sdLog += ' | step2(row) key=[' + $rowKey + '] inInstalledIcons=' + $inIcons + ' => ' + $(if ($null -ne $bmp) { 'OK' } else { 'null' })
+        }
+        # 3) основной exe в папке игры.
+        if ($null -eq $bmp -and -not [string]::IsNullOrWhiteSpace($BaseDir)) {
+            $ex2 = Find-InstalledGameExeForIcon @{ Dir = $BaseDir; LaunchOptions = ''; Exe = '' }
+            if (-not [string]::IsNullOrWhiteSpace([string]$ex2)) { $bmp = Get-PanelFileIconBitmap ([string]$ex2) 16 }
+            $sdLog += ' | step3(dir exe)=[' + [string]$ex2 + '] => ' + $(if ($null -ne $bmp) { 'OK' } else { 'null' })
+        }
+    } catch {
+        $sdLog += ' | ERR ' + $_.Exception.Message + ' @ ' + $_.ScriptStackTrace
+        try { Write-LauncherLog ('Get-SaveDetectorGameIcon: ' + $_.Exception.Message) } catch {}
+    }
+    try { Write-SgdbTimingLog ($sdLog + ' | RESULT=' + $(if ($null -ne $bmp) { 'icon' } else { 'null' })) } catch {}
+    $script:SaveDetectorGameIcons[$ck] = $bmp
+    return $bmp
+}
+
+# Универсальное окно результатов поиска сохранений: одна логика выбора папок и для одной игры, и для массового поиска.
+#   Groups — массив @{ Name; Status; Details; Cands }, где Cands — найденные папки (поля как у Show-SaveDetectorPicker: Path, Files, Bytes, Last, Checked).
+#   У игры с папками — раскрывающийся список с галочками (у названия — галочка «все папки игры»); двойной щелчок по папке открывает её,
+#   то же есть в контекстном меню. Игры без папок (уже определены, не найдены, ошибка) показываются строкой со статусом.
+#   Single — режим одной игры: без заголовков игр и без сводки, окно фиксированного размера (как раньше у окна детектора).
+#   SummaryLines — общая сводка по всем играм (массовый режим). Результат: @{ Action = 'use'|'track'|'cancel'|'ok'; Paths = @(...); Chosen = @{ индекс игры = string[] } }.
+function Show-SaveDetectorResults {
+    param(
+        $Owner,
+        [object[]]$Groups,
+        [string[]]$SummaryLines = @(),
+        [string]$HintKey = '',
+        [bool]$Single = $false,
+        [bool]$AllowTrack = $false,
+        [scriptblock]$OnTrackStart = $null,   # Single: создаёт состояние слежения за запуском игры (слежение идёт прямо в этом окне)
+        [scriptblock]$OnTrackDone = $null,    # Single: по окончании слежения (состояние, применить) возвращает найденные папки, они добавляются в список без галочки
+        [bool]$AutoTrack = $false,            # Single: начать слежение сразу после открытия окна
+        [string]$HintText = ''                # Single: свой текст подсказки вместо HintKey
+    )
+    $result = @{ Action = 'cancel'; Chosen = @{}; Paths = @() }
     $pal = Get-SaveDetectorPalette
+    $groupsArr = @($Groups)
+    $hasPick = $false
+    foreach ($g0 in $groupsArr) { if (@($g0.Cands).Count -gt 0) { $hasPick = $true; break } }
+    if ($Single -and $null -ne $OnTrackStart) { $hasPick = $true }   # окно нужно и с пустым списком: папки добавит слежение
     $f = New-SCForm
     try {
         $f.Text = (T 'sdet_title')
-        $f.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::Sizable
+        try { $wi = Get-SaveDetectorWindowIcon; if ($null -ne $wi) { $f.Icon = $wi } } catch {}
         $f.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterParent
-        $f.MaximizeBox = $true; $f.MinimizeBox = $false; $f.ShowInTaskbar = $false
-        $f.ClientSize = New-Object System.Drawing.Size(860, 540)
-        $f.MinimumSize = New-Object System.Drawing.Size(640, 380)
+        $f.MinimizeBox = $false; $f.ShowInTaskbar = $false
+        if ($Single) {
+            $f.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
+            $f.MaximizeBox = $false
+            $f.ClientSize = New-Object System.Drawing.Size(820, 330)
+        } else {
+            $f.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::Sizable
+            $f.MaximizeBox = $true
+            $hh = 620
+            try {
+                $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+                if ($Owner -is [System.Windows.Forms.Form]) { $wa = [System.Windows.Forms.Screen]::FromControl($Owner).WorkingArea }
+                $hh = [Math]::Min($hh, ($wa.Height - 120))
+            } catch {}
+            $f.ClientSize = New-Object System.Drawing.Size(880, $hh)
+            $f.MinimumSize = New-Object System.Drawing.Size(660, 420)
+        }
         $dlgW = [int]$f.ClientSize.Width; $dlgH = [int]$f.ClientSize.Height
         $f.BackColor = $pal.Bg; $f.ForeColor = $pal.Text
         $f.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
-        $lbl = New-Object System.Windows.Forms.Label
-        $lbl.Text = (T 'sdet_pick_hint_multi_all'); $lbl.Location = New-Object System.Drawing.Point(16, 14)
-        $lbl.Size = New-Object System.Drawing.Size(($dlgW - 32), 40); $lbl.ForeColor = $pal.Text
-        $lbl.Anchor = [System.Windows.Forms.AnchorStyles]'Top, Left, Right'
-        $f.Controls.Add($lbl)
 
         $selCol = [System.Drawing.Color]::FromArgb(38, 76, 108)
         $accCol = [System.Drawing.Color]::FromArgb(102, 192, 244)
@@ -60671,33 +61254,161 @@ function Show-SaveDetectorMultiPicker {
         try { if ($null -ne $steamUi) { if ($null -ne $steamUi.Selected) { $selCol = $steamUi.Selected }; if ($null -ne $steamUi.Accent) { $accCol = $steamUi.Accent } } } catch {}
         $rowFont = New-Object System.Drawing.Font('Segoe UI', 9.5)
         $hdrFont = New-Object System.Drawing.Font('Segoe UI Semibold', 9.5)
+        $stColors = @{
+            pick = [System.Drawing.Color]::FromArgb(102, 192, 244)
+            ok = [System.Drawing.Color]::FromArgb(110, 200, 120)
+            same = [System.Drawing.Color]::FromArgb(150, 162, 176)
+            noyet = [System.Drawing.Color]::FromArgb(150, 162, 176)
+            none = [System.Drawing.Color]::FromArgb(240, 178, 60)
+            fail = [System.Drawing.Color]::FromArgb(224, 90, 90)
+        }
+        $stTexts = @{ ok = (T 'save_st_defined'); same = (T 'save_st_same'); none = (T 'save_row_not_found'); noyet = (T 'save_st_noyet'); fail = (T 'save_st_fail') }
 
-        # Плоский список строк: заголовок игры + её места. state — отметки (для строк-заголовков не используется).
-        $rows = New-Object System.Collections.ArrayList
-        $state = New-Object 'System.Collections.Generic.List[bool]'
-        $gRows = @{}
-        for ($g = 0; $g -lt @($Groups).Count; $g++) {
-            $grp = @($Groups)[$g]
-            $gRows[$g] = New-Object System.Collections.ArrayList
-            [void]$rows.Add([PSCustomObject]@{ Kind = 'game'; G = $g; Text = ([string]$grp.Name + '  (' + @($grp.Cands).Count + ')'); Path = ''; Info = '' })
-            $state.Add($false)
-            foreach ($c in @($grp.Cands)) {
-                $when = ''
-                try { if ([datetime]$c.Last -gt [datetime]::MinValue) { $when = ([datetime]$c.Last).ToString('yyyy-MM-dd HH:mm') } } catch {}
-                $inf = (T 'sdet_info' @([int]$c.Files, (Format-SaveDetectorSize ([long]$c.Bytes)), $when))
-                [void]$gRows[$g].Add($rows.Count)
-                [void]$rows.Add([PSCustomObject]@{ Kind = 'path'; G = $g; Text = ''; Path = [string]$c.Path; Info = $inf })
-                $state.Add([bool]$c.Checked)
-            }
+        # --- верх: сводка (массовый режим) и подсказка ---
+        $y = 14
+        if (-not $Single -and @($SummaryLines).Count -gt 0) {
+            $sumText = (@($SummaryLines) -join "`n")
+            $sumFont = New-Object System.Drawing.Font('Segoe UI', 10)
+            $sumW = $dlgW - 16 - 36 - 14 - 16
+            $mfl = [System.Windows.Forms.TextFormatFlags]::WordBreak -bor [System.Windows.Forms.TextFormatFlags]::NoPadding
+            $mh = [System.Windows.Forms.TextRenderer]::MeasureText($sumText, $sumFont, (New-Object System.Drawing.Size($sumW, 0)), $mfl).Height
+            $icoPnl = New-Object System.Windows.Forms.Panel
+            $icoPnl.Location = New-Object System.Drawing.Point(16, 12); $icoPnl.Size = New-Object System.Drawing.Size(36, 36); $icoPnl.BackColor = $pal.Bg
+            $icoPnl.Add_Paint({
+                param($s, $e)
+                try {
+                    $e.Graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                    $pn = New-Object System.Drawing.Pen($accCol, 2)
+                    try { $e.Graphics.DrawEllipse($pn, 2, 2, 31, 31) } finally { $pn.Dispose() }
+                    $tf = [System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::NoPadding
+                    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, 'i', $hdrFont, (New-Object System.Drawing.Rectangle(0, 0, 36, 36)), $accCol, $tf)
+                } catch {}
+            }.GetNewClosure())
+            $f.Controls.Add($icoPnl)
+            $lblSum = New-Object System.Windows.Forms.Label
+            $lblSum.Text = $sumText; $lblSum.Font = $sumFont; $lblSum.ForeColor = $pal.Text
+            $lblSum.Location = New-Object System.Drawing.Point((16 + 36 + 14), 12)
+            $lblSum.Size = New-Object System.Drawing.Size($sumW, ([Math]::Max(36, ($mh + 6))))
+            $lblSum.Anchor = [System.Windows.Forms.AnchorStyles]'Top, Left, Right'
+            $f.Controls.Add($lblSum)
+            $y = 12 + [Math]::Max(36, ($mh + 6)) + 12
+        }
+        $hintText = ''
+        if ($hasPick) {
+            if (-not [string]::IsNullOrWhiteSpace($HintText)) { $hintText = $HintText }
+            elseif (-not [string]::IsNullOrWhiteSpace($HintKey)) { $hintText = (T $HintKey) }
+            elseif (-not $Single) { $hintText = (T 'sdet_scan_hint_all') }
+        }
+        $lblHintTop = $null
+        if ($hintText) {
+            $lbl = New-Object System.Windows.Forms.Label
+            $lblHintTop = $lbl
+            $lbl.Text = $hintText; $lbl.Location = New-Object System.Drawing.Point(16, $y)
+            $lbl.Size = New-Object System.Drawing.Size(($dlgW - 32), 40); $lbl.ForeColor = $pal.Text
+            $lbl.Anchor = [System.Windows.Forms.AnchorStyles]'Top, Left, Right'
+            $f.Controls.Add($lbl)
+            $y += 44
         }
 
+        # --- строки: игра (если не Single) и её папки ---
+        $rows = New-Object System.Collections.ArrayList
+        $state = New-Object 'System.Collections.Generic.List[bool]'
+        $expanded = New-Object 'System.Collections.Generic.List[bool]'
+        $vis = New-Object 'System.Collections.Generic.List[int]'
+        $gRows = @{}
+        for ($g = 0; $g -lt $groupsArr.Count; $g++) {
+            $grp = $groupsArr[$g]
+            $cands = @($grp.Cands)
+            $gRows[$g] = New-Object System.Collections.ArrayList
+            $gi0 = -1
+            if (-not $Single) {
+                $st = [string]$grp.Status
+                $isDef = $false
+                try { $isDef = [bool]$grp.Defined } catch {}
+                if ($cands.Count -gt 0 -and -not $isDef) { $st = 'pick' }
+                $stTxt = ''
+                if ($st -eq 'pick') { $stTxt = (T 'sdet_st_found' @($cands.Count)) } elseif ($stTexts.ContainsKey($st)) { $stTxt = [string]$stTexts[$st] }
+                $stCol = $pal.Muted
+                if ($stColors.ContainsKey($st)) { $stCol = $stColors[$st] }
+                $gi0 = $rows.Count
+                $bdir = ''; $edir = ''
+                try { if ($null -ne $grp.PSObject.Properties['BaseDir']) { $bdir = [string]$grp.BaseDir } } catch {}
+                try { if ($null -ne $grp.PSObject.Properties['Exe']) { $edir = [string]$grp.Exe } } catch {}
+                [void]$rows.Add([PSCustomObject]@{ Kind = 'game'; G = $g; P = -1; BaseDir = $bdir; Exe = $edir; Name = [string]$grp.Name; StText = $stTxt; StCol = $stCol; Details = [string]$grp.Details; Kids = $cands.Count; Path = ''; Info = '' })
+                $state.Add($false); $expanded.Add(($cands.Count -gt 0))
+            }
+            foreach ($c in $cands) {
+                $when = ''
+                try { if ([datetime]$c.Last -gt [datetime]::MinValue) { $when = ([datetime]$c.Last).ToString('yyyy-MM-dd HH:mm') } } catch {}
+                $inf = ''
+                if ($when) { $inf = (T 'sdet_info_date' @($when)) }
+                [void]$gRows[$g].Add($rows.Count)
+                [void]$rows.Add([PSCustomObject]@{ Kind = 'path'; G = $g; P = $gi0; Name = ''; StText = ''; StCol = $pal.Muted; Details = ''; Kids = 0; Path = [string]$c.Path; Info = $inf; Origin = [string]$c.Origin })
+                $state.Add([bool]$c.Checked); $expanded.Add($false)
+            }
+        }
+        $pathCbX = $(if ($Single) { 8 } else { 68 })
+        $pathZone = $pathCbX + 22
+
+        # Закреплённая строка «Свернуть все / Развернуть все» над списком (не прокручивается вместе с ним).
+        $allBar = $null
+        $anyKids = $false
+        for ($i0 = 0; $i0 -lt $rows.Count; $i0++) { if ([string]$rows[$i0].Kind -eq 'game' -and [int]$rows[$i0].Kids -gt 0) { $anyKids = $true; break } }
+        if (-not $Single -and $anyKids) {
+            $allBar = New-Object System.Windows.Forms.Panel
+            $allBar.Location = New-Object System.Drawing.Point(16, $y); $allBar.Size = New-Object System.Drawing.Size(($dlgW - 32), 26)
+            $allBar.Anchor = [System.Windows.Forms.AnchorStyles]'Top, Left, Right'
+            $allBar.BackColor = $pal.Bg; $allBar.Cursor = [System.Windows.Forms.Cursors]::Hand
+            $f.Controls.Add($allBar)
+            $y += 28
+        }
         $clb = New-Object ScSafeListBox
-        $clb.Location = New-Object System.Drawing.Point(16, 58); $clb.Size = New-Object System.Drawing.Size(($dlgW - 32), ($dlgH - 58 - 60))
+        $clb.Location = New-Object System.Drawing.Point(16, $y); $clb.Size = New-Object System.Drawing.Size(($dlgW - 32), ($dlgH - $y - 60 - $(if ($Single) { 22 } else { 0 })))
         $clb.Anchor = [System.Windows.Forms.AnchorStyles]'Top, Bottom, Left, Right'
-        $clb.BackColor = $pal.Panel2; $clb.ForeColor = $pal.Text; $clb.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
+        $clb.BackColor = $pal.Bg; $clb.ForeColor = $pal.Text; $clb.BorderStyle = [System.Windows.Forms.BorderStyle]::None
         $clb.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
         $clb.ItemHeight = 26; $clb.IntegralHeight = $false; $clb.Font = $rowFont
-        for ($i = 0; $i -lt $rows.Count; $i++) { [void]$clb.Items.Add([string]$i) }
+        try { [System.Windows.Forms.Control].GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'Instance,NonPublic').SetValue($clb, $true, $null) } catch {}   # без мерцания при перерисовке
+        $tipState = @{ Last = -1 }
+
+        # Значок игры и запасной рисунок «EXE» (как на кнопке в карточке) считаются в обычных блоках, а не в замыкании отрисовки: так им видны функции программы.
+        $iconCache = @{}
+        $glyphHolder = @{ Bmp = $null }   # запасной значок «EXE», нарисованный один раз
+        $getGameIcon = {
+            param([string]$bd, [string]$ex)
+            $k = $bd + '|' + $ex
+            if (-not $iconCache.ContainsKey($k)) { $iconCache[$k] = (Get-SaveDetectorGameIcon $bd $ex) }
+            return $iconCache[$k]
+        }
+        $drawExeGlyph = {
+            param($gr, [int]$gx, [int]$gy, $gcol)
+            $stg = $gr.Save()
+            try {
+                $gr.TranslateTransform([single]($gx - 2), [single]($gy - 2))
+                Invoke-EditorDrawIcon $gr 'exe' $gcol (New-Object System.Drawing.Size(20, 20)) $false
+            } catch {} finally { try { $gr.Restore($stg) } catch {} }
+        }
+
+        # Список видимых строк (свёрнутые игры скрывают свои папки). После перестройки выделение остаётся на строке $keepRow.
+        $rebuild = {
+            param([int]$keepRow = -1)
+            $top = 0
+            try { $top = [int]$clb.TopIndex } catch {}
+            $clb.BeginUpdate()
+            try {
+                $clb.Items.Clear(); $vis.Clear()
+                for ($i = 0; $i -lt $rows.Count; $i++) {
+                    $p = [int]$rows[$i].P
+                    if ([string]$rows[$i].Kind -eq 'path' -and $p -ge 0 -and -not [bool]$expanded[$p]) { continue }
+                    $vis.Add($i)
+                    [void]$clb.Items.Add([string]$i)
+                }
+                if ($top -ge 0 -and $top -lt $clb.Items.Count) { $clb.TopIndex = $top }
+                if ($keepRow -ge 0) { $vi = $vis.IndexOf($keepRow); if ($vi -ge 0) { $clb.SelectedIndex = $vi } }
+            } finally { $clb.EndUpdate() }
+            $tipState.Last = -1
+            try { if ($null -ne $allBar) { $allBar.Invalidate() } } catch {}
+        }.GetNewClosure()
 
         # Состояние галочки заголовка: 0 — нет, 1 — все, 2 — часть.
         $groupState = {
@@ -60708,113 +61419,31 @@ function Show-SaveDetectorMultiPicker {
             if ($n -eq $tot) { return 1 }
             return 2
         }.GetNewClosure()
-        $toggleRow = {
+        $toggleCheck = {
             param([int]$i)
             if ($i -lt 0 -or $i -ge $rows.Count) { return }
             if ([string]$rows[$i].Kind -eq 'game') {
+                if ([int]$rows[$i].Kids -le 0) { return }
                 $g = [int]$rows[$i].G
                 $newVal = ((& $groupState $g) -ne 1)
                 foreach ($ri in $gRows[$g]) { $state[[int]$ri] = $newVal }
-                $clb.Invalidate()
             } else {
                 $state[$i] = (-not [bool]$state[$i])
-                $clb.Invalidate()
             }
+            $clb.Invalidate()
         }.GetNewClosure()
-
-        $clb.Add_DrawItem({
-            param($s, $e)
-            try {
-                if ($e.Index -lt 0 -or $e.Index -ge $rows.Count) { return }
-                $g = $e.Graphics
-                $row = $rows[$e.Index]
-                $isGame = ([string]$row.Kind -eq 'game')
-                $sel = $e.State.HasFlag([System.Windows.Forms.DrawItemState]::Selected)
-                $bgc = $pal.Panel2
-                if ($isGame) { $bgc = $hdrCol }
-                if ($sel) { $bgc = $selCol }
-                $bb = New-Object System.Drawing.SolidBrush($bgc)
-                try { $g.FillRectangle($bb, $e.Bounds) } finally { $bb.Dispose() }
-                $cx = $e.Bounds.X + 8
-                if (-not $isGame) { $cx = $e.Bounds.X + 28 }
-                $cb = New-Object System.Drawing.Rectangle($cx, ($e.Bounds.Y + [int](($e.Bounds.Height - 14) / 2)), 14, 14)
-                $st = 0
-                if ($isGame) { $st = [int](& $groupState ([int]$row.G)) } elseif ([bool]$state[$e.Index]) { $st = 1 }
-                if ($st -ne 0) {
-                    $fb = New-Object System.Drawing.SolidBrush($accCol)
-                    try { $g.FillRectangle($fb, $cb) } finally { $fb.Dispose() }
-                    $cp = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 1.6)
-                    try {
-                        if ($st -eq 1) {
-                            $g.DrawLine($cp, ($cb.X + 3), ($cb.Y + 7), ($cb.X + 6), ($cb.Y + 10))
-                            $g.DrawLine($cp, ($cb.X + 6), ($cb.Y + 10), ($cb.X + 11), ($cb.Y + 3))
-                        } else {
-                            $g.DrawLine($cp, ($cb.X + 3), ($cb.Y + 7), ($cb.X + 11), ($cb.Y + 7))
-                        }
-                    } finally { $cp.Dispose() }
-                } else {
-                    $bc = $pal.Muted
-                    if ($sel) { $bc = [System.Drawing.Color]::White }
-                    $bp = New-Object System.Drawing.Pen($bc, 1.2)
-                    try { $g.DrawRectangle($bp, $cb) } finally { $bp.Dispose() }
-                }
-                $fl = [System.Windows.Forms.TextFormatFlags]::Left -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix -bor [System.Windows.Forms.TextFormatFlags]::NoPadding
-                $tx = $cb.Right + 8
-                if ($isGame) {
-                    $r1 = New-Object System.Drawing.Rectangle($tx, $e.Bounds.Y, [Math]::Max(10, ($e.Bounds.Right - $tx - 6)), $e.Bounds.Height)
-                    [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$row.Text, $hdrFont, $r1, $pal.Text, $fl)
-                } else {
-                    $inf = '[' + [string]$row.Info + ']'
-                    $infW = [System.Windows.Forms.TextRenderer]::MeasureText($g, $inf, $rowFont).Width
-                    $infX = [Math]::Max(($tx + 120), ($e.Bounds.Right - $infW - 10))
-                    $pathRect = New-Object System.Drawing.Rectangle($tx, $e.Bounds.Y, [Math]::Max(10, ($infX - $tx - 8)), $e.Bounds.Height)
-                    [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$row.Path, $rowFont, $pathRect, $pal.Text, $fl)
-                    $infMuted = $pal.Muted
-                    if ($sel) { $infMuted = [System.Drawing.Color]::FromArgb(225, 225, 225) }
-                    $infRect = New-Object System.Drawing.Rectangle($infX, $e.Bounds.Y, [Math]::Max(10, ($e.Bounds.Right - $infX - 4)), $e.Bounds.Height)
-                    [System.Windows.Forms.TextRenderer]::DrawText($g, $inf, $rowFont, $infRect, $infMuted, $fl)
-                }
-            } catch {}
-        }.GetNewClosure())
-        $f.Controls.Add($clb)
-
-        # Отметка — только по самой галочке (левая зона) или пробелом; двойной щелчок по месту открывает папку.
-        $clb.Add_MouseDown({
-            param($s, $ev)
-            try {
-                if ($ev.Button -ne [System.Windows.Forms.MouseButtons]::Left) { return }
-                $i = $s.IndexFromPoint($ev.Location)
-                if ($i -lt 0 -or $i -ge $rows.Count) { return }
-                $zone = 30
-                if ([string]$rows[$i].Kind -eq 'path') { $zone = 50 }
-                if ($ev.X -lt $zone) { & $toggleRow $i }
-            } catch {}
-        }.GetNewClosure())
-        $clb.Add_KeyDown({
-            param($s, $ev)
-            try {
-                if ($ev.KeyCode -eq [System.Windows.Forms.Keys]::Space) {
-                    & $toggleRow ([int]$s.SelectedIndex)
-                    $ev.Handled = $true; $ev.SuppressKeyPress = $true
-                }
-            } catch {}
-        }.GetNewClosure())
-
-        $pathTip = New-SCToolTip
-        $pathTip.InitialDelay = 300; $pathTip.AutoPopDelay = 30000; $pathTip.ReshowDelay = 100
-        $tipState = @{ Last = -1 }
-        $clb.Add_MouseMove({
-            param($s, $ev)
-            try {
-                $i = $s.IndexFromPoint($ev.Location)
-                if ($i -lt 0 -or $i -ge $rows.Count -or [string]$rows[$i].Kind -ne 'path') { if ($tipState.Last -ne -1) { $tipState.Last = -1; $pathTip.Hide($s) }; return }
-                if ($i -ne $tipState.Last) {
-                    $tipState.Last = $i
-                    $pathTip.Show([string]$rows[$i].Path, $s, ($ev.X + 14), ($ev.Y + 22), 30000)
-                }
-            } catch {}
-        }.GetNewClosure())
-        $clb.Add_MouseLeave({ try { $tipState.Last = -1; $pathTip.Hide($clb) } catch {} }.GetNewClosure())
+        $toggleExpand = {
+            param([int]$i)
+            if ($i -lt 0 -or $i -ge $rows.Count) { return }
+            if ([string]$rows[$i].Kind -ne 'game' -or [int]$rows[$i].Kids -le 0) { return }
+            $expanded[$i] = (-not [bool]$expanded[$i])
+            & $rebuild $i
+        }.GetNewClosure()
+        $setAllExpanded = {
+            param([bool]$val)
+            for ($i = 0; $i -lt $rows.Count; $i++) { if ([string]$rows[$i].Kind -eq 'game' -and [int]$rows[$i].Kids -gt 0) { $expanded[$i] = $val } }
+            & $rebuild ([int]-1)
+        }.GetNewClosure()
         $openPath = {
             param([string]$pth)
             try {
@@ -60829,74 +61458,763 @@ function Show-SaveDetectorMultiPicker {
                 }
             } catch {}
         }.GetNewClosure()
+
+        # Режим одной игры: добавление папок, найденных слежением (без галочки), и удаление строк из списка (файлы на диске не трогаются).
+        $addPathRows = {
+            param($NewCands)
+            $firstNew = -1
+            $have = @{}
+            for ($i = 0; $i -lt $rows.Count; $i++) { if ([string]$rows[$i].Kind -eq 'path') { $have[([string]$rows[$i].Path).TrimEnd('\', '/').ToLowerInvariant()] = $true } }
+            foreach ($c in @($NewCands)) {
+                if ($null -eq $c) { continue }
+                $pk = ([string]$c.Path).TrimEnd('\', '/').ToLowerInvariant()
+                if ([string]::IsNullOrWhiteSpace($pk) -or $have.ContainsKey($pk)) { continue }
+                $have[$pk] = $true
+                $when = ''
+                try { if ([datetime]$c.Last -gt [datetime]::MinValue) { $when = ([datetime]$c.Last).ToString('yyyy-MM-dd HH:mm') } } catch {}
+                $inf = ''
+                if ($when) { $inf = (T 'sdet_info_date' @($when)) }
+                if ($firstNew -lt 0) { $firstNew = $rows.Count }
+                [void]$gRows[0].Add($rows.Count)
+                [void]$rows.Add([PSCustomObject]@{ Kind = 'path'; G = 0; P = -1; Name = ''; StText = ''; StCol = $pal.Muted; Details = ''; Kids = 0; Path = [string]$c.Path; Info = $inf; Origin = [string]$c.Origin })
+                $state.Add($false); $expanded.Add($false)
+            }
+            return $firstNew
+        }.GetNewClosure()
+        # Удалять из списка можно только папки, найденные слежением за запуском игры или добавленные вручную.
+        $canRemove = {
+            param([int]$i)
+            if (-not $Single -or $i -lt 0 -or $i -ge $rows.Count -or [string]$rows[$i].Kind -ne 'path') { return $false }
+            $og = [string]$rows[$i].Origin
+            return ($og -eq (T 'sdet_origin_track') -or $og -eq (T 'sdet_origin_manual'))
+        }.GetNewClosure()
+        $removeRow = {
+            param([int]$i)
+            if (-not (& $canRemove $i)) { return }
+            $rows.RemoveAt($i); $state.RemoveAt($i); $expanded.RemoveAt($i)
+            $gRows[0].Clear()
+            for ($j = 0; $j -lt $rows.Count; $j++) { if ([string]$rows[$j].Kind -eq 'path') { [void]$gRows[0].Add($j) } }
+            & $rebuild ([int]-1)
+            try { if ($clb.Items.Count -gt 0) { $clb.SelectedIndex = [Math]::Min([int]$clb.Items.Count - 1, [Math]::Max(0, $vis.IndexOf([Math]::Min($i, $rows.Count - 1)))) } } catch {}
+        }.GetNewClosure()
+
+        $clb.Add_DrawItem({
+            param($s, $e)
+            try {
+                if ($e.Index -lt 0 -or $e.Index -ge $vis.Count) { return }
+                $ri = [int]$vis[$e.Index]
+                $row = $rows[$ri]
+                $g = $e.Graphics
+                $isGame = ([string]$row.Kind -eq 'game')
+                $sel = $e.State.HasFlag([System.Windows.Forms.DrawItemState]::Selected)
+                $bgc = $pal.Bg
+                if ($Single -and (($e.Index % 2) -eq 1)) { $bgc = $pal.Panel2 }
+                if ($sel) { $bgc = $selCol }
+                $bb = New-Object System.Drawing.SolidBrush($bgc)
+                try { $g.FillRectangle($bb, $e.Bounds) } finally { $bb.Dispose() }
+                if ($isGame -and $e.Index -gt 0) {
+                    $lp = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(42, 53, 68), 1)
+                    try { $g.DrawLine($lp, $e.Bounds.X, $e.Bounds.Y, $e.Bounds.Right, $e.Bounds.Y) } finally { $lp.Dispose() }
+                }
+                $fl = [System.Windows.Forms.TextFormatFlags]::Left -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix -bor [System.Windows.Forms.TextFormatFlags]::NoPadding
+                $x0 = $e.Bounds.X
+                $cy = $e.Bounds.Y + [int]($e.Bounds.Height / 2)
+                $drawBox = $true
+                $cbX = $x0 + $pathCbX
+                $st = 0
+                if ($isGame) {
+                    $cbX = $x0 + 44
+                    $drawBox = ([int]$row.Kids -gt 0)
+                    if ($drawBox) {
+                        # Квадратик со знаком «−» (раскрыто) или «+» (свёрнуто), как у заголовков групп в библиотеке.
+                        $eb = New-Object System.Drawing.Rectangle(($x0 + 22), ($cy - 8), 16, 16)
+                        $ec = $pal.Muted
+                        if ($sel) { $ec = [System.Drawing.Color]::White }
+                        $ep = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(107, 122, 144), 1)
+                        $sb = New-Object System.Drawing.SolidBrush($ec)
+                        try {
+                            $g.DrawRectangle($ep, $eb.X, $eb.Y, 15, 15)
+                            $g.FillRectangle($sb, ($eb.X + 4), ($eb.Y + 7), 8, 2)
+                            if (-not [bool]$expanded[$ri]) { $g.FillRectangle($sb, ($eb.X + 7), ($eb.Y + 4), 2, 8) }
+                        } finally { $ep.Dispose(); $sb.Dispose() }
+                        $st = [int](& $groupState ([int]$row.G))
+                    }
+                } elseif ([bool]$state[$ri]) { $st = 1 }
+                $cb = New-Object System.Drawing.Rectangle($cbX, ($e.Bounds.Y + [int](($e.Bounds.Height - 14) / 2)), 14, 14)
+                if ($drawBox) {
+                    if ($st -ne 0) {
+                        $fb = New-Object System.Drawing.SolidBrush($accCol)
+                        try { $g.FillRectangle($fb, $cb) } finally { $fb.Dispose() }
+                        $cp = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 1.6)
+                        try {
+                            if ($st -eq 1) {
+                                $g.DrawLine($cp, ($cb.X + 3), ($cb.Y + 7), ($cb.X + 6), ($cb.Y + 10))
+                                $g.DrawLine($cp, ($cb.X + 6), ($cb.Y + 10), ($cb.X + 11), ($cb.Y + 3))
+                            } else {
+                                $g.DrawLine($cp, ($cb.X + 3), ($cb.Y + 7), ($cb.X + 11), ($cb.Y + 7))
+                            }
+                        } finally { $cp.Dispose() }
+                    } else {
+                        $bc = $pal.Muted
+                        if ($sel) { $bc = [System.Drawing.Color]::White }
+                        $bp = New-Object System.Drawing.Pen($bc, 1.2)
+                        try { $g.DrawRectangle($bp, $cb) } finally { $bp.Dispose() }
+                    }
+                }
+                $tx = $cb.Right + 8
+                if ($isGame) {
+                    try {
+                        # Только из кэша: поиск значков идёт отдельно, по таймеру, и не тормозит прокрутку. Пока значка нет, место остаётся пустым.
+                        $icK = ([string]$row.BaseDir) + '|' + ([string]$row.Exe)
+                        $iy = $e.Bounds.Y + [int](($e.Bounds.Height - 16) / 2)
+                        if ($iconCache.ContainsKey($icK)) {
+                            $gi = $iconCache[$icK]
+                            if ($null -ne $gi) { $g.DrawImage($gi, $tx, $iy, 16, 16) }
+                            else {
+                                if ($null -eq $glyphHolder.Bmp) {
+                                    $gb = New-Object System.Drawing.Bitmap(20, 20, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+                                    $gg = [System.Drawing.Graphics]::FromImage($gb)
+                                    try { & $drawExeGlyph $gg 2 2 $pal.Muted } finally { $gg.Dispose() }
+                                    $glyphHolder.Bmp = $gb
+                                }
+                                $g.DrawImage($glyphHolder.Bmp, ($tx - 2), ($iy - 2), 20, 20)
+                            }
+                        }
+                    } catch { try { Write-SgdbTimingLog ('SDICON draw ERR ' + $_.Exception.Message) } catch {} }
+                    $tx += 24
+                    # Название игры слева, статус (цветом) и пояснение — правее; под всё отводится доля ширины строки.
+                    $totW = $e.Bounds.Width
+                    $nameRight = $x0 + [Math]::Max(220, [int]($totW * 0.38))
+                    $r1 = New-Object System.Drawing.Rectangle($tx, $e.Bounds.Y, [Math]::Max(10, ($nameRight - $tx)), $e.Bounds.Height)
+                    [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$row.Name, $hdrFont, $r1, $pal.Text, $fl)
+                    $stX = $nameRight + 6
+                    $r2 = New-Object System.Drawing.Rectangle($stX, $e.Bounds.Y, 150, $e.Bounds.Height)
+                    [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$row.StText, $hdrFont, $r2, $row.StCol, $fl)
+                    $dX = $stX + 156
+                    if (-not [string]::IsNullOrWhiteSpace([string]$row.Details) -and ($e.Bounds.Right - $dX - 8) -gt 20) {
+                        $dc = $pal.Muted
+                        if ($sel) { $dc = [System.Drawing.Color]::FromArgb(225, 225, 225) }
+                        $r3 = New-Object System.Drawing.Rectangle($dX, $e.Bounds.Y, ($e.Bounds.Right - $dX - 8), $e.Bounds.Height)
+                        [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$row.Details, $rowFont, $r3, $dc, $fl)
+                    }
+                } else {
+                    $inf = ''
+                    if (-not [string]::IsNullOrWhiteSpace([string]$row.Info)) { $inf = '[' + [string]$row.Info + ']' }
+                    $infW = [System.Windows.Forms.TextRenderer]::MeasureText($g, $inf, $rowFont).Width
+                    $infX = [Math]::Max(($tx + 120), ($e.Bounds.Right - $infW - 10))
+                    # Столбец «как найдено» (Ludusavi, эвристика, отслеживание игры...) между путём и датой.
+                    $orW = 150
+                    $orX = [Math]::Max(($tx + 120), ($infX - $orW - 8))
+                    $pathRect = New-Object System.Drawing.Rectangle($tx, $e.Bounds.Y, [Math]::Max(10, ($orX - $tx - 8)), $e.Bounds.Height)
+                    [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$row.Path, $rowFont, $pathRect, $pal.Text, $fl)
+                    $infMuted = $pal.Muted
+                    if ($sel) { $infMuted = [System.Drawing.Color]::FromArgb(225, 225, 225) }
+                    if (-not [string]::IsNullOrWhiteSpace([string]$row.Origin)) {
+                        $orRect = New-Object System.Drawing.Rectangle($orX, $e.Bounds.Y, $orW, $e.Bounds.Height)
+                        [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$row.Origin, $rowFont, $orRect, $infMuted, $fl)
+                    }
+                    $infRect = New-Object System.Drawing.Rectangle($infX, $e.Bounds.Y, [Math]::Max(10, ($e.Bounds.Right - $infX - 4)), $e.Bounds.Height)
+                    [System.Windows.Forms.TextRenderer]::DrawText($g, $inf, $rowFont, $infRect, $infMuted, $fl)
+                }
+            } catch {}
+        }.GetNewClosure())
+        # Системную рамку списка (при фокусе мигала синим и оставалась белой) заменяет обёртка в цвет списка: рамки не видно ни в каком состоянии.
+        $clbWrap = New-Object System.Windows.Forms.Panel
+        $clbWrap.Location = $clb.Location; $clbWrap.Size = $clb.Size; $clbWrap.Anchor = $clb.Anchor
+        $clbWrap.BackColor = $pal.Bg; $clbWrap.Padding = New-Object System.Windows.Forms.Padding(1)
+        $clb.Dock = [System.Windows.Forms.DockStyle]::Fill
+        $clbWrap.Controls.Add($clb)
+        $f.Controls.Add($clbWrap)
+        if ($null -ne $allBar) {
+            $anyOpen = {
+                for ($i1 = 0; $i1 -lt $rows.Count; $i1++) { if ([string]$rows[$i1].Kind -eq 'game' -and [int]$rows[$i1].Kids -gt 0 -and [bool]$expanded[$i1]) { return $true } }
+                return $false
+            }.GetNewClosure()
+            $allBar.Add_Paint({
+                param($s1, $e1)
+                try {
+                    $g1 = $e1.Graphics
+                    $open = [bool](& $anyOpen)
+                    $bx = New-Object System.Drawing.Rectangle(6, 5, 16, 16)
+                    $pn = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(107, 122, 144), 1)
+                    $br = New-Object System.Drawing.SolidBrush($pal.Muted)
+                    try {
+                        $g1.DrawRectangle($pn, $bx.X, $bx.Y, 15, 15)
+                        $g1.FillRectangle($br, ($bx.X + 4), ($bx.Y + 7), 8, 2)
+                        if (-not $open) { $g1.FillRectangle($br, ($bx.X + 7), ($bx.Y + 4), 2, 8) }
+                    } finally { $pn.Dispose(); $br.Dispose() }
+                    $tf = [System.Windows.Forms.TextFormatFlags]::Left -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::NoPadding
+                    $lbTxt = $(if ($open) { (T 'sdet_collapse_all') } else { (T 'sdet_expand_all') })
+                    [System.Windows.Forms.TextRenderer]::DrawText($g1, $lbTxt, $hdrFont, (New-Object System.Drawing.Rectangle(30, 0, ($s1.Width - 34), $s1.Height)), $pal.Text, $tf)
+                    $lp1 = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(42, 53, 68), 1)
+                    try { $g1.DrawLine($lp1, 0, ($s1.Height - 1), $s1.Width, ($s1.Height - 1)) } finally { $lp1.Dispose() }
+                } catch {}
+            }.GetNewClosure())
+            $allBar.Add_Click({
+                try { & $setAllExpanded (-not [bool](& $anyOpen)) } catch {}
+            }.GetNewClosure())
+        }
+        & $rebuild ([int]-1)
+        if ($clb.Items.Count -gt 0) { try { $clb.SelectedIndex = 0 } catch {} }
+
+        # Левая кнопка: стрелка раскрытия (игра), галочка игры/папки. Двойной щелчок: игра — раскрыть/свернуть, папка — открыть.
+        $clb.Add_MouseDown({
+            param($s, $ev)
+            try {
+                if ($ev.Button -ne [System.Windows.Forms.MouseButtons]::Left) { return }
+                $vi = $s.IndexFromPoint($ev.Location)
+                if ($vi -lt 0 -or $vi -ge $vis.Count) { return }
+                $ri = [int]$vis[$vi]
+                if ([string]$rows[$ri].Kind -eq 'game') {
+                    if ([int]$rows[$ri].Kids -le 0) { return }
+                    if ($ev.X -lt 42) { & $toggleExpand $ri }
+                    elseif ($ev.X -lt 66) { & $toggleCheck $ri }
+                } else {
+                    if ($ev.X -lt $pathZone) { & $toggleCheck $ri }
+                }
+            } catch {}
+        }.GetNewClosure())
         $clb.Add_MouseDoubleClick({
             param($s, $ev)
             try {
-                if ($ev.Button -ne [System.Windows.Forms.MouseButtons]::Left -or $ev.X -lt 50) { return }
-                $i = $s.IndexFromPoint($ev.Location)
-                if ($i -lt 0 -or $i -ge $rows.Count -or [string]$rows[$i].Kind -ne 'path') { return }
-                & $openPath ([string]$rows[$i].Path)
+                if ($ev.Button -ne [System.Windows.Forms.MouseButtons]::Left) { return }
+                $vi = $s.IndexFromPoint($ev.Location)
+                if ($vi -lt 0 -or $vi -ge $vis.Count) { return }
+                $ri = [int]$vis[$vi]
+                if ([string]$rows[$ri].Kind -eq 'game') {
+                    if ($ev.X -ge 42) { & $toggleExpand $ri }
+                } elseif ($ev.X -ge $pathZone) { & $openPath ([string]$rows[$ri].Path) }
             } catch {}
         }.GetNewClosure())
+        $clb.Add_KeyDown({
+            param($s, $ev)
+            try {
+                $vi = [int]$s.SelectedIndex
+                if ($vi -lt 0 -or $vi -ge $vis.Count) { return }
+                $ri = [int]$vis[$vi]
+                if ($ev.KeyCode -eq [System.Windows.Forms.Keys]::Space) {
+                    & $toggleCheck $ri
+                    $ev.Handled = $true; $ev.SuppressKeyPress = $true
+                } elseif ($ev.KeyCode -eq [System.Windows.Forms.Keys]::Delete -and $Single) {
+                    & $removeRow $ri
+                    $ev.Handled = $true; $ev.SuppressKeyPress = $true
+                } elseif ($ev.KeyCode -eq [System.Windows.Forms.Keys]::Right -and [string]$rows[$ri].Kind -eq 'game' -and -not [bool]$expanded[$ri]) {
+                    & $toggleExpand $ri
+                    $ev.Handled = $true; $ev.SuppressKeyPress = $true
+                } elseif ($ev.KeyCode -eq [System.Windows.Forms.Keys]::Left -and [string]$rows[$ri].Kind -eq 'game' -and [bool]$expanded[$ri]) {
+                    & $toggleExpand $ri
+                    $ev.Handled = $true; $ev.SuppressKeyPress = $true
+                }
+            } catch {}
+        }.GetNewClosure())
+
+        # Подсказка: полный путь папки или пояснение к игре.
+        $pathTip = New-SCToolTip
+        $pathTip.InitialDelay = 300; $pathTip.AutoPopDelay = 30000; $pathTip.ReshowDelay = 100
+        $clb.Add_MouseMove({
+            param($s, $ev)
+            try {
+                $vi = $s.IndexFromPoint($ev.Location)
+                $tipTxt = ''
+                if ($vi -ge 0 -and $vi -lt $vis.Count) {
+                    $rw = $rows[[int]$vis[$vi]]
+                    if ([string]$rw.Kind -eq 'path') { $tipTxt = [string]$rw.Path } else { $tipTxt = [string]$rw.Details }
+                }
+                if ([string]::IsNullOrWhiteSpace($tipTxt)) { if ($tipState.Last -ne -1) { $tipState.Last = -1; $pathTip.Hide($s) }; return }
+                if ($vi -ne $tipState.Last) {
+                    $tipState.Last = $vi
+                    $pathTip.Show($tipTxt, $s, ($ev.X + 14), ($ev.Y + 22), 30000)
+                }
+            } catch {}
+        }.GetNewClosure())
+        $clb.Add_MouseLeave({ try { $tipState.Last = -1; $pathTip.Hide($clb) } catch {} }.GetNewClosure())
+
+        # Контекстное меню: у папки — «Открыть папку»; у игры — развернуть/свернуть; «Развернуть все / Свернуть все» — в массовом режиме.
         $ctx = (New-PanelCtxMenu)
         $ctx.BackColor = $pal.Panel2; $ctx.ForeColor = $pal.Text
         try { Initialize-SCFilterRenderer; $ctx.Renderer = (New-Object SCFilterRenderer) } catch {}
         $ctx.ShowCheckMargin = $false; $ctx.ShowImageMargin = $false
-        $miOpen = $ctx.Items.Add((T 'sdet_open_folder'))
-        $menuState = @{ Path = '' }
-        $miOpen.Add_Click({ try { & $openPath ([string]$menuState.Path) } catch {} }.GetNewClosure())
+        $ctxClick = {
+            param($s2, $e2)
+            try {
+                $t = $s2.Tag
+                switch ([string]$t.Kind) {
+                    'open' { & $openPath ([string]$t.Data) }
+                    'toggle' { & $toggleExpand ([int]$t.Data) }
+                    'remove' { & $removeRow ([int]$t.Data) }
+                    'all' { & $setAllExpanded ([bool]$t.Data) }
+                }
+            } catch {}
+        }.GetNewClosure()
         $clb.Add_MouseDown({
             param($s, $ev)
             try {
                 if ($ev.Button -ne [System.Windows.Forms.MouseButtons]::Right) { return }
-                $i = $s.IndexFromPoint($ev.Location)
-                if ($i -lt 0 -or $i -ge $rows.Count -or [string]$rows[$i].Kind -ne 'path') { return }
-                $s.SelectedIndex = $i
-                $menuState.Path = [string]$rows[$i].Path
+                $vi = $s.IndexFromPoint($ev.Location)
+                if ($vi -lt 0 -or $vi -ge $vis.Count) { return }
+                $ri = [int]$vis[$vi]
+                $s.SelectedIndex = $vi
+                $ctx.Items.Clear()
+                if ([string]$rows[$ri].Kind -eq 'path') {
+                    $mi = New-Object System.Windows.Forms.ToolStripMenuItem((T 'sdet_open_folder'))
+                    $mi.Tag = [PSCustomObject]@{ Kind = 'open'; Data = [string]$rows[$ri].Path }
+                    $mi.Add_Click($ctxClick)
+                    [void]$ctx.Items.Add($mi)
+                    if ($Single -and (& $canRemove $ri)) {
+                        $miR = New-Object System.Windows.Forms.ToolStripMenuItem((T 'custom_remove'))
+                        $miR.Tag = [PSCustomObject]@{ Kind = 'remove'; Data = $ri }
+                        $miR.Add_Click($ctxClick)
+                        [void]$ctx.Items.Add($miR)
+                    }
+                } elseif ([int]$rows[$ri].Kids -gt 0) {
+                    $mi = New-Object System.Windows.Forms.ToolStripMenuItem($(if ([bool]$expanded[$ri]) { (T 'sdet_collapse') } else { (T 'sdet_expand') }))
+                    $mi.Tag = [PSCustomObject]@{ Kind = 'toggle'; Data = $ri }
+                    $mi.Add_Click($ctxClick)
+                    [void]$ctx.Items.Add($mi)
+                }
+                if (-not $Single -and $hasPick) {
+                    if ($ctx.Items.Count -gt 0) { [void]$ctx.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)) }
+                    $mi2 = New-Object System.Windows.Forms.ToolStripMenuItem((T 'sdet_expand_all'))
+                    $mi2.Tag = [PSCustomObject]@{ Kind = 'all'; Data = $true }
+                    $mi2.Add_Click($ctxClick)
+                    [void]$ctx.Items.Add($mi2)
+                    $mi3 = New-Object System.Windows.Forms.ToolStripMenuItem((T 'sdet_collapse_all'))
+                    $mi3.Tag = [PSCustomObject]@{ Kind = 'all'; Data = $false }
+                    $mi3.Add_Click($ctxClick)
+                    [void]$ctx.Items.Add($mi3)
+                }
+                if ($ctx.Items.Count -eq 0) { return }
                 $pathTip.Hide($s); $tipState.Last = -1
                 $ctx.Show($s, $ev.Location)
             } catch {}
         }.GetNewClosure())
 
+        # --- кнопки ---
         $by = $dlgH - 46
-        $btnUse = New-SaveDetectorButton $pal (T 'sdet_btn_use') 16 $by 130 $true
-        $btnAll = New-SaveDetectorButton $pal (T 'sdet_btn_check_all') 154 $by 150 $false
-        $btnNone = New-SaveDetectorButton $pal (T 'sdet_btn_uncheck_all') 312 $by 150 $false
-        $btnSkip = New-SaveDetectorButton $pal (T 'sdet_btn_skip_all') ($dlgW - 16 - 150) $by 150 $false
-        foreach ($b0 in @($btnUse, $btnAll, $btnNone)) { $b0.Anchor = [System.Windows.Forms.AnchorStyles]'Bottom, Left' }
-        $btnSkip.Anchor = [System.Windows.Forms.AnchorStyles]'Bottom, Right'
-        $btnAll.Add_Click({
-            for ($i = 0; $i -lt $rows.Count; $i++) { if ([string]$rows[$i].Kind -eq 'path') { $state[$i] = $true } }
-            $clb.Invalidate()
-        }.GetNewClosure())
-        $btnNone.Add_Click({
-            for ($i = 0; $i -lt $rows.Count; $i++) { $state[$i] = $false }
-            $clb.Invalidate()
-        }.GetNewClosure())
-        $btnUse.Add_Click({
-            $chosen = @{}
-            for ($i = 0; $i -lt $rows.Count; $i++) {
-                if ([string]$rows[$i].Kind -ne 'path' -or -not [bool]$state[$i]) { continue }
-                $g = [int]$rows[$i].G
-                if (-not $chosen.ContainsKey($g)) { $chosen[$g] = New-Object System.Collections.ArrayList }
-                [void]$chosen[$g].Add([string]$rows[$i].Path)
+        $trk = @{ St = $null; Active = $false; Hint = $hintText }
+        $trkFn = @{ Start = $null; End = $null }
+        $trkTimer = New-Object System.Windows.Forms.Timer
+        $trkTimer.Interval = 1000
+        $lblTrackMsg = New-Object System.Windows.Forms.Label
+        $lblTrackMsg.Text = ''; $lblTrackMsg.ForeColor = $pal.Muted; $lblTrackMsg.AutoSize = $false
+        $lblTrackMsg.Location = New-Object System.Drawing.Point(16, ($by - 22)); $lblTrackMsg.Size = New-Object System.Drawing.Size(($dlgW - 32), 18)
+        $lblTrackMsg.Anchor = [System.Windows.Forms.AnchorStyles]'Bottom, Left, Right'
+        $f.Controls.Add($lblTrackMsg)
+        if ($hasPick) {
+            $btnUse = New-SaveDetectorButton $pal (T 'sdet_btn_use') 16 $by 150 $true
+            $btnUse.Anchor = [System.Windows.Forms.AnchorStyles]'Bottom, Left'
+            $btnUse.Add_Click({
+                if ($Single) {
+                    $paths = New-Object System.Collections.ArrayList
+                    for ($i = 0; $i -lt $rows.Count; $i++) { if ([string]$rows[$i].Kind -eq 'path' -and [bool]$state[$i]) { [void]$paths.Add([string]$rows[$i].Path) } }
+                    if ($paths.Count -eq 0) { return }
+                    $result.Action = 'use'
+                    $result.Paths = @($paths)
+                } else {
+                    $chosen = @{}
+                    for ($i = 0; $i -lt $rows.Count; $i++) {
+                        if ([string]$rows[$i].Kind -ne 'path' -or -not [bool]$state[$i]) { continue }
+                        $gi = [int]$rows[$i].G
+                        if (-not $chosen.ContainsKey($gi)) { $chosen[$gi] = New-Object System.Collections.ArrayList }
+                        [void]$chosen[$gi].Add([string]$rows[$i].Path)
+                    }
+                    $out = @{}
+                    foreach ($k in @($chosen.Keys)) { $out[[int]$k] = [string[]]@($chosen[$k]) }
+                    $result.Action = 'use'
+                    $result.Chosen = $out
+                }
+                $f.DialogResult = [System.Windows.Forms.DialogResult]::OK
+            }.GetNewClosure())
+            $f.Controls.Add($btnUse)
+            if ($Single) {
+                # Нижние кнопки одного размера (150x30), в один ряд с шагом 8 пикселей.
+                $bx = 16 + 150 + 8
+                $btnTrack = New-SaveDetectorButton $pal (T 'sdet_btn_track') $bx $by 150 $false
+                $btnTrack.Visible = $AllowTrack
+                $btnTrack.Anchor = [System.Windows.Forms.AnchorStyles]'Bottom, Left'
+                $btnTrack.Add_Click({
+                    if ($null -eq $OnTrackStart) {
+                        $result.Action = 'track'
+                        $f.DialogResult = [System.Windows.Forms.DialogResult]::OK
+                        return
+                    }
+                    # Слежение идёт в этом же окне: первый щелчок запускает игру, второй («Завершить») подводит итог.
+                    if ([bool]$trk.Active) { & $trkFn.End $true } else { & $trkFn.Start }
+                }.GetNewClosure())
+                $f.Controls.Add($btnTrack)
+                if ($AllowTrack) { $bx += 158 }
+                $btnAdd = New-SaveDetectorButton $pal (T 'sdet_btn_add') $bx $by 150 $false
+                $btnAdd.Anchor = [System.Windows.Forms.AnchorStyles]'Bottom, Left'
+                $btnAdd.Add_Click({
+                    try {
+                        $pickedDir = Show-CenteredFolderDialog (T 'sdet_add_pick') ''
+                        if ([string]::IsNullOrWhiteSpace([string]$pickedDir) -or -not [System.IO.Directory]::Exists([string]$pickedDir)) { return }
+                        $pickedDir = ([string]$pickedDir).TrimEnd('\')
+                        $nFiles = 0; $nBytes = [long]0; $lastW = [System.IO.Directory]::GetLastWriteTime($pickedDir)
+                        try {
+                            foreach ($fp in [System.IO.Directory]::EnumerateFiles($pickedDir, '*', [System.IO.SearchOption]::AllDirectories)) {
+                                $nFiles++
+                                try { $fi = New-Object System.IO.FileInfo($fp); $nBytes += [long]$fi.Length; if ($fi.LastWriteTime -gt $lastW) { $lastW = $fi.LastWriteTime } } catch {}
+                                if ($nFiles -ge 3000) { break }
+                            }
+                        } catch {}
+                        $manC = [PSCustomObject]@{ Path = $pickedDir; Kind = 'dir'; Files = $nFiles; Bytes = $nBytes; Last = $lastW; Score = 100; Checked = $true; Origin = (T 'sdet_origin_manual') }
+                        $fnA = [int](& $addPathRows @($manC))
+                        if ($fnA -ge 0) {
+                            $state[$fnA] = $true
+                            & $rebuild ([int]-1)
+                            try { $viA = $vis.IndexOf($fnA); if ($viA -ge 0) { $clb.SelectedIndex = $viA; $clb.TopIndex = [Math]::Max(0, $viA - 2) } } catch {}
+                        } else {
+                            # Такая папка уже есть в списке: просто ставим на ней галочку.
+                            $kA = $pickedDir.ToLowerInvariant()
+                            for ($iA = 0; $iA -lt $rows.Count; $iA++) { if ([string]$rows[$iA].Kind -eq 'path' -and ([string]$rows[$iA].Path).TrimEnd('\', '/').ToLowerInvariant() -eq $kA) { $state[$iA] = $true; break } }
+                            $clb.Invalidate()
+                        }
+                    } catch {}
+                }.GetNewClosure())
+                $f.Controls.Add($btnAdd)
+                $bx += 158
+                $btnRemove = New-SaveDetectorButton $pal (T 'custom_remove') $bx $by 150 $false
+                $btnRemove.Anchor = [System.Windows.Forms.AnchorStyles]'Bottom, Left'
+                $btnRemove.Add_Click({
+                    try { $vi3 = [int]$clb.SelectedIndex; if ($vi3 -ge 0 -and $vi3 -lt $vis.Count) { & $removeRow ([int]$vis[$vi3]) } } catch {}
+                }.GetNewClosure())
+                $f.Controls.Add($btnRemove)
+                $updRemove = {
+                    try {
+                        $vi4 = [int]$clb.SelectedIndex
+                        $btnRemove.Enabled = ((-not [bool]$trk.Active) -and $vi4 -ge 0 -and $vi4 -lt $vis.Count -and [bool](& $canRemove ([int]$vis[$vi4])))
+                    } catch {}
+                }.GetNewClosure()
+                $clb.Add_SelectedIndexChanged({ & $updRemove }.GetNewClosure())
+                & $updRemove
+                $bx += 158
+                $btnCancel = New-SaveDetectorButton $pal (T 'card_cancel') $bx $by 150 $false
+            } else {
+                $btnAll = New-SaveDetectorButton $pal (T 'sdet_btn_check_all') 174 $by 150 $false
+                $btnNone = New-SaveDetectorButton $pal (T 'sdet_btn_uncheck_all') 332 $by 150 $false
+                foreach ($b0 in @($btnAll, $btnNone)) { $b0.Anchor = [System.Windows.Forms.AnchorStyles]'Bottom, Left' }
+                $btnAll.Add_Click({
+                    for ($i = 0; $i -lt $rows.Count; $i++) { if ([string]$rows[$i].Kind -eq 'path') { $state[$i] = $true } }
+                    $clb.Invalidate()
+                }.GetNewClosure())
+                $btnNone.Add_Click({
+                    for ($i = 0; $i -lt $rows.Count; $i++) { $state[$i] = $false }
+                    $clb.Invalidate()
+                }.GetNewClosure())
+                $f.Controls.Add($btnAll); $f.Controls.Add($btnNone)
+                $btnCancel = New-SaveDetectorButton $pal (T 'sdet_btn_skip_all') ($dlgW - 16 - 150) $by 150 $false
             }
-            $out = @{}
-            foreach ($k in @($chosen.Keys)) { $out[[int]$k] = [string[]]@($chosen[$k]) }
-            $result.Action = 'use'
-            $result.Chosen = $out
-            $f.DialogResult = [System.Windows.Forms.DialogResult]::OK
-        }.GetNewClosure())
-        $btnSkip.Add_Click({ $f.DialogResult = [System.Windows.Forms.DialogResult]::Cancel }.GetNewClosure())
-        $f.Controls.Add($btnUse); $f.Controls.Add($btnAll); $f.Controls.Add($btnNone); $f.Controls.Add($btnSkip)
-        $f.AcceptButton = $btnUse; $f.CancelButton = $btnSkip
+            $btnCancel.Anchor = $(if ($Single) { [System.Windows.Forms.AnchorStyles]'Bottom, Left' } else { [System.Windows.Forms.AnchorStyles]'Bottom, Right' })
+            $btnCancel.Add_Click({
+                # Во время слежения «Отменить» прерывает только слежение, а окно остаётся.
+                if ([bool]$trk.Active) { & $trkFn.End $false; return }
+                $f.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+            }.GetNewClosure())
+            $f.Controls.Add($btnCancel)
+            $f.AcceptButton = $btnUse; $f.CancelButton = $btnCancel
+            if ($Single -and $null -ne $OnTrackStart) {
+                $trkFn.Start = {
+                    $st0 = $null
+                    try { $st0 = & $OnTrackStart } catch { $st0 = $null }
+                    if ($null -eq $st0) { $lblTrackMsg.Text = (T 'sdet_launch_fail'); return }
+                    $trk.St = $st0; $trk.Active = $true
+                    $lblTrackMsg.ForeColor = $pal.Accent2
+                    $lblTrackMsg.Text = (T 'sdet_status_baseline')
+                    $btnUse.Enabled = $false; $btnRemove.Enabled = $false; $btnAdd.Enabled = $false
+                    $btnTrack.Text = (T 'sdet_btn_finish')
+                    if ($null -ne $lblHintTop) { $lblHintTop.Text = (T 'sdet_run_hint') }
+                    $trkTimer.Start()
+                }.GetNewClosure()
+                $trkFn.End = {
+                    param([bool]$apply)
+                    $trkTimer.Stop()
+                    $st1 = $trk.St; $trk.St = $null; $trk.Active = $false
+                    $newC = @()
+                    try { $newC = @(& $OnTrackDone $st1 $apply) } catch { $newC = @() }
+                    $btnUse.Enabled = $true; $btnAdd.Enabled = $true; & $updRemove
+                    $btnTrack.Text = (T 'sdet_btn_track')
+                    if ($null -ne $lblHintTop) { $lblHintTop.Text = [string]$trk.Hint }
+                    $lblTrackMsg.ForeColor = $pal.Muted; $lblTrackMsg.Text = ''
+                    if ($apply) {
+                        $fn = [int](& $addPathRows $newC)
+                        if ($fn -ge 0) {
+                            & $rebuild ([int]-1)
+                            try { $vi2 = $vis.IndexOf($fn); if ($vi2 -ge 0) { $clb.SelectedIndex = $vi2; $clb.TopIndex = [Math]::Max(0, $vi2 - 2) } } catch {}
+                        } else { $lblTrackMsg.Text = (T 'sdet_none') }
+                    }
+                    try { $f.Activate() } catch {}
+                }.GetNewClosure()
+                $trkTimer.Add_Tick({
+                    try {
+                        if (-not [bool]$trk.Active) { return }
+                        $r = Step-SaveDetectorTracker $trk.St
+                        if (-not [string]::IsNullOrWhiteSpace([string]$r.Status)) { $lblTrackMsg.Text = [string]$r.Status }
+                        if ([bool]$r.Done) { & $trkFn.End $true }
+                    } catch {}
+                }.GetNewClosure())
+                # Закрытие окна во время слежения: освобождаем наблюдатель.
+                $f.Add_FormClosing({ try { $trkTimer.Stop(); if ([bool]$trk.Active) { $trk.Active = $false; [void](& $OnTrackDone $trk.St $false) } } catch {} }.GetNewClosure())
+                if ($AutoTrack) { $f.Add_Shown({ try { & $trkFn.Start } catch {} }.GetNewClosure()) }
+            }
+        } else {
+            # Выбирать нечего (все игры уже определены / сохранения не найдены): окно только для чтения.
+            $btnOk = New-SaveDetectorButton $pal 'OK' ($dlgW - 16 - 140) $by 140 $true
+            $btnOk.Anchor = [System.Windows.Forms.AnchorStyles]'Bottom, Right'
+            $btnOk.Add_Click({ $result.Action = 'ok'; $f.DialogResult = [System.Windows.Forms.DialogResult]::OK }.GetNewClosure())
+            $f.Controls.Add($btnOk)
+            $f.AcceptButton = $btnOk; $f.CancelButton = $btnOk
+        }
+        # Конец массовой операции — один звуковой сигнал (как у прежнего отчёта).
+        if (-not $Single) { try { [System.Media.SystemSounds]::Asterisk.Play() } catch {} }
+        # Значки подгружаются по таймеру понемногу (сначала видимые строки, потом остальные), а не во время отрисовки: прокрутка не тормозит.
+        $icState = @{ Pos = 0 }
+        $icTimer = New-Object System.Windows.Forms.Timer
+        $icTimer.Interval = 30
+        $icTimer.Add_Tick({
+            try {
+                $todo = 2; $did = $false
+                $loaded = New-Object System.Collections.Generic.List[int]
+                $t0 = [int]$clb.TopIndex
+                $nVis = [int][Math]::Ceiling($clb.ClientSize.Height / 26.0) + 2
+                for ($vi = $t0; $vi -lt [Math]::Min($vis.Count, $t0 + $nVis) -and $todo -gt 0; $vi++) {
+                    $r0 = $rows[[int]$vis[$vi]]
+                    if ([string]$r0.Kind -ne 'game') { continue }
+                    $k0 = ([string]$r0.BaseDir) + '|' + ([string]$r0.Exe)
+                    if ($iconCache.ContainsKey($k0)) { continue }
+                    [void](& $getGameIcon ([string]$r0.BaseDir) ([string]$r0.Exe)); $todo--; $did = $true; [void]$loaded.Add([int]$vis[$vi])
+                }
+                while ($todo -gt 0 -and $icState.Pos -lt $rows.Count) {
+                    $r0 = $rows[[int]$icState.Pos]; $icState.Pos++
+                    if ([string]$r0.Kind -ne 'game') { continue }
+                    $k0 = ([string]$r0.BaseDir) + '|' + ([string]$r0.Exe)
+                    if ($iconCache.ContainsKey($k0)) { continue }
+                    [void](& $getGameIcon ([string]$r0.BaseDir) ([string]$r0.Exe)); $todo--; $did = $true; [void]$loaded.Add([int]($icState.Pos - 1))
+                }
+                # Перерисовываются только строки с новым значком (а не весь список): текст не мигает.
+                foreach ($ri in $loaded) {
+                    $pp = $vis.IndexOf([int]$ri)
+                    if ($pp -ge $t0 -and $pp -lt ($t0 + $nVis)) { try { $clb.Invalidate($clb.GetItemRectangle($pp)) } catch {} }
+                }
+                if (-not $did) { $icTimer.Stop() }
+            } catch { try { $icTimer.Stop() } catch {} }
+        })
+        if (-not $Single) { $icTimer.Start() }
         if ($Owner -is [System.Windows.Forms.Form]) { [void]$f.ShowDialog($Owner) } else { [void]$f.ShowDialog() }
-    } finally { try { $f.Dispose() } catch {} }
+    } finally {
+        try { $icTimer.Stop(); $icTimer.Dispose() } catch {}
+        try { $trkTimer.Stop(); $trkTimer.Dispose() } catch {}
+        try { if ($null -ne $glyphHolder.Bmp) { $glyphHolder.Bmp.Dispose() } } catch {}
+        try { $f.Dispose() } catch {}
+    }
     return $result
+}
+
+# Список найденных мест с флажками для одной игры. Результат: @{ Action = 'use' | 'track' | 'cancel'; Paths = @(отмеченные) }.
+#   AllowTrack — показать кнопку «Запустить игру» (отследить запуском вместо найденного по базе).
+# Окно то же, что и у массового поиска (Show-SaveDetectorResults), только с одной игрой.
+function Show-SaveDetectorPicker {
+    param($Owner, [object[]]$Candidates, [string]$HintKey, [bool]$AllowTrack = $false, [scriptblock]$OnTrackStart = $null, [scriptblock]$OnTrackDone = $null, [bool]$AutoTrack = $false, [string]$HintText = '')
+    $grp = [PSCustomObject]@{ Name = ''; Status = 'pick'; Details = ''; Cands = @($Candidates); Defined = $false }
+    $r = Show-SaveDetectorResults -Owner $Owner -Groups @($grp) -HintKey $HintKey -Single $true -AllowTrack $AllowTrack -OnTrackStart $OnTrackStart -OnTrackDone $OnTrackDone -AutoTrack $AutoTrack -HintText $HintText
+    return @{ Action = [string]$r.Action; Paths = @($r.Paths) }
+}
+
+# Итог массового поиска сохранений (главное окно и окно библиотеки): ОДНО окно со сводкой и всеми играми.
+# Игры с найденными папками раскрываются списком с галочками; «Принять» запоминает отмеченные папки (игра без отметок пропускается),
+# «Пропустить все» ничего не запоминает. Игры без папок показываются строкой со статусом.
+# PendingPick — игры с найденными корнями (@{ Name; GP; Roots }), RepRows — прочие строки (@{ Status; Name; Details }),
+# Cnt — счётчики (Rec, Skip, None, NoYet, Fail): функция дополняет Rec / Skip / Fail по итогам выбора.
+function Show-SaveScanResults {
+    param($Owner, $PendingPick, $RepRows, [hashtable]$Cnt, [bool]$WasCancelled = $false, [object[]]$Games = @())
+    $pend = @($PendingPick | Where-Object { $null -ne $_ })
+    $baseByName = @{}
+    $exeByName = @{}
+    foreach ($gm0 in @($Games)) {
+        try {
+            # Из главного окна приходят объекты с полями Entry и Params, из окна библиотеки - сами записи игр (без них).
+            $ent0 = $gm0
+            try { if ($null -ne $gm0.PSObject.Properties['Entry'] -and $null -ne $gm0.Entry) { $ent0 = $gm0.Entry } } catch {}
+            $bd0 = ''
+            try { if ($null -ne $gm0.PSObject.Properties['Params'] -and $null -ne $gm0.Params) { $bd0 = [string]$gm0.Params.BaseDir } } catch {}
+            if ([string]::IsNullOrWhiteSpace($bd0)) { try { $bd0 = [string](Get-SaveGameParams $ent0).BaseDir } catch {} }
+            $baseByName[[string]$gm0.Name] = $bd0
+            $ex0 = ''
+            try { $ex0 = ([string]$ent0.Exe).Trim().Trim('"') } catch {}
+            try { $wr0 = Get-ShortcutWrapperInfo $ex0 ([string]$ent0.LaunchOptions); if ($wr0.IsWrapper) { $ex0 = ([string]$wr0.Exe).Trim().Trim('"') } } catch {}
+            $exeByName[[string]$gm0.Name] = $ex0
+        } catch {}
+    }
+    $groups = New-Object System.Collections.ArrayList
+    foreach ($pp in $pend) {
+        [void]$groups.Add([PSCustomObject]@{ Name = [string]$pp.Name; Status = 'pick'; Details = ''; Cands = @(Set-SaveDetectorCheckedFromDefined (New-SaveDetectorCandidatesFromRoots $pp.Roots) ([string]$pp.GP.Name) ([long]$pp.GP.SteamAppId)); Defined = $false; BaseDir = [string]$pp.GP.BaseDir; Exe = [string]$exeByName[[string]$pp.Name] })
+    }
+    $rowsAll = @($RepRows | Where-Object { $null -ne $_ })
+    $defByGi = @{}
+    foreach ($os in @('fail', 'same', 'noyet', 'none', 'ok')) {
+        foreach ($rr in $rowsAll) {
+            if ([string]$rr.Status -ne $os) { continue }
+            $cd = @(); $isDef = $false; $dd = $null; $gpD = $null
+            try {
+                if ($null -ne $rr.PSObject.Properties['Defined'] -and [bool]$rr.Defined) {
+                    $gpD = $rr.GP
+                    $dd = Get-SaveDefined $gpD.Name $gpD.SteamAppId
+                    if ($null -ne $dd) { $cd = @(New-SaveDetectorCandidatesFromDefined $dd); $isDef = ($cd.Count -gt 0) }
+                }
+            } catch { $cd = @(); $isDef = $false }
+            if ($isDef) { $defByGi[[int]$groups.Count] = @{ GP = $gpD; Def = $dd } }
+            [void]$groups.Add([PSCustomObject]@{ Name = [string]$rr.Name; Status = [string]$rr.Status; Details = [string]$rr.Details; Cands = @($cd); Defined = $isDef; BaseDir = [string]$baseByName[[string]$rr.Name]; Exe = [string]$exeByName[[string]$rr.Name] })
+        }
+    }
+    try {
+        $sdN = 0; $sdB = 0; $sdE = 0
+        foreach ($g0 in $groups) { $sdN++; if (-not [string]::IsNullOrWhiteSpace([string]$g0.BaseDir)) { $sdB++ }; if (-not [string]::IsNullOrWhiteSpace([string]$g0.Exe)) { $sdE++ } }
+        Write-SgdbTimingLog ('SDICON groups=' + $sdN + ' withBaseDir=' + $sdB + ' withExe=' + $sdE + ' gamesPassed=' + @($Games).Count + ' installedGameIcons=' + $(try { @($global:installedGameIcons.Keys).Count } catch { -1 }))
+    } catch {}
+    $lines = New-Object System.Collections.Generic.List[string]
+    if ($pend.Count -gt 0) { [void]$lines.Add((T 'sdet_res_pick' @($pend.Count))) }
+    [void]$lines.Add((T 'save_res_unchanged' @([int]$Cnt.Skip)))
+    if ([int]$Cnt.NoYet -gt 0) { [void]$lines.Add((T 'save_res_noyet' @([int]$Cnt.NoYet))) }
+    [void]$lines.Add((T 'save_res_nosaves' @([int]$Cnt.None)))
+    if ([int]$Cnt.Fail -gt 0) { [void]$lines.Add((T 'save_res_fail' @([int]$Cnt.Fail))) }
+    if ($WasCancelled) { [void]$lines.Add((T 'lib_upd_cancelled')) }
+    $pick = $null
+    try { $pick = Show-SaveDetectorResults -Owner $Owner -Groups @($groups.ToArray()) -SummaryLines $lines.ToArray() } catch {
+        $pick = $null
+        try { Write-LauncherLog ('Show-SaveScanResults: ' + $_.Exception.Message) } catch {}
+    }
+    $failNames = New-Object System.Collections.Generic.List[string]
+    for ($gi = 0; $gi -lt $pend.Count; $gi++) {
+        $pp = $pend[$gi]
+        $paths = @()
+        if ($null -ne $pick -and [string]$pick.Action -eq 'use' -and $pick.Chosen.ContainsKey($gi)) { $paths = @($pick.Chosen[$gi]) }
+        if ($paths.Count -eq 0) { $Cnt.Skip = [int]$Cnt.Skip + 1; continue }
+        try {
+            $chosen = @($pp.Roots | Where-Object { $paths -contains [string]$_.Path })
+            $rejP = @($pp.Roots | ForEach-Object { [string]$_.Path } | Where-Object { $paths -notcontains $_ })
+            if (Set-SaveDefined $pp.GP.Name $pp.GP.SteamAppId ([string[]]$paths) -Origins (New-SaveOriginMap $chosen) -Rejected ([string[]]$rejP)) {
+                $Cnt.Rec = [int]$Cnt.Rec + 1
+            } else {
+                $Cnt.Fail = [int]$Cnt.Fail + 1; [void]$failNames.Add([string]$pp.Name)
+            }
+        } catch {
+            $Cnt.Fail = [int]$Cnt.Fail + 1; [void]$failNames.Add([string]$pp.Name)
+        }
+    }
+    # Уже определённые игры: если часть папок отмечена и набор изменился, обновляем запись; если не отмечено ничего, запись не трогаем.
+    if ($null -ne $pick -and [string]$pick.Action -eq 'use') {
+        foreach ($gk in @($defByGi.Keys)) {
+            try {
+                if (-not $pick.Chosen.ContainsKey([int]$gk)) { continue }
+                $np = @($pick.Chosen[[int]$gk])
+                $old = @($defByGi[$gk].Def.Paths | ForEach-Object { [string]$_ })
+                if ($np.Count -eq 0 -or (@($np | Where-Object { $old -contains $_ }).Count -eq $old.Count -and $np.Count -eq $old.Count)) { continue }
+                $gpD = $defByGi[$gk].GP
+                $og = $null
+                try { $og = [hashtable]$defByGi[$gk].Def.Origins } catch { $og = $null }
+                $src = 'auto'
+                try { if (-not [string]::IsNullOrWhiteSpace([string]$defByGi[$gk].Def.Source)) { $src = [string]$defByGi[$gk].Def.Source } } catch {}
+                $rejD = @($old | Where-Object { $np -notcontains $_ })
+                if (-not (Set-SaveDefined $gpD.Name $gpD.SteamAppId ([string[]]$np) $src $og -Rejected ([string[]]$rejD))) { $Cnt.Fail = [int]$Cnt.Fail + 1; [void]$failNames.Add([string]$gpD.Name) }
+            } catch { $Cnt.Fail = [int]$Cnt.Fail + 1 }
+        }
+    }
+    if ($failNames.Count -gt 0) {
+        try {
+            $msgF = (T 'save_res_fail' @($failNames.Count)) + "`n`n" + (($failNames | Select-Object -First 15) -join "`n")
+            Show-AppMessageBox($Owner, $msgF, $global:appTitle, [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
+        } catch {}
+    }
 }
 
 # Окно слежения: замер фона (4 с) -> запуск игры (если не запущена) -> слежение до закрытия игры или кнопки «Завершить».
 # Результат: @{ Hits; Noise; Roots } или $null (отмена / нет возможности следить).
+# Слежение за запуском игры без отдельного окна: состояние создаёт New-SaveDetectorTracker, раз в секунду вызывается Step-SaveDetectorTracker
+# (возвращает текст статуса и признак «игра закрыта»), по окончании Complete-SaveDetectorTracker отдаёт замеры (или $null при отмене) и освобождает наблюдатель.
+function New-SaveDetectorTracker {
+    param([hashtable]$Params, $Launch)
+    if (-not (Initialize-SaveDetectorType)) { return $null }
+    $baseDir = [string]$Params.BaseDir
+    $rootDir = ''
+    if ($baseDir -match '^(.*)[\\/]steamapps[\\/]common[\\/]') { $rootDir = $Matches[1] } else { $rootDir = [string]$global:steamInstallPath }
+    $roots = @(Get-SaveDetectorWatchRoots $baseDir $rootDir)
+    $procDirs = @()
+    if (-not [string]::IsNullOrWhiteSpace($baseDir) -and [System.IO.Directory]::Exists($baseDir)) {
+        $br = ''
+        try { $br = [System.IO.Path]::GetPathRoot($baseDir) } catch {}
+        if (-not ($br -and ($br.TrimEnd('\') -eq $baseDir.TrimEnd('\')))) { $procDirs = @($baseDir) }
+    }
+    $procNames = @($Launch.ProcNames)
+    $watcher = New-Object SCSaveWatcher
+    $watcher.SetExcludes([string[]]@(Get-SaveDetectorExcludes))
+    foreach ($r in $roots) { [void]$watcher.AddRoot([string]$r) }
+    return @{
+        Phase = 'baseline'; Tick = 0; Seen = $false; Gone = 0; Launched = $false; LaunchFailed = $false
+        Noise = @{}; Watcher = $watcher; Launch = $Launch; Roots = $roots
+        CanDetect = (($procDirs.Count -gt 0) -or ($procNames.Count -gt 0))
+        ProcDirs = [string[]]@($procDirs); ProcNames = [string[]]@($procNames)
+        Ignore = [string[]]@('unitycrashhandler64.exe', 'unitycrashhandler32.exe', 'crashpad_handler.exe', 'crashreportclient.exe', 'steam.exe', 'steamwebhelper.exe', 'sclauncher.exe')
+        Name = [string]$Params.Name; BaseDir = $baseDir
+    }
+}
+
+function Step-SaveDetectorTracker {
+    param($st)
+    $out = @{ Status = ''; Done = $false }
+    try {
+        $st.Tick = [int]$st.Tick + 1
+        $w = $st.Watcher
+        if ([string]$st.Phase -eq 'baseline') {
+            if ([int]$st.Tick -lt 4) { $out.Status = (T 'sdet_status_baseline'); return $out }
+            # Фон: папки, где файлы менялись до запуска игры, исключаются из результата.
+            foreach ($h in @($w.Snapshot())) {
+                try {
+                    $pd = [System.IO.Path]::GetDirectoryName([string]$h.Path)
+                    if ($pd) { $st.Noise[$pd.TrimEnd('\').ToLowerInvariant()] = $true }
+                } catch {}
+            }
+            $w.Clear()
+            $st.Phase = 'run'
+        }
+        $cnt = 0
+        if ($st.CanDetect) {
+            try { $cnt = @([SCSaveWatcher]::FindGameProcesses($st.ProcDirs, $st.ProcNames, $st.Ignore)).Count } catch { $cnt = 0 }
+        }
+        if (-not $st.Launched) {
+            $st.Launched = $true
+            if ($cnt -eq 0) {
+                if ([string]$st.Launch.Mode -ne 'none') {
+                    $out.Status = (T 'sdet_status_launch')
+                    if (-not (Start-SaveDetectorGame $st.Launch)) { $st.LaunchFailed = $true }
+                } else { $st.LaunchFailed = $true }
+            }
+            return $out
+        }
+        $hc = [int]$w.HitCount
+        if ($cnt -gt 0) {
+            $st.Seen = $true; $st.Gone = 0
+            $out.Status = (T 'sdet_status_run' @($hc))
+        } elseif ($st.Seen) {
+            $st.Gone = [int]$st.Gone + 1
+            $out.Status = (T 'sdet_status_closed')
+            if ([int]$st.Gone -ge 6) { $out.Done = $true }
+        } elseif ($st.CanDetect) {
+            if ($st.LaunchFailed) { $out.Status = (T 'sdet_launch_fail') } else { $out.Status = (T 'sdet_status_wait') }
+        } else {
+            $out.Status = (T 'sdet_status_run' @($hc))
+        }
+    } catch {}
+    return $out
+}
+
+function Complete-SaveDetectorTracker {
+    param($st, [bool]$Apply = $true)
+    $r = $null
+    try { if ($Apply) { $r = @{ Hits = @($st.Watcher.Snapshot()); Noise = $st.Noise; Roots = @($st.Roots) } } } catch {}
+    try { $st.Watcher.Dispose() } catch {}
+    return $r
+}
+
 function Show-SaveDetectorTrackDialog {
     param($Owner, [hashtable]$Params, $Launch)
     if (-not (Initialize-SaveDetectorType)) { return $null }
@@ -61041,11 +62359,14 @@ function Set-SaveDetectorCheckedFromDefined ($Cands, [string]$Name, [long]$Steam
             if ($k) { $defKeys[$k] = [string]$dp }
         }
         if ($defKeys.Count -eq 0) { return $list }
+        $rejKeys = @{}
+        try { foreach ($rx in @($def.Rejected)) { if (-not [string]::IsNullOrWhiteSpace([string]$rx)) { $rejKeys[([string]$rx).TrimEnd('\', '/').ToLowerInvariant()] = $true } } } catch {}
         $have = @{}
         foreach ($c in $list) {
             $k = ([string]$c.Path).TrimEnd('\', '/').ToLowerInvariant()
             $have[$k] = $true
-            $c.Checked = $defKeys.ContainsKey($k)
+            # Принятые раньше - с галочкой; отвергнутые раньше - без; новые (их нет ни там, ни там) - с галочкой.
+            $c.Checked = ($defKeys.ContainsKey($k) -or -not $rejKeys.ContainsKey($k))
         }
         $extra = New-Object System.Collections.ArrayList
         foreach ($k in @($defKeys.Keys)) {
@@ -61065,6 +62386,7 @@ function Set-SaveDetectorCheckedFromDefined ($Cands, [string]$Name, [long]$Steam
             }
             $ogOld = ''
             try { $ogOld = [string]$def.Origins[$pth] } catch {}
+            if ([string]::IsNullOrWhiteSpace($ogOld)) { try { if ([string]$def.Source -eq 'track') { $ogOld = (T 'sdet_origin_track') } } catch {} }
             [void]$extra.Add([PSCustomObject]@{ Path = $pth; Kind = 'dir'; Files = $files.Count; Bytes = $bytes; Last = $last; Score = 100; Checked = $true; Origin = $ogOld })
         }
         return @($list + @($extra))
@@ -61079,12 +62401,23 @@ function Invoke-SaveDetector {
         $appId = [long]$Params.SteamAppId
         $needTrack = $ForceTrack
 
+        # Слежение за запуском игры идёт прямо в окне списка (кнопка «Запустить игру»), отдельных окон нет. Найденные папки приходят без галочки.
+        $trackedAll = New-Object System.Collections.ArrayList
+        $trackStart = { New-SaveDetectorTracker $Params (Get-SaveDetectorLaunchInfo $Entry $SelectedExe) }.GetNewClosure()
+        $trackDone = {
+            param($trSt, [bool]$apply)
+            $r = Complete-SaveDetectorTracker $trSt $apply
+            if ($null -eq $r) { return @() }
+            $cs = @(Get-SaveDetectorCandidates -Hits $r.Hits -NoiseDirs $r.Noise -Name $name -BaseDir ([string]$Params.BaseDir) -WatchRoots $r.Roots -NameHints @($trSt.ProcNames) -Verify)
+            foreach ($c in $cs) { try { $c.Checked = $false } catch {}; try { $c | Add-Member -NotePropertyName Origin -NotePropertyValue (T 'sdet_origin_track') -Force } catch {}; [void]$trackedAll.Add($c) }
+            return @($cs)
+        }.GetNewClosure()
+
         # 1) По базе, без запуска игры.
+        $db = @()
+        $hintKey = 'sdet_pick_hint_db'
         if (-not $needTrack) {
             # Ступенчатый поиск без запуска игры (как в библиотеке): 1) база + эмуляторы, 2) Steam Cloud + эвристика.
-            # Запуск игры предлагается, только если ни на одном шаге ничего не найдено (иначе — правая кнопка → «Отследить запуск игры»).
-            $db = @()
-            $hintKey = 'sdet_pick_hint_db'
             try {
                 if (Initialize-SaveEngine) {
                     $extra = @()
@@ -61096,31 +62429,39 @@ function Invoke-SaveDetector {
                     }
                 }
             } catch { $db = @() }
-            if ($db.Count -gt 0) {
-                $db = @(Set-SaveDetectorCheckedFromDefined $db $name $appId)
-                $pick = Show-SaveDetectorPicker -Owner $Owner -Candidates $db -HintKey $hintKey -AllowTrack $false
-                if ([string]$pick.Action -eq 'use') {
-                    if (Set-SaveDefined $name $appId ([string[]]@($pick.Paths)) -Origins (New-SaveOriginMap $db ([string[]]@($pick.Paths)))) { $res.Status = 'set'; $res.Count = @($pick.Paths).Count } else { $res.Status = 'fail'; $res.Error = 'defined_saves.json' }
-                    return $res
-                }
-                if ([string]$pick.Action -ne 'track') { return $res }
-            } else {
-                if (-not (Show-ThemedConfirm $Owner (T 'sdet_title') (T 'sdet_confirm_track' @($name)) (T 'sdet_btn_track') (T 'card_cancel'))) { return $res }
-            }
         }
 
-        # 2) Запуск игры и слежение за файлами.
-        $launch = Get-SaveDetectorLaunchInfo $Entry $SelectedExe
-        $trk = Show-SaveDetectorTrackDialog -Owner $Owner -Params $Params -Launch $launch
-        if ($null -eq $trk) { return $res }
-        $cands = @(Get-SaveDetectorCandidates -Hits $trk.Hits -NoiseDirs $trk.Noise -Name $name -BaseDir ([string]$Params.BaseDir) -WatchRoots $trk.Roots -NameHints @($launch.ProcNames) -Verify)
-        if ($cands.Count -eq 0) { $res.Status = 'none'; return $res }
+        # 2) Ничего не найдено: тот же список, пустой, с подсказкой и кнопкой «Запустить игру». Слежение запрошено сразу (меню «Отследить запуск») - стартует при открытии окна.
+        $hintText = ''
+        # Ранее принятые места (в том числе найденные слежением или добавленные вручную) добавляются в список ДО проверки «ничего не найдено»:
+        # если сохранения уже определены, вопрос про слежение не нужен.
+        $db = @(Set-SaveDetectorCheckedFromDefined $db $name $appId)
+        if ($db.Count -eq 0) {
+            if (-not $needTrack) {
+                # Ничего не найдено: сразу предлагаем отследить запуск игры. «Да» - тот же список, но слежение стартует само; «Нет» - пустой список, слежение по кнопке.
+                $ansTrack = [System.Windows.Forms.DialogResult]::No
+                try { $ansTrack = Show-AppMessageBox($Owner, (T 'sdet_confirm_track' @($name)), $global:appTitle, [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question) } catch {}
+                if ($ansTrack -eq [System.Windows.Forms.DialogResult]::Yes) { $needTrack = $true } else { $hintText = (T 'sdet_none') }
+            }
+            $hintKey = 'sdet_pick_hint_track'
+        }
 
-        # 3) Подтверждение и запоминание.
-        $cands = @(Set-SaveDetectorCheckedFromDefined $cands $name $appId)
-        $pick2 = Show-SaveDetectorPicker -Owner $Owner -Candidates $cands -HintKey 'sdet_pick_hint_track' -AllowTrack $false
-        if ([string]$pick2.Action -ne 'use') { return $res }
-        if (Set-SaveDefined $name $appId ([string[]]@($pick2.Paths)) 'track') { $res.Status = 'set'; $res.Count = @($pick2.Paths).Count } else { $res.Status = 'fail'; $res.Error = 'defined_saves.json' }
+        # 3) Один список: найденное по базе и найденное слежением. Слежение можно повторить кнопкой в этом же окне; новые папки приходят без галочки.
+        $pick = Show-SaveDetectorPicker -Owner $Owner -Candidates $db -HintKey $hintKey -AllowTrack $true -OnTrackStart $trackStart -OnTrackDone $trackDone -AutoTrack $needTrack -HintText $hintText
+        if ([string]$pick.Action -ne 'use') { return $res }
+        $chosenPaths = [string[]]@($pick.Paths)
+        $src = 'auto'
+        foreach ($tc in @($trackedAll)) { if ($chosenPaths -contains [string]$tc.Path) { $src = 'track'; break } }
+        $allC = @($db) + @($trackedAll)
+        # Папки, добавленные кнопкой «Добавить»: источник «Вручную».
+        $knownP = @{}
+        foreach ($ac in $allC) { try { $knownP[([string]$ac.Path).TrimEnd('\', '/').ToLowerInvariant()] = $true } catch {} }
+        foreach ($cp in $chosenPaths) {
+            if (-not $knownP.ContainsKey(([string]$cp).TrimEnd('\', '/').ToLowerInvariant())) { $allC += [PSCustomObject]@{ Path = [string]$cp; Origin = (T 'sdet_origin_manual') } }
+        }
+        $rejNow = @()
+        try { $rejNow = @($allC | ForEach-Object { [string]$_.Path } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and ($chosenPaths -notcontains $_) }) } catch { $rejNow = @() }
+        if (Set-SaveDefined $name $appId $chosenPaths $src -Origins (New-SaveOriginMap $allC $chosenPaths) -Rejected ([string[]]$rejNow)) { $res.Status = 'set'; $res.Count = $chosenPaths.Count } else { $res.Status = 'fail'; $res.Error = 'defined_saves.json' }
     } catch {
         $res.Status = 'fail'; $res.Error = [string]$_.Exception.Message
     }
@@ -61532,8 +62873,23 @@ function Start-UpscalerWorker ([string]$Mode, $Jobs) {
 function Get-SectionTitleWidth ($Label) {
     $w = 0
     try { $w = [int][System.Windows.Forms.TextRenderer]::MeasureText([string]$Label.Text, $Label.Font, (New-Object System.Drawing.Size(10000, 100)), [System.Windows.Forms.TextFormatFlags]::SingleLine).Width } catch {}
+    try { $w += [int]$Label.Padding.Left } catch {}   # место под значок слева от названия (Padding задаёт Add-SectionTitleIcon)
     try { $pw = [int]$Label.PreferredWidth; if ($pw -gt $w) { $w = $pw } } catch {}
     return ($w + 8)
+}
+
+# Значок кнопки функции перед названием раздела настроек (как на вкладках «Эмуляторы / Врапперы / Рамки»): цвет заголовка, блок 18 px.
+function Add-SectionTitleIcon ($Label, [string]$Kind) {
+    $Label.Padding = New-Object System.Windows.Forms.Padding(26, 0, 0, 0)
+    $Label.Tag = $Kind
+    $Label.Add_Paint({
+        param($s, $e)
+        try {
+            $cy = [single]([Math]::Floor($s.ClientSize.Height / 2.0))
+            if ([string]$s.Tag -eq 'saves') { Draw-MainSavesGlyph $e.Graphics ([single]10) $cy $s.ForeColor 'saves16' ([single]1) }
+            else { Draw-LibsGlyph $e.Graphics ([single]10) $cy $s.ForeColor ([single]16) }
+        } catch {}
+    })
 }
 
 function Add-UpscalerLibraryControls ($owner, $container) {
@@ -61565,6 +62921,7 @@ function Add-UpscalerLibraryControls ($owner, $container) {
     $secTitle.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 10.5)
     $secTitle.AutoSize = $false
     $secTitle.UseMnemonic = $false
+    Add-SectionTitleIcon $secTitle 'ups'
     $secTitle.Size = New-Object System.Drawing.Size((Get-SectionTitleWidth $secTitle), 26)
     $secTitle.ForeColor = $steamUi.Accent
     $secTitle.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
@@ -62348,6 +63705,7 @@ function Add-SaveSettingsControls ($owner, $container) {
     $secTitle.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 10.5)
     $secTitle.AutoSize = $false
     $secTitle.UseMnemonic = $false
+    Add-SectionTitleIcon $secTitle 'saves'
     $secTitle.Size = New-Object System.Drawing.Size((Get-SectionTitleWidth $secTitle), 26)
     $secTitle.ForeColor = $steamUi.Accent
     $secTitle.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
@@ -63108,6 +64466,8 @@ function Show-ProgramSettingsDialog {
     $dlg.MinimizeBox = ((-not $settingsSeamless) -and (-not $settingsFromLib))
     if ($settingsFromLib) {
         $dlg.ShowInTaskbar = $false
+        # Кнопка «Свернуть» сворачивает настройки вместе с библиотекой (одним действием, как клик по панели задач).
+        try { Enable-SCMinimizeForward -Dialog $dlg -Target $settingsOwnerForm } catch {}
         # Как в бесшовном режиме: окно строится невидимым и появляется только после полной отрисовки (см. Add_Shown),
         # иначе на первых кадрах поля и кнопки мигают белыми прямоугольниками.
         $dlg.Opacity = 0
@@ -63174,6 +64534,7 @@ function Show-ProgramSettingsDialog {
     $dlg.Controls.Add($pnlLanguage)
 
     $cmbLanguage = New-Object SmartExeComboBox
+    $cmbLanguage.BlockWheel = $true
     $cmbLanguage.Dock = [System.Windows.Forms.DockStyle]::Fill
     $cmbLanguage.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
     $cmbLanguage.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
@@ -63210,6 +64571,33 @@ function Show-ProgramSettingsDialog {
     })
     $langToolTip = New-SCToolTip
     $langToolTip.SetToolTip($cmbLanguage, 'Язык / Language / 语言 / Idioma / Sprache')
+
+    # Смена языка идёт тремя обработчиками подряд (регион, язык игры, перевод окна) и раньше рисовалась кусками прямо на глазах:
+    # комбобоксы уже новые, подписи ещё старые, сдвинутые надписи оставляли «мусор» от прежнего текста.
+    # Этот обработчик регистрируется первым: прячет подсказку списка языков (она зависала поверх вкладок), замораживает
+    # перерисовку окна, а размораживает и перерисовывает целиком окно уже после того, как отработали все остальные обработчики.
+    $script:langSwitchFrozen = $false
+    $cmbLanguage.Add_SelectionChangeCommitted({
+        try { $langToolTip.Hide($cmbLanguage) } catch {}
+        try {
+            if (-not [bool]$script:langSwitchFrozen -and $dlg.IsHandleCreated) {
+                $script:langSwitchFrozen = $true
+                [Win32ScrollBarHelper]::SetRedraw($dlg.Handle, $false)
+                $dlg.BeginInvoke([Action]{
+                    try {
+                        $script:langSwitchFrozen = $false
+                        [Win32ScrollBarHelper]::SetRedraw($dlg.Handle, $true)
+                        try { $langToolTip.Hide($cmbLanguage) } catch {}
+                        $dlg.Refresh()
+                    } catch {
+                        try { [Win32ScrollBarHelper]::SetRedraw($dlg.Handle, $true) } catch {}
+                    }
+                }) | Out-Null
+            }
+        } catch {
+            try { $script:langSwitchFrozen = $false; [Win32ScrollBarHelper]::SetRedraw($dlg.Handle, $true) } catch {}
+        }
+    })
 
     # Кнопка «папка языков»: файлы <код>.lang можно править и добавлять свои.
     $btnLangFolder = New-Object System.Windows.Forms.Button
@@ -63308,6 +64696,7 @@ function Show-ProgramSettingsDialog {
     $dlg.Controls.Add($pnlStartupOpen)
 
     $cmbStartupOpen = New-Object SmartExeComboBox
+    $cmbStartupOpen.BlockWheel = $true
     $cmbStartupOpen.Dock = [System.Windows.Forms.DockStyle]::Fill
     $cmbStartupOpen.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
     $cmbStartupOpen.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
@@ -63318,9 +64707,10 @@ function Show-ProgramSettingsDialog {
     $cmbStartupOpen.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
     try { $cmbStartupOpen.BorderColor = $steamUi.Input } catch {}
     $cmbStartupOpen.IntegralHeight = $false
+    [void]$cmbStartupOpen.Items.Add([string](T 'set_startup_last'))
     [void]$cmbStartupOpen.Items.Add([string](T 'set_startup_panels'))
     [void]$cmbStartupOpen.Items.Add([string](T 'set_startup_library'))
-    $cmbStartupOpen.SelectedIndex = $(if (([string]$global:startupOpen) -eq 'library') { 1 } else { 0 })
+    $cmbStartupOpen.SelectedIndex = $(switch (([string]$global:startupOpen)) { 'panels' { 1 } 'library' { 2 } default { 0 } })
     $pnlStartupOpen.Controls.Add($cmbStartupOpen)
     # Ширина поля подгоняется под самый длинный пункт списка: слева 12 px (как в DrawItem), справа столько же до стрелки.
     # Правый край остаётся прижатым к таблице эмуляторов; при смене языка ширина пересчитывается.
@@ -63334,9 +64724,12 @@ function Show-ProgramSettingsDialog {
             }
             $arrowZone = [System.Windows.Forms.SystemInformation]::VerticalScrollBarWidth + 4
             $newW = [Math]::Max(110, [Math]::Min(210, $maxTextW + 12 + 12 + $arrowZone + 2))
-            $rightEdge = $pnlStartupOpen.Left + $pnlStartupOpen.Width
+            $rightEdge = [int]($romsContentX + $romsContentWidth)   # правый край всегда по таблице эмуляторов, а не «по текущему положению» (оно плыло при смене языка)
+            $pnlStartupOpen.SuspendLayout()
             $pnlStartupOpen.Width = [int]$newW
             $pnlStartupOpen.Left = [int]($rightEdge - $newW)
+            $pnlStartupOpen.ResumeLayout($true)
+            try { $pnlStartupOpen.Invalidate($true) } catch {}
         } catch {}
     }
     & $fitStartupOpenCombo
@@ -63683,6 +65076,7 @@ function Show-ProgramSettingsDialog {
     $dlg.Controls.Add($pnlSteamProfile)
 
     $cmbSteamProfile = New-Object SmartExeComboBox
+    $cmbSteamProfile.BlockWheel = $true
     $cmbSteamProfile.Dock = [System.Windows.Forms.DockStyle]::Fill
     $cmbSteamProfile.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
     $cmbSteamProfile.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
@@ -63747,6 +65141,7 @@ function Show-ProgramSettingsDialog {
     # SetWindowTheme) + OwnerDrawFixed с собственным DrawItem, а не просто
     # System.Windows.Forms.ComboBox, как было раньше.
     $cmbSteamRegion = New-Object SmartExeComboBox
+    $cmbSteamRegion.BlockWheel = $true
     $cmbSteamRegion.Dock = [System.Windows.Forms.DockStyle]::Fill
     $cmbSteamRegion.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
     $cmbSteamRegion.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
@@ -63929,6 +65324,7 @@ function Show-ProgramSettingsDialog {
     $dlg.Controls.Add($pnlSteamRestart)
 
     $cmbSteamRestart = New-Object SmartExeComboBox
+    $cmbSteamRestart.BlockWheel = $true
     $cmbSteamRestart.Dock = [System.Windows.Forms.DockStyle]::Fill
     $cmbSteamRestart.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
     $cmbSteamRestart.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
@@ -64024,6 +65420,7 @@ function Show-ProgramSettingsDialog {
     $dlg.Controls.Add($pnlNewGameLang)
 
     $cmbNewGameLang = New-Object SmartExeComboBox
+    $cmbNewGameLang.BlockWheel = $true
     $cmbNewGameLang.Dock = [System.Windows.Forms.DockStyle]::Fill
     $cmbNewGameLang.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
     $cmbNewGameLang.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
@@ -64452,6 +65849,19 @@ function Show-ProgramSettingsDialog {
     $dbStatusLabel.AutoEllipsis = $true
     $dbStatusLabel.TextAlign = [System.Drawing.ContentAlignment]::TopLeft
     $dlg.Controls.Add($dbStatusLabel)
+    # Длинные языки (es/pt/de): строка «Локальная база: N игр, обновлена <дата время>» не помещалась и обрезалась многоточием.
+    # Если текст шире поля — убираем секунды из времени (12:15:24 -> 12:15); повторно текст не меняется, рекурсии нет.
+    $dbStatusLabel.Add_TextChanged({
+        try {
+            $s0 = [string]$dbStatusLabel.Text
+            if ($s0.Length -eq 0) { return }
+            $w0 = [System.Windows.Forms.TextRenderer]::MeasureText($s0, $dbStatusLabel.Font, (New-Object System.Drawing.Size(2000, 40)), ([System.Windows.Forms.TextFormatFlags]::NoPadding -bor [System.Windows.Forms.TextFormatFlags]::SingleLine)).Width
+            if ($w0 -gt ($dbStatusLabel.Width - 2)) {
+                $s1 = [regex]::Replace($s0, '(\b\d{1,2}:\d{2}):\d{2}\b', '$1')
+                if ($s1 -ne $s0) { $dbStatusLabel.Text = $s1 }
+            }
+        } catch {}
+    })
     $dbStatusTip = New-SCToolTip
     $dbStatusTip.SetToolTip($btnUpdateDb, (T 'sw_db_update_btn'))
 
@@ -65632,7 +67042,7 @@ function Show-ProgramSettingsDialog {
             try { if ($null -ne $script:upscalerAutoChk) { $global:autoUpdateUpscalers = [bool]$script:upscalerAutoChk.Tag } } catch {}
             try { if ($null -ne $script:saveFolderState) { $global:saveBackupFolderPath = ([string]$script:saveFolderState.Path).Trim() } } catch {}
             $global:steamRestartMode = $(if ($cmbSteamRestart.SelectedIndex -eq 1) { 'manual' } else { 'auto' })
-            $global:startupOpen = $(if ($cmbStartupOpen.SelectedIndex -eq 1) { 'library' } else { 'panels' })
+            $global:startupOpen = $(switch ($cmbStartupOpen.SelectedIndex) { 1 { 'panels' } 2 { 'library' } default { 'last' } })
             if ($launchersSettingChanged) { $global:exeSelectionCache.Clear() }
             $global:steamApiKey = $txtSteamKey.Text.Trim()
             $settingsState.Accepted = $true
@@ -65885,13 +67295,15 @@ function Show-ProgramSettingsDialog {
 
             $global:language = $newLang
             try { Apply-Localization } catch {}
+            $newTexts = @{}
+            foreach ($k in $keys) { $newTexts[$k] = [string](T $k) }   # один вызов T на ключ (раньше T вызывался в вложенных циклах тысячи раз)
 
             # Старый текст -> новый. Если один старый текст у разных ключей даёт разные новые — не трогаем (неоднозначно).
             $textMap = @{}
             foreach ($k in $keys) {
                 $o = [string]$oldTexts[$k]
                 if ([string]::IsNullOrWhiteSpace($o)) { continue }
-                $n = [string](T $k)
+                $n = [string]$newTexts[$k]
                 if ($textMap.ContainsKey($o)) { if ([string]$textMap[$o] -ne $n) { $textMap[$o] = $null } } else { $textMap[$o] = $n }
             }
             # Запасная карта: текст на любом другом языке -> новый. Нужна, если подпись осталась на языке, не равном
@@ -65902,8 +67314,8 @@ function Show-ProgramSettingsDialog {
                 foreach ($k in $keys) {
                     if (-not $script:I18n[$lc].ContainsKey($k)) { continue }
                     $o = [string]$script:I18n[$lc][$k]
-                    if ([string]::IsNullOrWhiteSpace($o) -or $o -ceq [string](T $k)) { continue }
-                    $n = [string](T $k)
+                    if ([string]::IsNullOrWhiteSpace($o) -or $o -ceq [string]$newTexts[$k]) { continue }
+                    $n = [string]$newTexts[$k]
                     if ($anyMap.ContainsKey($o)) { if ([string]$anyMap[$o] -ne $n) { $anyMap[$o] = $null } } else { $anyMap[$o] = $n }
                 }
             }
@@ -65939,7 +67351,7 @@ function Show-ProgramSettingsDialog {
             try { if ($null -ne $form) { $form.Text = "$($global:appTitle) $($global:appVersion) — $(T 'set_startup_panels')" } } catch {}
             try { if ($null -ne $script:libMainDlg -and -not $script:libMainDlg.IsDisposed) { $script:libMainDlg.Text = "$($global:appTitle) $($global:appVersion) — $(T 'win_library')" } } catch {}
             try { $langToolTip.SetToolTip($btnLangFolder, (T 'set_lang_folder_tip')) } catch {}
-            try { $cmbStartupOpen.Items[0] = [string](T 'set_startup_panels'); $cmbStartupOpen.Items[1] = [string](T 'set_startup_library'); & $fitStartupOpenCombo } catch {}
+            try { $cmbStartupOpen.Items[0] = [string](T 'set_startup_last'); $cmbStartupOpen.Items[1] = [string](T 'set_startup_panels'); $cmbStartupOpen.Items[2] = [string](T 'set_startup_library'); & $fitStartupOpenCombo } catch {}
             foreach ($tipCtl in @($chkSuggestLaunchers, $chkSuggestLaunchersLabel)) { try { $langToolTip.SetToolTip($tipCtl, (T 'set_offer_launchers_tip')) } catch {} }
             foreach ($tipCtl in @($chkUseExeIcons, $chkUseExeIconsLabel)) { try { $langToolTip.SetToolTip($tipCtl, (T 'set_use_exe_icons_tip')) } catch {} }
             foreach ($tipCtl in @($lblNewGameLang, $chkNewGameLang, $chkNewGameLangLabel)) { try { $langToolTip.SetToolTip($tipCtl, (T 'set_game_lang_tip')) } catch {} }
@@ -65969,7 +67381,8 @@ function Show-ProgramSettingsDialog {
                 try { $dbCnt = [int][SteamAppsIndex]::Count; $dbUpd = [string][SteamAppsIndex]::UpdatedAt } catch {}
                 $oldKnown = ''
                 try { $oldKnown = ([string]$oldTexts['sw_db_status_known'] -f @($dbCnt, $dbUpd)) } catch {}
-                if ($dbCnt -gt 0 -and $dbStatusLabel.Text -eq $oldKnown) { $dbStatusLabel.Text = (T 'sw_db_status_known' @($dbCnt, $dbUpd)) }
+                $oldKnownShort = [regex]::Replace($oldKnown, '(\b\d{1,2}:\d{2}):\d{2}\b', '$1')   # старый текст мог быть без секунд (см. TextChanged у $dbStatusLabel)
+                if ($dbCnt -gt 0 -and ($dbStatusLabel.Text -eq $oldKnown -or $dbStatusLabel.Text -eq $oldKnownShort)) { $dbStatusLabel.Text = (T 'sw_db_status_known' @($dbCnt, $dbUpd)) }
                 elseif ($dbStatusLabel.Text -eq [string]$oldTexts['sw_db_status_none']) { $dbStatusLabel.Text = (T 'sw_db_status_none') }
             } catch {}
             try { & $refreshBackupList } catch {}
@@ -65986,7 +67399,7 @@ function Show-ProgramSettingsDialog {
     $cmbLanguage.Add_SelectionChangeCommitted({ try { & $applyLiveLanguage } catch {} })
     try { Initialize-FormForSmallScreen -Form $dlg -Owner $(if ($settingsSeamless) { $form } else { $null }) } catch {}
     try {
-        if ($settingsSeamless) { try { Enable-SCCascadeClose $dlg $true } catch {}; $dlg.ShowDialog($form) | Out-Null } elseif ($settingsFromLib) { $dlg.ShowDialog($settingsOwnerForm) | Out-Null } else { $dlg.ShowDialog() | Out-Null }
+        if ($settingsSeamless) { try { Enable-SCCascadeClose $dlg $true } catch {}; $dlg.ShowDialog($form) | Out-Null } elseif ($settingsFromLib) { try { Enable-SCCascadeClose $dlg $true } catch {}; $dlg.ShowDialog($settingsOwnerForm) | Out-Null } else { $dlg.ShowDialog() | Out-Null }
     } finally {
         if ($settingsSeamless) {
             # Страховка: если окно не дошло до Add_Shown (ошибка при показе) — главное окно не должно остаться невидимым.
@@ -76523,6 +77936,16 @@ window.chrome.webview.addEventListener('message',function(e){
       applyCol();
       sig=newSig;sc.scrollTop=keepScroll?savedTop:0;
     }
+  }else if(m.t==='lbl'){
+    /* Смена языка: переименовываем только системные заголовки групп и подписи разделов на месте, без пересылки всей сетки. */
+    var lm=m.map||{};
+    all.forEach(function(o,dk){
+      var it=o._it;if(!it||!it.h||!Object.prototype.hasOwnProperty.call(lm,dk))return;
+      var nn=String(lm[dk]);
+      if(it.l){it.n=nn;o._sg=nn;o.textContent=nn;return;}
+      var pp=hdrParts(it);it.n=nn+pp[1];o._sg=it.n+(it.s?'\u0001s':'');
+      if(!o._ed&&o.lastChild&&o.lastChild.nodeType===3){o.lastChild.nodeValue=it.n;}
+    });
   }else if(m.t==='clear'){
     /* Смена вкладки: прежняя сетка убирается сразу, иначе до прихода новой видны плитки прошлой вкладки. */
     buf=null;hvStop(false);g.textContent='';sig=null;sc.scrollTop=0;document.getElementById('em').textContent='';
@@ -76546,6 +77969,8 @@ window.chrome.webview.addEventListener('message',function(e){
     all.forEach(function(d){if(d._it&&!d._it.h&&Object.prototype.hasOwnProperty.call(mp,d._it.k))applyDl(d,d._it.k);});
   }else if(m.t==='lock'){
     lk=!!m.on;lkTop=sc.scrollTop;
+  }else if(m.t==='swl'){
+    swl=!!m.on;
   }else if(m.t==='hrenend'){
     var eh=all.get('H|'+String(m.k||''));
     if(eh){eh.classList.remove('pend');if(!m.ok&&eh._pend!==undefined&&!eh._ed){renderH(eh,eh._pend);}eh._pend=undefined;}
@@ -76556,11 +77981,37 @@ window.chrome.webview.addEventListener('message',function(e){
     all.forEach(function(d){d.classList.toggle('s',!!d._it&&sel.has(d._it.k));});
   }
 });
+/* Выбор группы игр по Shift (как в проводнике): Shift+клик по плитке отмечает все плитки от последней отмеченной галочкой до этой, в порядке сетки.
+   Диапазон получает то состояние, которое сейчас у якорной плитки (отмечена - отметить диапазон, снята - снять). Свёрнутые группы и недоступные плитки пропускаются. */
+var anchorEl=null;
+function selOk(n){var c=n.classList;return !!c&&c.contains('t')&&c.contains('cs')&&!c.contains('ia')&&!c.contains('hid');}
 g.addEventListener('click',function(e){
   var t=e.target&&e.target.closest?e.target.closest('.t'):null;if(!t)return;
   var k=t.dataset.k;
-  if(e.target.classList&&e.target.classList.contains('ck')){post({t:'sel',k:k});}else{post({t:'open',k:k});}
+  if(e.shiftKey&&!e.ctrlKey&&!e.altKey&&selOk(t)){
+    var a=(anchorEl&&anchorEl.isConnected&&selOk(anchorEl))?anchorEl:null;
+    if(a&&a!==t){
+      var ch=Array.prototype.slice.call(g.children),i1=ch.indexOf(a),i2=ch.indexOf(t);
+      if(i1>=0&&i2>=0){
+        var lo=Math.min(i1,i2),hi=Math.max(i1,i2),seen={},ks=[],i;
+        for(i=lo;i<=hi;i++){var n=ch[i];if(selOk(n)&&!seen[n.dataset.k]){seen[n.dataset.k]=1;ks.push(n.dataset.k);}}
+        post({t:'selr',keys:ks,on:sel.has(a.dataset.k)});
+        return;
+      }
+    }
+    /* Якоря нет (или это та же плитка): Shift+клик просто переключает выбор этой игры и становится якорем. */
+    anchorEl=t;post({t:'sel',k:k});return;
+  }
+  if(e.target.classList&&e.target.classList.contains('ck')){anchorEl=t;post({t:'sel',k:k});}else{post({t:'open',k:k});}
 });
+/* Ctrl+A: фокус в браузере, форма клавишу не видит - сообщаем программе, она делает то же, что кнопка «Выбрать все». В поле правки названия Ctrl+A выделяет текст. */
+document.addEventListener('keydown',function(e){
+  if(!e.ctrlKey||e.altKey||e.shiftKey||e.metaKey)return;
+  if(!(e.code==='KeyA'||String(e.key).toLowerCase()==='a'))return;
+  var tg=e.target;if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'))return;
+  e.preventDefault();
+  if(!e.repeat)post({t:'selall'});
+},true);
 g.addEventListener('click',function(e){
   var h=e.target&&e.target.closest?e.target.closest('.gh'):null;if(!h)return;
   if(h.classList.contains('ga')){
@@ -76588,10 +78039,11 @@ sc.addEventListener('wheel',function(e){if(lk)e.preventDefault();},{passive:fals
 sc.addEventListener('scroll',function(){if(lk&&sc.scrollTop!==lkTop)sc.scrollTop=lkTop;});
 document.addEventListener('keydown',function(e){if(lk&&[32,33,34,35,36,38,40].indexOf(e.keyCode)>=0)e.preventDefault();},true);
 /* Первый клик при открытом меню только закрывает его: нажатие, отпускание и клик гасятся, пока меню открыто, и до конца этого же клика. */
-var swT=0;
-function swOn(){return lk||(swT>0&&Date.now()-swT<3000);}
-document.addEventListener('mousedown',function(e){if(lk){swT=Date.now();e.preventDefault();e.stopPropagation();}else{swT=0;}},true);
-document.addEventListener('pointerdown',function(){if(lk)swT=Date.now();},true);
+/* swl: открыто любое другое меню программы (коллекции, рамки и т.д.): клики гасятся так же, но прокрутка не блокируется. */
+var swT=0,swl=false;
+function swOn(){return lk||swl||(swT>0&&Date.now()-swT<3000);}
+document.addEventListener('mousedown',function(e){if(lk||swl){swT=Date.now();e.preventDefault();e.stopPropagation();}else{swT=0;}},true);
+document.addEventListener('pointerdown',function(){if(lk||swl)swT=Date.now();},true);
 ['pointerup','mouseup','click','dblclick','auxclick','contextmenu'].forEach(function(n){
   document.addEventListener(n,function(e){
     if(!swOn())return;
@@ -77121,7 +78573,7 @@ function Show-SteamLibraryBrowser {
                 'backup' { Draw-MainSavesGlyph $g $cx $cy $col 'backup16' ([single]1) }
                 'restore' { Draw-LibsUndoGlyph $g $cx $cy $col ([single]0.86) }
                 'ups'    { Draw-LibsGlyph $g $cx $cy $col ([single]16) }
-                'upd'    { Draw-LibsRefreshGlyph $g $cx $cy $col $false ([single]0.95) }
+                'upd'    { Draw-LibsRefreshGlyph $g $cx $cy $col $false ([single]0.86) }
                 'rst'    { Draw-LibsUndoGlyph $g $cx $cy $col ([single]0.86) }
             }
             # Счётчик только у дочерних кнопок внутри раскрытых блоков; у общих кнопок групп («Апскейлеры», «Сохранения») его нет.
@@ -78580,6 +80032,7 @@ function Show-SteamLibraryBrowser {
             })
             [void]$menu.Items.Add($miReset)
 
+            Attach-MenuClickEater $menu
             $menu.Show($btnFilter, (New-Object System.Drawing.Point(0, $btnFilter.Height)))
         } catch {}
     })
@@ -78742,6 +80195,7 @@ function Show-SteamLibraryBrowser {
                 & $addCollMenuItem $cmenu $selEn $true
                 if ($cmenu.Items.Count -gt 0) {
                     # Без MinimumSize: иначе меню шире пунктов, и подсветка «Применить» с разделителем не доходят до правого края.
+                    Attach-MenuClickEater $cmenu
                     $cmenu.Show($btnColl, (New-Object System.Drawing.Point(0, $btnColl.Height)))
                 }
                 return
@@ -78971,6 +80425,7 @@ function Show-SteamLibraryBrowser {
             })
             $script:libCollHotTimer.Start()
             $cmenu.MinimumSize = New-Object System.Drawing.Size(220, 0)
+            Attach-MenuClickEater $cmenu
             $cmenu.Show($btnColl, (New-Object System.Drawing.Point(0, $btnColl.Height)))
         } catch {}
     })
@@ -79809,7 +81264,10 @@ function Show-SteamLibraryBrowser {
         try {
             # Сообщаем диалогу настроек, что он открыт из библиотеки (см. $settingsFromLib в Show-ProgramSettingsDialog).
             $script:settingsOwnerOverride = $dlg
+            $libLangBefore = [string]$global:language
             Show-ProgramSettingsDialog | Out-Null
+            # Язык сменили (и сохранили) в настройках, открытых из библиотеки: переводим библиотеку на месте, не выходя из неё.
+            if ([string]$global:language -ne $libLangBefore) { try { & $script:LibRelocalize } catch {} }
         } catch {
             try {
                 Show-AppMessageBox(
@@ -82163,7 +83621,8 @@ function Show-SteamLibraryBrowser {
     $script:libCollDrop = $null
     $libRomMenu.Add_Closing({ param($s, $e) try { if ($e.CloseReason -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::ItemClicked -and $null -ne $script:libCollDrop -and $script:libCollDrop.Visible -and $script:libCollDrop.Bounds.Contains([System.Windows.Forms.Cursor]::Position)) { $e.Cancel = $true } } catch {} })
     # Первый клик при открытом меню только закрывает его (см. LibMenuClickEater).
-    try { if ($null -ne ('LibMenuClickEater' -as [type])) { [LibMenuClickEater]::Attach($libRomMenu) } } catch {}
+    Attach-MenuClickEater $libRomMenu
+    # Время закрытия меню плитки: клик по сетке (браузер) сразу после закрытия меню игнорируется (см. $libWebActTimer).
     # Меню показываем сами по правой кнопке (а не через свойство ContextMenuStrip плитки): сразу после открытия
     # библиотеки окно ещё не активно, и штатное меню закрывалось активацией окна - первый правый клик «ничего не делал».
     # Поэтому на нажатие правой кнопки окно активируется, а меню открывается уже на отпускание.
@@ -82662,8 +84121,32 @@ function Show-SteamLibraryBrowser {
         $itOpen.BackColor = $bgC; $itOpen.Tag = $en; $itOpen.Enabled = $canOpenFolder
         & $setMenuIcon $itOpen 'folder'
         $itOpen.ForeColor = $(if ($canOpenFolder) { $steamUi.Text } else { $steamUi.Muted })
-        $itOpen.Add_Click({ param($s2, $e2) try { & $ctxSaveOpen $s2.Tag } catch {} })
-        [void]$snd.Items.Add($itOpen)
+        $openFolders = @()
+        if ($canOpenFolder -and $null -ne $info) { $openFolders = @($info.Folders) }
+        if ($openFolders.Count -gt 1) {
+            # Несколько мест: подменю прямо в этом меню (как «Коллекции» и «Рамки»), без отдельного всплывающего списка.
+            [void]$snd.Items.Add($itOpen)
+            $ddF = $itOpen.DropDown
+            try { if ($null -ne $snd.Renderer) { $ddF.Renderer = $snd.Renderer } } catch {}
+            $ddF.BackColor = $bgC; $ddF.ForeColor = $steamUi.Text
+            try { $ddF.Font = $snd.Font } catch {}
+            $ddF.ShowCheckMargin = $false; $ddF.ShowImageMargin = $true
+            $ddF.ImageScalingSize = New-Object System.Drawing.Size(16, 16)
+            foreach ($f in @($openFolders | Select-Object -First 12)) {
+                $txtF = [string]$f.Path
+                if (-not [string]::IsNullOrWhiteSpace([string]$f.Label)) { $txtF = [string]$f.Label + '  -  ' + $txtF }
+                if ($txtF.Length -gt 90) { $txtF = $txtF.Substring(0, 87) + '...' }
+                $miF = New-Object System.Windows.Forms.ToolStripMenuItem($txtF)
+                $miF.BackColor = $bgC; $miF.ForeColor = $steamUi.Text
+                $miF.Tag = [string]$f.Path
+                & $setMenuIcon $miF 'folder'
+                $miF.Add_Click({ param($s3, $e3) try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + [string]$s3.Tag + '"') } catch {} })
+                [void]$ddF.Items.Add($miF)
+            }
+        } else {
+            $itOpen.Add_Click({ param($s2, $e2) try { & $ctxSaveOpen $s2.Tag } catch {} })
+            [void]$snd.Items.Add($itOpen)
+        }
 
         # Бэкап: для нескольких игр доступен всегда (у кого сохранений нет - попадут в отчёт как «Нет сейвов», как у кнопки панели);
         # для одной игры - только если у неё найдены сохранения.
@@ -83797,8 +85280,10 @@ function Show-SteamLibraryBrowser {
                     $mi.ForeColor = $steamUi.Text
                     $modeSw = 'empty'
                     if ($nSw -ge $swTotal -and $swTotal -gt 0) { $modeSw = 'solid' } elseif ($nSw -gt 0) { $modeSw = 'prior' }
+                    # Одна игра - выбор одиночный: «птичка» только у текущего эмулятора, без пустых квадратов (как в меню плитки).
+                    if ($swTotal -eq 1) { if ($nSw -gt 0) { $modeSw = 'mark' } else { $modeSw = 'none' } }
                     Set-SCMenuCheckVisual $mi $modeSw
-                    $mi.Tag = [PSCustomObject]@{ Pick = $true; BaseText = [string]$ep.Name; Targets = @($swTargets); Profile = $ep; Picker = $hasCores; Core = '' }
+                    $mi.Tag = [PSCustomObject]@{ Pick = $true; Single = ($swTotal -eq 1); BaseText = [string]$ep.Name; Targets = @($swTargets); Profile = $ep; Picker = $hasCores; Core = '' }
                     try {
                         $ico = Get-EmulatorIconBitmap $ep
                         if ($null -ne $ico) { $mi.Image = $ico; $mi.ImageScaling = [System.Windows.Forms.ToolStripItemImageScaling]::SizeToFit }
@@ -83900,8 +85385,9 @@ function Show-SteamLibraryBrowser {
                 $mi.ForeColor = $steamUi.Text
                 $modeW = 'empty'
                 if ($nW -ge $wTotal -and $wTotal -gt 0) { $modeW = 'solid' } elseif ($nW -gt 0) { $modeW = 'prior' }
+                if ($wTotal -eq 1) { if ($nW -gt 0) { $modeW = 'mark' } else { $modeW = 'none' } }
                 Set-SCMenuCheckVisual $mi $modeW
-                $mi.Tag = [PSCustomObject]@{ Pick = $true; BaseText = [string]$wp.Name; Targets = @($wTargets); Wrapper = $wp }
+                $mi.Tag = [PSCustomObject]@{ Pick = $true; Single = ($wTotal -eq 1); BaseText = [string]$wp.Name; Targets = @($wTargets); Wrapper = $wp }
                 try {
                     $ico = Get-EmulatorIconBitmap $wp
                     if ($null -ne $ico) { $mi.Image = $ico; $mi.ImageScaling = [System.Windows.Forms.ToolStripItemImageScaling]::SizeToFit }
@@ -83927,9 +85413,9 @@ function Show-SteamLibraryBrowser {
                 $itRm.Text = (T 'lib_wrap_remove_menu_sel' @($wTargets.Count))
                 $itRm.BackColor = [System.Drawing.Color]::FromArgb(22, 28, 36)
                 $itRm.ForeColor = $steamUi.Text
-                $itRm.Tag = [PSCustomObject]@{ Pick = $true; BaseText = [string]$itRm.Text; Targets = @($wTargets); Wrapper = $null }
+                $itRm.Tag = [PSCustomObject]@{ Pick = $true; Single = ($wTotal -eq 1); BaseText = [string]$itRm.Text; Targets = @($wTargets); Wrapper = $null }
                 try { $itRm.Image = (Get-WrapperRevertIconBitmap); $itRm.ImageScaling = [System.Windows.Forms.ToolStripItemImageScaling]::SizeToFit } catch {}
-                Set-SCMenuCheckVisual $itRm 'empty'
+                Set-SCMenuCheckVisual $itRm $(if ($wTotal -eq 1) { 'none' } else { 'empty' })
                 $itRm.Add_Click({
                     param($s2, $e2)
                     try { Set-PickMenuChoice $s2 } catch {}
@@ -85376,6 +86862,7 @@ function Show-SteamLibraryBrowser {
             try { $emTxt = [string](T 'lib_empty_launcher') } catch {}
             try { $emB64 = [string]$global:embeddedLauncherIconsB64[[string]$script:libActiveTab]; if ($emB64) { $emIco = 'data:image/png;base64,' + $emB64 } } catch {}
         }
+        [void]$keys.Add('LANG|' + [string]$global:language)   # язык входит в подпись: после его смены сетка с новыми заголовками не отбрасывается как «без изменений»
         $script:LibWebJob = @{ List = $listOut; Grp = $gAct; Pos = 0; Reset = $true; L = $isL; Em = $emTxt; EmIco = $emIco; Sig = ([string]::Join('|', $keys.ToArray())).GetHashCode() }
         try { Write-SgdbTimingLog ('LIBWEB push tab=' + [string]$script:libActiveTab + ' n=' + [string]$vis.Count + ' ready=' + [string]$script:LibWebReady) } catch {}
         try { $libWebTimer.Stop(); $libWebTimer.Start() } catch {}
@@ -85489,6 +86976,8 @@ function Show-SteamLibraryBrowser {
             $libWebActTimer.Stop()
             try {
                 $j = $libWebQ.Dequeue()
+                # Первый щелчок при открытом меню (и сразу после его закрытия) только закрывает меню: клик по плитке не выполняется.
+                if ([string]$j.t -ne 'hrename' -and (Test-MenuClickGuard)) { return }
                 if ([string]$j.t -eq 'hrename') {
                     # Название набрано прямо в заголовке коллекции (правка на месте): страница прислала новое имя, окно названия не нужно.
                     $hrK = [string]$j.k
@@ -85500,6 +86989,37 @@ function Show-SteamLibraryBrowser {
                     } finally {
                         # Страница вернёт прежнее название в заголовке, если переименование не состоялось (отмена, ошибка, дубль).
                         if ($hrName) { & $libWebSend @{ t = 'hrenend'; k = $hrK; ok = [bool]$script:collRenameOk } }
+                    }
+                    return
+                }
+                if ([string]$j.t -eq 'selall') {
+                    # Ctrl+A в сетке (фокус в браузере, форма клавишу не получает): то же, что кнопка «Выбрать все» (видимые игры с учётом поиска и фильтров).
+                    if (-not ($script:libUpdRunning -or $script:libImportRunning -or $script:libRestoreRunning)) {
+                        try { if ($btnSelectAll.Enabled -and $btnSelectAll.Visible) { $btnSelectAll.PerformClick() } } catch {}
+                    }
+                    return
+                }
+                if ([string]$j.t -eq 'selr') {
+                    # Shift+клик: страница прислала ключи плиток диапазона и нужное состояние (on - отметить, иначе снять).
+                    if (-not ($script:libUpdRunning -or $script:libImportRunning -or $script:libRestoreRunning)) {
+                        $srOn = $true
+                        try { $srOn = [bool]$j.on } catch {}
+                        foreach ($srk0 in @($j.keys)) {
+                            $srk = [string]$srk0
+                            $srEn = $script:LibWebEntries[$srk]
+                            if ($null -eq $srEn) { continue }
+                            if ($srk.StartsWith('L|')) {
+                                if ([bool]$srEn.AlreadyInSteam) { continue }
+                                $srSel = $script:libSelected
+                                $srKey = [string]$srEn.Key
+                            } else {
+                                $srSel = $script:libSteamSelected
+                                $srKey = $srk
+                            }
+                            if ($srOn) { $srSel[$srKey] = $true } elseif ($srSel.ContainsKey($srKey)) { $srSel.Remove($srKey) }
+                        }
+                        & $libWebSelPush
+                        & $updateSelectionUi
                     }
                     return
                 }
@@ -85549,6 +87069,11 @@ function Show-SteamLibraryBrowser {
                     & $libWebSend @{ t = 'lock'; on = $false }
                 }
             } catch {}
+            # Любое открытое меню программы: страница гасит клики по сетке (в том числе +/- у групп коллекций, которые она обрабатывает сама).
+            try {
+                $swOpen = [bool](Test-MenuOpen)
+                if ($swOpen -ne [bool]$script:LibWebSwallow) { $script:LibWebSwallow = $swOpen; & $libWebSend @{ t = 'swl'; on = $swOpen } }
+            } catch {}
             $want = ($script:LibWebOn -and $script:LibWebReady)
             try {
                 if ($null -ne $libWebLoading) {
@@ -85583,6 +87108,7 @@ function Show-SteamLibraryBrowser {
             } elseif ($mt -eq 'ready') {
                 try { Write-SgdbTimingLog ('LIBWEB ready tab=' + [string]$script:libActiveTab) } catch {}
                 $script:LibWebReady = $true
+                $script:LibWebSwallow = $false
                 try { if ($null -ne $script:LibWebRetryAt) { Write-LibWebNote ('LIBWEB retry ok: browser ready again after ' + [string][int]([datetime]::Now - [datetime]$script:LibWebRetryAt).TotalMilliseconds + ' ms'); $script:LibWebRetryAt = $null } } catch {}
                 $script:LibWebIconSent = @{}
                 $sc = 1.0
@@ -85614,17 +87140,17 @@ function Show-SteamLibraryBrowser {
             } elseif ($mt -eq 'dismiss') {
                 try { & $hideLibHoverCardNow } catch {}
                 # Клик внутри браузера WinForms не видит: открытое меню плитки закрываем сами.
-                try { if ($null -ne $libRomMenu -and $libRomMenu.Visible) { $libRomMenu.Close() } } catch {}
+                try { if ($null -ne $libRomMenu -and $libRomMenu.Visible) { Update-MenuGuardTick; $libRomMenu.Close() } } catch {}
                 # Меню верхних кнопок (фильтр, коллекции и т.д.) тоже не видят клика внутри браузера: закрываем все открытые меню из списка SCToolTip.
                 try {
                     $omf = ([SCToolTip]).GetField('_openMenus', [System.Reflection.BindingFlags]'NonPublic,Public,Static')
                     if ($null -ne $omf) {
                         foreach ($om in @($omf.GetValue($null))) {
-                            try { if ($null -ne $om -and -not $om.IsDisposed -and $om.Visible) { $om.Close([System.Windows.Forms.ToolStripDropDownCloseReason]::AppClicked) } } catch {}
+                            try { if ($null -ne $om -and -not $om.IsDisposed -and $om.Visible) { Update-MenuGuardTick; $om.Close([System.Windows.Forms.ToolStripDropDownCloseReason]::AppClicked) } } catch {}
                         }
                     }
                 } catch {}
-            } elseif ($mt -eq 'open' -or $mt -eq 'sel' -or $mt -eq 'ctx' -or $mt -eq 'hrename') {
+            } elseif ($mt -eq 'open' -or $mt -eq 'sel' -or $mt -eq 'selr' -or $mt -eq 'selall' -or $mt -eq 'ctx' -or $mt -eq 'hrename') {
                 [void]$libWebQ.Enqueue($m)
                 try { $libWebActTimer.Start() } catch {}
             }
@@ -87224,6 +88750,75 @@ function Show-SteamLibraryBrowser {
     }
     $btnLibRefresh.Add_Click({ & $refreshLibraryClearing })
     try { $libToolTip.SetToolTip($btnLibRefresh, ((T 'btn_refresh') + ' (F5)')) } catch {}
+
+    # Перевод окна библиотеки «на месте» после смены языка в настройках (раньше это происходило только после выхода из библиотеки и входа в неё).
+    $script:LibRelocalize = {
+        try { $dlg.SuspendLayout() } catch {}
+        try {
+            try { $dlg.Text = "$($global:appTitle) $($global:appVersion) — $(T 'win_library')" } catch {}
+            try { Set-TextBoxCue $txtSearch (T 'lib_search_cue') } catch {}
+            try { $libBackTip.SetToolTip($btnLibBack, (T 'lib_back')) } catch {}
+            try { $libSettingsTip.SetToolTip($btnLibSettings, (T 'settings_title')) } catch {}
+            try { $libToolTip.SetToolTip($toggleAuto, ((T 'batch_auto') + ': ' + (T 'batch_auto_tip'))) } catch {}
+            try { $libToolTip.SetToolTip($btnLibRefresh, ((T 'btn_refresh') + ' (F5)')) } catch {}
+            try { $libToolTip.SetToolTip($btnLibCancel, (T 'lib_import_cancel')); $btnLibCancel.Text = (T 'lib_import_cancel') } catch {}
+            try { $btnLibRestart.Text = (T 'btn_restart_steam') } catch {}
+            foreach ($lt in @(
+                @($lblAutoImport, 'batch_auto_tip'), @($btnImport, 'lib_import'), @($btnUpdUp, 'lib_upd_tip'), @($btnFilter, 'lib_filter_btn'),
+                @($btnColl, 'lib_filter_collections'), @($btnSelectAll, 'lib_select_all'), @($btnDeselectAll, 'lib_deselect_all'),
+                @($btnLibFrames, 'lib_cap_frames'), @($btnSwapEmu, 'lib_cap_emus'), @($btnSwapWrap, 'lib_cap_wraps'), @($btnLibRemove, 'btn_remove_lib'),
+                @($btnRestoreUp, 'lib_restore_tip'), @($btnSaveBackup, 'save_tip_backup'), @($btnSaveRestore, 'save_tip_restore'),
+                @($btnSaveScan, 'save_scan_tip'), @($btnSavesGrp, 'lib_cap_saves'), @($btnUpsGrp, 'lib_cap_upscalers'))) {
+                try { $libToolTip.SetToolTip($lt[0], (T ([string]$lt[1]))) } catch {}
+            }
+            # Названия системных коллекций («Избранное», «Библиотека VR», «Скрытые», «Без категории») хранятся в кэше: перечитываем.
+            # Перечитывать коллекции с диска не нужно (это и давало задержку 2-3 с): достаточно переименовать системные пункты в кэше.
+            try {
+                $script:libGroupData = $null; $script:libGroupPlanCache = $null
+                if ($null -ne $script:libCollList) {
+                    foreach ($ce in @($script:libCollList)) {
+                        if ($null -eq $ce) { continue }
+                        $ck = [string]$ce.Key
+                        if ($ck -eq 'col:favorite') { $ce.Name = (T 'lib_filter_coll_fav') }
+                        elseif ($ck -eq 'col:hidden') { $ce.Name = (T 'lib_filter_coll_hidden') }
+                        elseif ($ck -eq 'col:__vr') { $ce.Name = (T 'lib_filter_coll_vr') }
+                    }
+                } else { & $loadCollections }
+            } catch {}
+            if ([bool]$script:LibWebOn -and [bool]$script:LibWebReady) {
+                try {
+                    $sc = 1.0
+                    try { $sc = [Math]::Max(0.5, [double]$dlg.DeviceDpi / 96.0) } catch {}
+                    $bgc = $steamUi.Panel
+                    $bgHex = ('#{0:x2}{1:x2}{2:x2}' -f [int]$bgc.R, [int]$bgc.G, [int]$bgc.B)
+                    & $libWebSend @{ t = 'init'; s = (1.0 / $sc); bg = $bgHex; ca1 = [string](T 'lib_coll_collapse_all'); ca2 = [string](T 'lib_coll_expand_all') }
+                } catch {}
+                # Полную пересылку всех плиток (секунды на большой библиотеке) заменяет точечное переименование заголовков групп.
+                $lblDone = $false
+                try {
+                    if ([int]$script:libShownCount -gt 0) {
+                        $lm = @{}
+                        foreach ($ce2 in @($script:libCollList)) {
+                            if ($null -eq $ce2) { continue }
+                            $ck2 = [string]$ce2.Key
+                            if ($ck2 -eq 'col:favorite' -or $ck2 -eq 'col:hidden' -or $ck2 -eq 'col:__vr') { $lm['H|' + $ck2] = [string]$ce2.Name }
+                        }
+                        $lm['H|' + [string]$script:libFilterCollNoneKey] = [string](T 'lib_filter_coll_none')
+                        $lm['L|sec:sys'] = [string](T 'lib_coll_sec_sys')
+                        $lm['L|sec:user'] = [string](T 'lib_coll_sec_user')
+                        & $libWebSend @{ t = 'lbl'; map = $lm }
+                        $lblCount.Text = (T 'lib_count' @([int]$script:libShownCount))
+                        $lblDone = $true
+                    }
+                } catch { $lblDone = $false }
+                if (-not $lblDone) { try { & $libWebPush ([string]$script:LibWebLastFilter) } catch {} }
+            } else {
+                try { & $buildTiles ([string]$txtSearch.Text) } catch {}
+            }
+            try { $tabBar.Invalidate($true) } catch {}
+        } catch {}
+        try { $dlg.ResumeLayout($true); $dlg.Invalidate($true) } catch {}
+    }
     $dlg.KeyPreview = $true
     $dlg.Add_KeyDown({
         if ($_.KeyCode -eq [System.Windows.Forms.Keys]::F5) {
@@ -87647,7 +89242,7 @@ function Show-SteamLibraryBrowser {
                     if ($null -ne (Get-SaveDefined $gp.Name $gp.SteamAppId)) {
                         # Сохранения уже определены вручную (детектор) — выбор пользователя не трогаем.
                         $cSkip++
-                        [void]$repRows.Add([PSCustomObject]@{ Status = 'same'; Name = $nm; Details = (T 'save_scan_already') })
+                        [void]$repRows.Add([PSCustomObject]@{ Status = 'same'; Name = $nm; Details = (T 'save_scan_already'); GP = $gp; Defined = $true })
                     } else {
                         $extra = @()
                         try {
@@ -87692,15 +89287,9 @@ function Show-SteamLibraryBrowser {
                                 # Определённые сохранения хранят только пути к файлам: ключи реестра выпали бы из бэкапа, поэтому не записываем.
                                 $cSkip++
                                 [void]$repRows.Add([PSCustomObject]@{ Status = 'same'; Name = $nm; Details = ((T 'save_scan_noreg') + ' — ' + $det) })
-                            } elseif ($roots.Count -gt 1) {
-                                # Несколько мест сохранений: автоматически не записываем — пользователь отметит нужные галочками.
-                                [void]$pendingPick.Add([PSCustomObject]@{ Name = $nm; GP = $gp; Roots = @($roots) })
-                            } elseif (Set-SaveDefined $gp.Name $gp.SteamAppId ([string[]]@($roots | ForEach-Object { [string]$_.Path })) -Origins (New-SaveOriginMap $roots)) {
-                                $cRec++
-                                [void]$repRows.Add([PSCustomObject]@{ Status = 'ok'; Name = $nm; Details = $det })
                             } else {
-                                $cFail++
-                                [void]$repRows.Add([PSCustomObject]@{ Status = 'fail'; Name = $nm; Details = 'defined_saves.json' })
+                                # Найденные папки (одна или несколько) показываются в общем окне результатов: пользователь снимает галочки с лишних, запоминается только отмеченное.
+                                [void]$pendingPick.Add([PSCustomObject]@{ Name = $nm; GP = $gp; Roots = @($roots) })
                             }
                         }
                     }
@@ -87722,66 +89311,13 @@ function Show-SteamLibraryBrowser {
             try { & $clearLibSteamSelectionAfterOp } catch {}
         }
 
-        # Игры с несколькими найденными местами сохранений: ОДНО окно со всеми играми (как в карточке, галочками).
-        # «Принять» — запоминаются отмеченные места (игра без отметок пропускается); «Пропустить все» — ничего не запоминается.
-        if ($pendingPick.Count -gt 0) {
-            $groups = New-Object System.Collections.ArrayList
-            foreach ($pp in $pendingPick) {
-                [void]$groups.Add([PSCustomObject]@{ Name = [string]$pp.Name; Cands = @(New-SaveDetectorCandidatesFromRoots $pp.Roots) })
-            }
-            $pick = $null
-            try { $pick = Show-SaveDetectorMultiPicker -Owner $dlg -Groups @($groups) } catch { $pick = $null }
-            for ($gi = 0; $gi -lt $pendingPick.Count; $gi++) {
-                $pp = $pendingPick[$gi]
-                $paths = @()
-                if ($null -ne $pick -and [string]$pick.Action -eq 'use' -and $pick.Chosen.ContainsKey($gi)) { $paths = @($pick.Chosen[$gi]) }
-                if ($paths.Count -eq 0) {
-                    $cSkip++
-                    [void]$repRows.Add([PSCustomObject]@{ Status = 'same'; Name = $pp.Name; Details = (T 'save_scan_pick_skipped') })
-                    continue
-                }
-                try {
-                    $chosen = @($pp.Roots | Where-Object { $paths -contains [string]$_.Path })
-                    $nFiles = 0
-                    $srcs = New-Object System.Collections.ArrayList
-                    foreach ($rt in $chosen) {
-                        $nFiles += @($rt.Files).Count
-                        $sn = $(if ([string]$rt.Source -eq 'manifest') { 'Ludusavi' } else { [string]$rt.Label })
-                        if (-not [string]::IsNullOrWhiteSpace($sn) -and -not $srcs.Contains($sn)) { [void]$srcs.Add($sn) }
-                    }
-                    $det = (T 'save_row_files' @($nFiles))
-                    if ($srcs.Count -gt 0) { $det += (' — ' + ((@($srcs | Select-Object -First 3)) -join ', ')) }
-                    $det += (' — ' + [string]$paths[0])
-                    if ($paths.Count -gt 1) { $det += (' (+' + ($paths.Count - 1) + ')') }
-                    if (Set-SaveDefined $pp.GP.Name $pp.GP.SteamAppId ([string[]]$paths) -Origins (New-SaveOriginMap $chosen)) {
-                        $cRec++
-                        [void]$repRows.Add([PSCustomObject]@{ Status = 'ok'; Name = $pp.Name; Details = $det })
-                    } else {
-                        $cFail++
-                        [void]$repRows.Add([PSCustomObject]@{ Status = 'fail'; Name = $pp.Name; Details = 'defined_saves.json' })
-                    }
-                } catch {
-                    $cFail++
-                    [void]$repRows.Add([PSCustomObject]@{ Status = 'fail'; Name = $pp.Name; Details = [string]$_.Exception.Message })
-                }
-            }
-            try { & $updateSelectionUi } catch {}
-        }
-
-        $lines = New-Object System.Collections.Generic.List[string]
-        [void]$lines.Add((T 'save_scan_recorded' @($cRec)))
-        [void]$lines.Add((T 'save_res_unchanged' @($cSkip)))
-        if ($cNoYet -gt 0) { [void]$lines.Add((T 'save_res_noyet' @($cNoYet))) }
-        [void]$lines.Add((T 'save_res_nosaves' @($cNone)))
-        if ($cFail -gt 0) { [void]$lines.Add((T 'save_res_fail' @($cFail))) }
-        if ($wasCancelled) { [void]$lines.Add((T 'lib_upd_cancelled')) }
-        $labels = @{ ok = (T 'save_st_defined'); same = (T 'save_st_same'); none = (T 'save_row_not_found'); noyet = (T 'save_st_noyet'); fail = (T 'save_st_fail') }
-        $icon = if ($cFail -gt 0) { [System.Windows.Forms.MessageBoxIcon]::Warning } else { [System.Windows.Forms.MessageBoxIcon]::Information }
-        try {
-            Show-LibActionReport -Owner $dlg -SummaryLines $lines.ToArray() -Rows $repRows.ToArray() -Icon $icon -StatusLabels $labels
-        } catch {
-            try { Show-AppMessageBox($dlg, ($lines -join "`n"), $global:appTitle, [System.Windows.Forms.MessageBoxButtons]::OK, $icon) | Out-Null } catch {}
-        }
+        # Одно окно результатов: сводка + все игры; у игр с найденными папками раскрывающиеся списки с галочками (как в карточке игры).
+        # «Принять» запоминает отмеченные папки, «Пропустить все» ничего не запоминает.
+        $cntS = @{ Rec = $cRec; Skip = $cSkip; None = $cNone; NoYet = $cNoYet; Fail = $cFail }
+        try { Show-SaveScanResults -Owner $dlg -PendingPick $pendingPick -RepRows $repRows -Cnt $cntS -WasCancelled $wasCancelled -Games $games } catch { try { Write-LauncherLog ('libSaves results: ' + $_.Exception.Message) } catch {} }
+        $cRec = [int]$cntS.Rec
+        try { & $updateSelectionUi } catch {}
+        try { $lblLibStatus.Text = (T 'save_scan_recorded' @($cRec)) } catch {}
     }
     $btnSaveScan.Add_Click({ & $runSaveScan })
 
@@ -91424,6 +92960,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
     # клик по ней тоже должен открывать альтернативы (в т.ч. из SGDB).
     $slots.Horizontal.Missing.Add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { & $onSlotHorizontalClick } })
     $onSlotHeroClick = {
+        if (Test-MenuClickGuard) { return }
         if(($editorState.SearchSource -eq 'Steam' -or $editorState.SearchSource -eq 'SteamGridDB') -and @($slots.Hero.SgdbItems).Count -eq 0){
             [void](Prepare-EditorSgdbAlternativesUnified $slots.Hero (T 'slot_hero') ([string]$editorState.SearchSource) $txtId.Text.Trim() $txtTitle.Text.Trim() $status $txtId)
         }
@@ -91436,6 +92973,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
     # клик по ней тоже должен открывать альтернативы (в т.ч. из SGDB).
     $slots.Hero.Missing.Add_Click($onSlotHeroClick)
     $onSlotLogoClick = {
+        if (Test-MenuClickGuard) { return }
         if(($editorState.SearchSource -eq 'Steam' -or $editorState.SearchSource -eq 'SteamGridDB') -and @($slots.Logo.SgdbItems).Count -eq 0){
             [void](Prepare-EditorSgdbAlternativesUnified $slots.Logo (T 'slot_logo') ([string]$editorState.SearchSource) $txtId.Text.Trim() $txtTitle.Text.Trim() $status $txtId)
         }
@@ -91896,6 +93434,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
             Initialize-SCFilterRenderer
             $cmenu = (New-PanelCtxMenu)
             $cmenu.Name = 'sccoll'
+            $cmenu.AutoClose = $false
             try {
                 [SCFilterRenderer]::Accent = $steamUi.Accent
                 [SCFilterRenderer]::Muted = $steamUi.Muted
@@ -92031,6 +93570,9 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
                 } catch {}
             })
             $cmenu.Show($btnCardColl, (New-Object System.Drawing.Point($btnCardColl.Width, $btnCardColl.Height)), [System.Windows.Forms.ToolStripDropDownDirection]::BelowLeft)
+            # Как у остальных списков с выбором нескольких пунктов: меню само не закрывается, а закрывает его Enable-MenuDismiss
+            # (повторный щелчок по кнопке, щелчок в окне, Esc, потеря активности). Пока курсор над меню, окна под ним (превью hero и др.) мышь не получают.
+            try { Enable-MenuDismiss $cmenu $null $btnCardColl } catch {}
         } catch {
             try { Write-LauncherLog ('cardCollections: ' + $_.Exception.Message + ' | ' + [string]$_.ScriptStackTrace) } catch {}
             try { Show-AppMessageBox($dlg, (T 'coll_fail' @([string]$_.Exception.Message)), $global:appTitle, [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null } catch {}
@@ -93807,16 +95349,10 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
             $defTrack = $false
             try { $gpD = & $getCardSaveParams; $dfD = Get-SaveDefined $gpD.Name $gpD.SteamAppId; if ($null -ne $dfD) { $defN = @($dfD.Paths).Count; $defTrack = ([string]$dfD.Source -eq 'track') } } catch {}
             $btnCardSaveDetect.Enabled = $true
-            # Лупа горит ТОЛЬКО после ручного определения слежением за запуском игры; иначе она дублировала бы зелёную галочку.
-            if ($defN -gt 0 -and $defTrack) {
-                $btnCardSaveDetect.FlatAppearance.BorderColor = $steamUi.Accent2
-                $btnCardSaveDetect.BackColor = $steamUi.Accent2
-                $cardSaveTip.SetToolTip($btnCardSaveDetect, (T 'sdet_tip_defined' @($defN)))
-            } else {
-                $btnCardSaveDetect.FlatAppearance.BorderColor = $steamUi.Accent2
-                $btnCardSaveDetect.BackColor = [System.Drawing.Color]::FromArgb(25, 55, 75)
-                if ($defN -gt 0) { $cardSaveTip.SetToolTip($btnCardSaveDetect, (T 'sdet_tip_defined' @($defN))) } else { $cardSaveTip.SetToolTip($btnCardSaveDetect, (T 'sdet_tip')) }
-            }
+            # Лупа не подсвечивается: наличие сохранений показывает галочка рядом с кнопками.
+            $btnCardSaveDetect.FlatAppearance.BorderColor = $steamUi.Accent2
+            $btnCardSaveDetect.BackColor = [System.Drawing.Color]::FromArgb(25, 55, 75)
+            if ($defN -gt 0) { $cardSaveTip.SetToolTip($btnCardSaveDetect, (T 'sdet_tip_defined' @($defN))) } else { $cardSaveTip.SetToolTip($btnCardSaveDetect, (T 'sdet_tip')) }
             $btnCardSaveRestore.Enabled = $hasBk
             if ($hasBk) { $btnCardSaveRestore.FlatAppearance.BorderColor = $steamUi.Accent2; $btnCardSaveRestore.ForeColor = $steamUi.Text }
             else { $btnCardSaveRestore.FlatAppearance.BorderColor = $steamUi.Border; $btnCardSaveRestore.ForeColor = $steamUi.Muted }
@@ -93897,8 +95433,17 @@ $menu.ShowImageMargin = $false
                 $mi.Add_Click({ param($s, $e) try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + [string]$s.Tag + '"') } catch {} })
                 [void]$menu.Items.Add($mi)
             }
-            # Кнопка у правого края карточки — список открываем вниз и влево, чтобы он оставался внутри карточки (как список коллекций).
-            $menu.Show($btnCardSaveOpen, (New-Object System.Drawing.Point($btnCardSaveOpen.Width, $btnCardSaveOpen.Height)), [System.Windows.Forms.ToolStripDropDownDirection]::BelowLeft)
+            # Кнопка в левой части карточки: список открываем вниз от её левого края, а если он шире, чем остаток окна, сдвигаем влево так, чтобы он оставался внутри окна карточки.
+            $mw = 0
+            try { $mw = [int]$menu.GetPreferredSize([System.Drawing.Size]::Empty).Width } catch {}
+            if ($mw -le 0) { try { $mw = [int]$menu.PreferredSize.Width } catch {} }
+            if ($mw -le 0) { $mw = 480 }
+            $mpt = $btnCardSaveOpen.PointToScreen((New-Object System.Drawing.Point(0, $btnCardSaveOpen.Height)))
+            $lim = $dlg.Bounds
+            $mx = [int]$mpt.X
+            if (($mx + $mw) -gt ($lim.Right - 6)) { $mx = [int]($lim.Right - 6 - $mw) }
+            if ($mx -lt ($lim.Left + 6)) { $mx = [int]($lim.Left + 6) }
+            $menu.Show((New-Object System.Drawing.Point($mx, [int]$mpt.Y)))
         } catch { $status.Text = (T 'save_card_fail' @([string]$_.Exception.Message)) }
     })
 
@@ -97568,6 +99113,7 @@ $btnRefreshLibrary.Add_Click({
             $script:mainLibsMode = ''
             $script:mainSavesMode = ''
             try { Set-MainAddModeCore $false } catch {}
+            try { Set-MainRemoveModeCore $false $false } catch {}
             try { Set-MainLibsFlyout $false } catch {}
             try { Set-MainSavesFlyout $false } catch {}
             Clear-MainCollectionSelection
@@ -97679,6 +99225,8 @@ $btnAddToSteam.Text = ''
     try { Update-SortHeaderUI 'C'; Update-SortHeaderUI 'D' } catch {}
     try { Update-MainLibraryButtonState } catch {}
     try { $listBoxC.Invalidate(); $listBoxD.Invalidate() } catch {}
+    # Кнопки с собственной отрисовкой берут текст из Tag и сами не перерисовываются: без этого новый язык виден только после наведения курсора.
+    try { $form.Invalidate($true) } catch {}
 }
 
 # Автостатус главного окна: подсказка про Пробел при отметке игр и результат подсчёта
@@ -97897,10 +99445,15 @@ function Update-MainLibraryButtonState {
             return
         }
 
+        # Режим удаления несовместим с ROMs/Wrappers и с выбранными апскейлерами/сохранениями: выключаем (повторный пересчёт делает сам выход из режима).
+        if ([bool]$script:mainRemoveMode -and ([bool]$script:romsModeEnabled -or [bool]$script:wrappersModeEnabled -or (Test-MainActionModeActive))) {
+            try { Set-MainRemoveModeCore $false; return } catch {}
+        }
+
         # Снимок состояния нижних кнопок до пересчёта: перерисовываем их, только если что-то реально изменилось (иначе кнопка моргает).
         $btnSigOf = {
             $parts = New-Object System.Collections.Generic.List[string]
-            foreach ($bb in @($btnAddToSteam, $btnSteamLibrary, $btnSwapEmuMain, $btnRestartSteam, $btnApplyColl, $btnApplyFrames)) {
+            foreach ($bb in @($btnAddToSteam, $btnSteamLibrary, $btnSwapEmuMain, $btnRestartSteam, $btnApplyColl, $btnApplyFrames, $btnRemoveFromSteam)) {
                 $ic = ''
                 if ($bb -eq $btnSwapEmuMain -and $null -ne $script:steamSwapButtonIcon) { $ic = [string]$script:steamSwapButtonIcon.GetHashCode() }
                 [void]$parts.Add(([string][bool]$bb.Visible) + '|' + ([string][bool]$bb.Enabled) + '|' + [string]$bb.Tag + '|' + $ic)
@@ -98001,17 +99554,24 @@ function Update-MainLibraryButtonState {
             if ($null -ne $btnMainRemoveLib) {
                 $rlCnt = $(if ($showRemoveLib) { [int]$removableCount } else { 0 })
                 if ([int]$script:removeLibCount -ne $rlCnt) { $script:removeLibCount = $rlCnt; try { $btnMainRemoveLib.Invalidate() } catch {} }
-                if ($showRemoveLib) {
+                if ($showRemoveLib -and -not [bool]$script:mainRemoveMode) {
                     $rlTip = $(if ($rlShift) { (T 'btn_remove_disk_tip' @($removableCount)) } else { (T 'btn_remove_lib_tip' @($removableCount)) })
                     if ($rlTip -ne [string]$script:removeLibTipText) { $script:removeLibTipText = $rlTip; $mainToolTip.SetToolTip($btnMainRemoveLib, $rlTip) }
                 }
                 # Корзина видна всегда (в том числе при выбранных апскейлерах/сохранениях/коллекциях), кроме режимов ROMs/Wrappers (там на её месте индикатор эмулятора/враппера).
-                # Нечего удалять (ничего не отмечено, отмечены только новые или лицензионные игры) - она просто неактивна.
+                # Активна: когда есть что удалять (отмечены игры из библиотеки - удаляются сразу), когда ничего не отмечено (клик включает режим удаления)
+                # и пока режим удаления включён (клик выключает его). Отмечены только новые или лицензионные игры - неактивна.
                 $rlVisible = (-not [bool]$script:romsModeEnabled -and -not [bool]$script:wrappersModeEnabled)
-                if (-not $showRemoveLib -and [string]$script:removeLibTipText -ne [string](T 'btn_remove_lib')) {
-                    $script:removeLibTipText = [string](T 'btn_remove_lib'); $mainToolTip.SetToolTip($btnMainRemoveLib, $script:removeLibTipText)
+                $rlEnterable = ($ready -and $totalChecked -eq 0 -and $rlVisible)
+                $rlEnabled = ([bool]$showRemoveLib -or [bool]$script:mainRemoveMode -or $rlEnterable)
+                if ([bool]$script:mainRemoveMode) {
+                    $rlTip2 = [string](T 'btn_remove_mode_on_tip')
+                    if ($rlTip2 -ne [string]$script:removeLibTipText) { $script:removeLibTipText = $rlTip2; $mainToolTip.SetToolTip($btnMainRemoveLib, $rlTip2) }
+                } elseif (-not $showRemoveLib) {
+                    $rlTip2 = $(if ($rlEnterable) { [string](T 'btn_remove_mode_tip') } else { [string](T 'btn_remove_lib') })
+                    if ($rlTip2 -ne [string]$script:removeLibTipText) { $script:removeLibTipText = $rlTip2; $mainToolTip.SetToolTip($btnMainRemoveLib, $rlTip2) }
                 }
-                if ([bool]$btnMainRemoveLib.Enabled -ne [bool]$showRemoveLib) { $btnMainRemoveLib.Enabled = [bool]$showRemoveLib; try { $btnMainRemoveLib.Invalidate() } catch {} }
+                if ([bool]$btnMainRemoveLib.Enabled -ne [bool]$rlEnabled) { $btnMainRemoveLib.Enabled = [bool]$rlEnabled; try { $btnMainRemoveLib.Invalidate() } catch {} }
                 if ([bool]$btnMainRemoveLib.Visible -ne [bool]$rlVisible) { $btnMainRemoveLib.Visible = [bool]$rlVisible }
             }
         } catch {}
@@ -98035,6 +99595,7 @@ function Update-MainLibraryButtonState {
 
         # «Сменить коллекции» не прячем заранее (скрытие и повторный показ вызывали моргание): видимость выставляется после выбора ветки.
         $collShown = $false
+        $removeBtnShown = $false
         # Кнопка «Библиотеки» над «Коллекциями»: выбран вариант «Обновить» / «Вернуть» — нижняя кнопка превращается в «Обновить/Вернуть библиотеки (N)».
         $libsApplyWanted = $false
         $libsApplyN = 0
@@ -98118,6 +99679,7 @@ function Update-MainLibraryButtonState {
             $btnSteamLibrary.Visible = $false
             $btnRestartSteam.Visible = $false
             try { $script:steamSwapButtonIcon = $(if ($swapIsWrapper -and (Test-WrapperRevertActive)) { Get-WrapperRevertIconBitmap } else { Get-EmulatorIconBitmap $swapProfile }) } catch { $script:steamSwapButtonIcon = $null }
+            try { $script:steamSwapParentIcon = (Get-MainModeParentIconBitmap $(if ($swapIsWrapper) { 'wrap' } else { 'emu' })) } catch { $script:steamSwapParentIcon = $null }
             $btnSwapEmuMain.Tag = $(if ($swapIsWrapper -and (Test-WrapperRevertActive)) { (T 'btn_revert_wrapper' @($totalChecked)) } elseif ($swapIsWrapper) { (T 'btn_swap_wrapper' @([string]$swapProfile.Name, $totalChecked)) } else { (T 'btn_swap_emulator' @([string]$swapProfile.Name, $totalChecked)) })
             $btnSwapEmuMain.Visible = $true
             $btnSwapEmuMain.Enabled = $true
@@ -98129,6 +99691,18 @@ function Update-MainLibraryButtonState {
             $btnAddToSteam.Tag = $(if ($addableCount -ge 1) { (T 'btn_add_batch_n' @($addableCount)) } else { (T 'btn_add_batch') })
             $btnAddToSteam.Visible = $true
             $btnAddToSteam.Enabled = ($addableCount -ge 1)
+        } elseif ([bool]$script:mainRemoveMode -and $ready) {
+            # Режим удаления: нижняя кнопка - «Удалить из библиотеки (N)»; активна, когда отмечена хотя бы одна игра, которую можно удалить.
+            $btnSwapEmuMain.Visible = $false
+            $btnSteamLibrary.Visible = $false
+            $btnRestartSteam.Visible = $false
+            $btnAddToSteam.Visible = $false
+            $rmBtnN = 0
+            try { $rmBtnN = [int]$removableCount } catch { $rmBtnN = 0 }
+            $btnRemoveFromSteam.Tag = $(if ($rmBtnN -ge 1) { (T 'btn_remove_batch_n' @($rmBtnN)) } else { (T 'btn_remove_batch') })
+            $btnRemoveFromSteam.Visible = $true
+            $btnRemoveFromSteam.Enabled = ($rmBtnN -ge 1)
+            $removeBtnShown = $true
         } else {
             $btnSwapEmuMain.Visible = $false
             # Добавление игр нижней кнопкой отвязано: оно живёт на кнопке между панелями (btnMainAddGames),
@@ -98160,9 +99734,10 @@ function Update-MainLibraryButtonState {
         try { if (-not $savesApplyWanted -and [bool]$btnApplySaves.Visible) { $btnApplySaves.Visible = $false } } catch {}
         try { if (-not $collShown -and [bool]$btnApplyColl.Visible) { $btnApplyColl.Visible = $false } } catch {}
         try { if (-not $framesShown -and [bool]$btnApplyFrames.Visible) { $btnApplyFrames.Visible = $false } } catch {}
-        try { if ((& $btnSigOf) -ne $btnSigBefore) { $btnAddToSteam.Invalidate(); $btnSteamLibrary.Invalidate(); $btnSwapEmuMain.Invalidate(); $btnRestartSteam.Invalidate(); $btnApplyColl.Invalidate(); $btnApplyFrames.Invalidate() } } catch {}
+        try { if (-not $removeBtnShown -and [bool]$btnRemoveFromSteam.Visible) { $btnRemoveFromSteam.Visible = $false } } catch {}
+        try { if ((& $btnSigOf) -ne $btnSigBefore) { $btnAddToSteam.Invalidate(); $btnSteamLibrary.Invalidate(); $btnSwapEmuMain.Invalidate(); $btnRestartSteam.Invalidate(); $btnApplyColl.Invalidate(); $btnApplyFrames.Invalidate(); $btnRemoveFromSteam.Invalidate() } } catch {}
     } catch {
-        try { $btnApplyLibs.Visible = $false; $btnApplySaves.Visible = $false; $btnApplyFrames.Visible = $false } catch {}
+        try { $btnApplyLibs.Visible = $false; $btnApplySaves.Visible = $false; $btnApplyFrames.Visible = $false; $btnRemoveFromSteam.Visible = $false } catch {}
         try { if ($null -ne $btnMainRemoveLib) { $btnMainRemoveLib.Visible = (-not [bool]$script:romsModeEnabled -and -not [bool]$script:wrappersModeEnabled) } } catch {}
         try { $btnAddToSteam.Visible = $false; $btnSwapEmuMain.Visible = $false; $btnRestartSteam.Visible = $false; $btnSteamLibrary.Visible = $true } catch {}
     }
@@ -98963,6 +100538,37 @@ function Get-PanelCtxSaveFolders ($SaveGame) {
     } catch {}
     $script:panelCtxSaveFoldersCache[$ck] = [PSCustomObject]@{ Tick = [Environment]::TickCount; Folders = @($found.ToArray()) }
     return @($found.ToArray())
+}
+
+# «Папка сохранений» в основном меню: одно место - обычный пункт (клик открывает папку), несколько - пункт со стрелкой и подменю
+# прямо в этом же меню (как «Коллекции» и «Рамки»), без отдельного всплывающего списка.
+function Add-PanelCtxSaveFolderItem ($Menu, $SaveGame, [bool]$Enabled) {
+    $folders = @()
+    if ($Enabled -and $null -ne $SaveGame) { try { $folders = @(Get-PanelCtxSaveFolders $SaveGame) } catch { $folders = @() } }
+    if (-not $Enabled -or $folders.Count -le 1) {
+        Add-PanelCtxItem $Menu (T 'lib_ctx_save_folder') $Enabled 'savefolder' $SaveGame
+        return
+    }
+    $bg = [System.Drawing.Color]::FromArgb(22, 28, 36)
+    $it = New-Object System.Windows.Forms.ToolStripMenuItem((T 'lib_ctx_save_folder'))
+    $it.BackColor = $bg
+    $it.ForeColor = $steamUi.Text
+    Set-PanelCtxItemIcon $it 'folder'
+    [void]$Menu.Items.Add($it)
+    $dd = $it.DropDown
+    try { if ($null -ne $Menu.Renderer) { $dd.Renderer = $Menu.Renderer } } catch {}
+    $dd.BackColor = $bg
+    $dd.ForeColor = $steamUi.Text
+    try { $dd.Font = $Menu.Font } catch {}
+    $dd.ShowCheckMargin = $false
+    $dd.ShowImageMargin = $true
+    $dd.ImageScalingSize = New-Object System.Drawing.Size(16, 16)
+    foreach ($f in @($folders | Select-Object -First 12)) {
+        $txt = [string]$f.Path
+        if (-not [string]::IsNullOrWhiteSpace([string]$f.Label)) { $txt = [string]$f.Label + '  -  ' + $txt }
+        if ($txt.Length -gt 90) { $txt = $txt.Substring(0, 87) + '...' }
+        Add-PanelCtxItem $dd $txt $true 'opendir' ([string]$f.Path)
+    }
 }
 
 function Invoke-PanelCtxSaveFolder ($SaveGame) {
@@ -100328,7 +101934,7 @@ function Show-GamePanelContextMenu ($listBox, [string]$source, $e) {
             Add-PanelCtxRomItems $menu $gName $gPath $source $multi
             if ($null -ne $script:panelCtxMenu) { try { $script:panelCtxMenu.Dispose() } catch {} }
             $script:panelCtxMenu = $menu
-            try { if ($null -ne ('LibMenuClickEater' -as [type])) { [LibMenuClickEater]::Attach($menu) } } catch {}
+            Attach-MenuClickEater $menu
             $menu.Show([System.Windows.Forms.Cursor]::Position)
             return
         }
@@ -100373,7 +101979,7 @@ function Show-GamePanelContextMenu ($listBox, [string]$source, $e) {
             } else {
                 Add-PanelCtxItem $menu (T 'lib_ctx_save_scan') $hasSg 'savescan' $sg
             }
-            Add-PanelCtxItem $menu (T 'lib_ctx_save_folder') $hasFolder 'savefolder' $sg
+            Add-PanelCtxSaveFolderItem $menu $sg $hasFolder
             if ($multi) {
                 Add-PanelCtxItem $menu (T 'lib_ctx_save_backup_sel' @($nAll)) ($nAll -gt 0) 'mainsaves' 'backup'
                 Add-PanelCtxItem $menu (T 'lib_ctx_save_restore_sel' @($nBk)) ($nBk -gt 0) 'mainsaves' 'restore'
@@ -100425,7 +102031,7 @@ function Show-GamePanelContextMenu ($listBox, [string]$source, $e) {
 
         if ($null -ne $script:panelCtxMenu) { try { $script:panelCtxMenu.Dispose() } catch {} }
         $script:panelCtxMenu = $menu
-        try { if ($null -ne ('LibMenuClickEater' -as [type])) { [LibMenuClickEater]::Attach($menu) } } catch {}
+        Attach-MenuClickEater $menu
         $menu.Show([System.Windows.Forms.Cursor]::Position)
     } catch {
         try { Write-LauncherLog ('panelCtxMenu: ' + $_.Exception.Message + ' | ' + [string]$_.ScriptStackTrace) } catch {}
@@ -100770,7 +102376,7 @@ $script:batchCardMode = $false
 # (последней перед остановкой) игры спокойно доходит до конца.
 $script:batchInProgress = $false
 $script:btnAddToSteamDefaultText = [string]$btnAddToSteam.Tag
-$btnAddToSteam.Add_Click({
+$script:addToSteamBody = {
     if($script:batchInProgress){
         $script:batchCardCancelRequested = $true
         # Идёт тихое добавление рома: прерываем его долгие операции (чтение архива, запросы к
@@ -100902,15 +102508,31 @@ $btnAddToSteam.Add_Click({
         $global:checkedC.Clear(); $global:checkedD.Clear()
         Refresh-Panels
     }
+}
+# Кнопка «+» между панелями остаётся зелёной всю процедуру добавления, откуда бы она ни была запущена (сама «+» или нижняя кнопка).
+# Флаг ставит тот, кто пришёл первым: повторный клик по кнопке во время пакета (отмена) его не сбрасывает.
+$btnAddToSteam.Add_Click({
+    $own = (-not [bool]$script:mainAddRunning)
+    if ($own) {
+        $script:mainAddRunning = $true
+        try { $btnMainAddGames.FlatAppearance.BorderColor = $steamUi.Accent2; $btnMainAddGames.Invalidate() } catch {}
+    }
+    try {
+        & $script:addToSteamBody
+    } finally {
+        if ($own) {
+            $script:mainAddRunning = $false
+            try { Clear-MainBtnGreenPulse $btnMainAddGames } catch {}
+        }
+    }
 })
 
 
 
 # «Удалить из библиотеки» (условия показа - в Update-MainLibraryButtonState): подтверждение -> закрыть Steam -> удалить ярлыки -> запустить Steam.
-$btnMainRemoveLib.Add_Click({
-    # Shift при клике: удалить из библиотеки и саму папку игры с диска.
-    $delWithFiles = $false
-    try { $delWithFiles = (([System.Windows.Forms.Control]::ModifierKeys -band [System.Windows.Forms.Keys]::Shift) -eq [System.Windows.Forms.Keys]::Shift) } catch {}
+# Удаление отмеченных игр (общая логика корзины между панелями и нижней кнопки режима удаления).
+# $delWithFiles (Shift): удалить из библиотеки и саму папку игры с диска.
+function Invoke-MainRemoveCheckedGames ([bool]$delWithFiles = $false) {
     try {
         # Лицензионные игры Steam в удаление не попадают (в том числе с Shift: их папки программа не трогает).
         # Берём только отмеченные игры, которые уже в библиотеке: новые (ещё не добавленные) удалению не подлежат, в том числе с Shift.
@@ -100928,6 +102550,36 @@ $btnMainRemoveLib.Add_Click({
             if ($diskItems.Count -gt 0) { $diskOk = [bool](Invoke-MainDeleteDiskItems $diskItems) }
         }
         if ($diskOk -and $rmGames.Count -gt 0) { Invoke-MainRemoveFromLibrary $rmGames $delWithFiles }
+        # Игры удалены целиком (отметки сняты) - режим удаления заканчивается; при отказе в подтверждении остаётся включённым.
+        if ([bool]$script:mainRemoveMode -and ([int]$global:checkedC.Count + [int]$global:checkedD.Count) -eq 0) { Set-MainRemoveMode $false }
+    } catch {}
+}
+
+# Корзина между панелями (условия показа - в Update-MainLibraryButtonState). Как кнопка «+»:
+#  - режим удаления включён - клик выключает его;
+#  - ничего не отмечено - клик включает режим удаления (в панелях остаются только игры из библиотеки, внизу - «Удалить из библиотеки»);
+#  - игры уже отмечены - удаляются сразу: подтверждение -> закрыть Steam -> удалить ярлыки -> запустить Steam.
+$btnMainRemoveLib.Add_Click({
+    try {
+        if (-not $btnMainRemoveLib.Enabled -or $script:batchInProgress -or $script:moveInProgress) { return }
+        if ([bool]$script:mainRemoveMode) { Move-FocusToSink $btnMainRemoveLib; Set-MainRemoveMode $false; return }
+        if (([int]$global:checkedC.Count + [int]$global:checkedD.Count) -eq 0) { Move-FocusToSink $btnMainRemoveLib; Set-MainRemoveMode $true; return }
+    } catch {}
+    # Shift при клике: удалить из библиотеки и саму папку игры с диска.
+    $delWithFiles = $false
+    try { $delWithFiles = (([System.Windows.Forms.Control]::ModifierKeys -band [System.Windows.Forms.Keys]::Shift) -eq [System.Windows.Forms.Keys]::Shift) } catch {}
+    Invoke-MainRemoveCheckedGames $delWithFiles
+    try { Update-MainLibraryButtonState } catch {}
+})
+
+# Нижняя кнопка режима удаления: удаляет отмеченные игры (Shift - вместе с папками игр на диске).
+$btnRemoveFromSteam.Add_Click({
+    try {
+        if ($script:moveInProgress -or $script:batchInProgress -or $script:smartBatchActive) { return }
+        Move-FocusToSink $btnRemoveFromSteam
+        $delWithFiles = $false
+        try { $delWithFiles = (([System.Windows.Forms.Control]::ModifierKeys -band [System.Windows.Forms.Keys]::Shift) -eq [System.Windows.Forms.Keys]::Shift) } catch {}
+        Invoke-MainRemoveCheckedGames $delWithFiles
     } catch {}
     try { Update-MainLibraryButtonState } catch {}
 })
@@ -100968,9 +102620,11 @@ $btnSteamLibrary.Add_Click({
     # (см. Show-SteamLibraryBrowser). Пока она строится, у окна курсор ожидания; потом главное окно становится
     # невидимым (Opacity = 0), а при закрытии библиотеки возвращается (см. $dlg.Add_FormClosing).
     try { $form.UseWaitCursor = $true; [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::WaitCursor } catch {}
+    $global:startupLastView = 'library'   # запоминаем для «Открывать при запуске = Последнее открытое»; закрытие крестиком завершает программу, и остаётся 'library'
     try {
         Show-SteamLibraryBrowser
     } catch {
+        $global:startupLastView = 'panels'
         $script:libPreheatBlocked = $false
         try { Close-Splash } catch {}
         $global:scHoldRevealForm = $null
@@ -100986,6 +102640,7 @@ $btnSteamLibrary.Add_Click({
         return
     }
     $global:scHoldRevealForm = $null
+    if ($script:libClosingViaBack) { $global:startupLastView = 'panels' }   # «Назад» - вернулись к файловым панелям
     try { $form.UseWaitCursor = $false; $form.Opacity = 1 } catch {}
     try { $form.Show(); $form.Activate() } catch {}
     # Библиотека закрыта: если снимок устарел (например, после импорта игр), готовим новый в фоне.
@@ -101072,7 +102727,7 @@ $form.Add_Shown({
     # в другую программу, фокус у неё не отбираем (окно появится позади, кнопка в панели задач мигнёт).
     # «Открывать при запуске» = «Окно библиотеки»: главное окно при этом не показываем (оно невидимо, Opacity = 0, см. перед ShowDialog),
     # заставка остаётся до появления библиотеки (её закрывает Show-SteamLibraryBrowser), а сама библиотека открывается в конце этого обработчика.
-    $libStart = (([string]$global:startupOpen) -eq 'library')
+    $libStart = ((Get-StartupEffectiveOpen) -eq 'library')
     $keepFront = $true
     try { $keepFront = [bool][FormPaintHelper]::IsForegroundOurs() } catch {}
     # Передний план у нас (заставка) или нет — запоминаем для библиотеки: она берёт его сама, пока заставка ещё на экране.
@@ -101329,7 +102984,7 @@ Write-StartupMark 'before ShowDialog (events + small-screen setup)'
 try { Initialize-FormForSmallScreen -Form $form } catch {}
 Write-StartupMark 'Initialize-FormForSmallScreen done, ShowDialog next'
 # «Открывать при запуске» = «Окно библиотеки»: главное окно показываем невидимым, чтобы файловые панели не мелькнули перед библиотекой.
-try { if (([string]$global:startupOpen) -eq 'library') { $form.Opacity = 0; $global:scHoldRevealForm = $form } } catch {}
+try { if ((Get-StartupEffectiveOpen) -eq 'library') { $form.Opacity = 0; $global:scHoldRevealForm = $form } } catch {}
 $form.ShowDialog() | Out-Null
 try { Stop-ConsoleFlashDiag } catch {}
 try { Stop-WindowFlashDiag } catch {}
