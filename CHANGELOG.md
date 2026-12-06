@@ -6,24 +6,36 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [2.4.4] - 2026-12-05
+## [2.4.5] - 2026-12-06
 
 ### Added
-* **Portable mode.** A new *Portable mode* checkbox in the footer of the settings. When it is on, all program data (settings, backups, covers, cache) is kept in a `data` folder next to the EXE instead of `%APPDATA%\Steam Commander`. The mode is defined by the folder itself: if a `data` folder exists next to the EXE, the program is portable, so there are no marker files next to the EXE. The change is applied after a restart: the data is moved into `data` (or back to `%APPDATA%`, and the `data` folder is removed). The mode is not available if the program folder is write-protected. The `portable.flag` / `portable.off` markers of earlier test builds are converted automatically. Custom backup and save folders are not changed. The texts are translated into all languages of the program.
-* **System collections in the library window.** *Favorites*, *Hidden*, *VR library* and *Uncategorized* have their own icons in the group list and in all collection menus (library, tile context menu, panels). The group list is split into the *System* and *My collections* sections, and empty system groups are shown as in the collection menu. *Uncategorized* cannot be renamed.
-* **Browse button in empty panels.** When no folder is chosen in a panel, a *Browse...* button and a short hint are shown instead of an empty list.
-* **Hint about the SteamGridDB key.** If the cover picker is empty because the key is missing or was rejected, it now says so and points to *Settings -> API keys* instead of the generic empty text.
-* **Pop-up hints for the API keys** in the settings (with a link to the page where the key is obtained) instead of the lines under the fields.
-* **Placeholders in empty tables** of the settings (emulators, wrappers, frames) with a short hint what to add.
+* **Remove mode in the main window.** A click on the trash button between the panels, when no game is marked, turns on the remove mode: the panels keep only the games of the Steam library that the trash can remove (games that are not in the library and licensed Steam games are hidden), and the bottom button becomes *Remove from library (N)* with a trash icon. If games are marked before the click, they are removed at once, as before. The mode is switched off by a second click on the trash, by choosing upscalers or saves, by the add mode, by *ROMs* / *Wrappers*, by *Refresh* and when the removal is finished. The add mode and the remove mode push each other out.
+* **One results window for the save search.** The mass search and the search for one game use the same window: a summary on top, then all games; a game with found folders opens as a list with checkboxes (the checkbox of the game name toggles all its folders). Double click opens a folder, there is a pinned *Expand all / Collapse all* row, game icons, a column showing how the folder was found (Ludusavi, heuristics, game tracking, manually added) and the modified date. *Accept* remembers the ticked folders, *Skip all* remembers nothing. Games that have nothing to choose (already defined, not found, error) are shown as a row with the status.
+* **Tracking of the game launch inside the results window.** The button *Launch game* starts the tracking in the same window, there are no separate windows any more; the second click (*Finish*) sums it up, *Cancel* stops only the tracking. Folders found by tracking come without a tick. Folders can be added by hand (*Add*) and folders found by tracking or added by hand can be removed from the list (files on the disk are not touched).
+* **Startup option *Last opened*.** The list *Open at startup* in the settings has a new value, *Last opened*, and it is the default: the program opens the file panels or the library window, whichever was open when it was closed (`startupLastView` in the settings file).
+* **Live taskbar preview.** While the library is open, the preview of the program button shows the library window itself instead of an old snapshot of the hidden main window. A window that has its own taskbar button (for example the game card) is not duplicated in this preview.
+* **Window icons of the managers.** The windows of emulators, wrappers and cover frames get the same glyph as the button that opens them in the library window.
+* **Parent icon on the swap button.** The bottom button *Change emulator / wrapper* draws the icon of the *ROMs* / *Wrappers* mode (gamepad / circle in a square) before the icon of the emulator or wrapper itself.
 
 ### Improved
-* **The cover preview window is never larger than the main window** of the program (the previous limit by the screen is kept as well).
-* **Visual interface improvements:** a more compact and even layout of the settings, icons of the functions in the settings tabs, titles of the windows with the name of the window, backup status moved into the row of the backup buttons (*Restore* is now disabled instead of hidden), check marks, icons and text aligned on one line in the menus with a check column, tooltips no longer pile up when the cursor moves quickly between neighbouring buttons.
-* **Language switch in the settings** also refits the widths and texts of the tables, the *Game saves* block and the upscaler library block, so labels are not cut or moved onto the fields in any language.
-* **Embedded databases refreshed:** the Steam games snapshot and the game save database.
+* **Save search is stricter about sequels.** Folders whose keys differ by a number or a Roman numeral (`beholder` / `beholder3`, `baldursgate` / `baldursgate3`, `...` / `...ii`) are no longer counted as similar by name, so the saves of another part of a game do not get into this one.
+* **Rejected folders are remembered.** Folders that were found earlier and rejected by the user stay unticked the next time; new folders come ticked.
+* **One folder found is shown, not written silently.** Even when only one place with saves is found, it goes to the results window, where the extra ticks can be removed; only the ticked ones are remembered.
+* **The add button stays green until the whole procedure ends** (cards, batch), including its frame, not only while the first card is open.
+* **Popup menus do not let the first click through.** The first click outside a menu (collections, frames, game context menus, picker menus) only closes it and does not reach the item under the cursor. The protection also works over WebView2 areas (hero preview, library grid), where ordinary message filters do not see the click; it lasts 0.7 s after the menu is closed or an item is chosen.
+* **Lists are not narrower than their button** (sort menu, pick menus).
+* **A menu with *Apply* and one game** in the library window behaves as a single choice.
+* **Button icons.** The *Update upscalers* icon is two circular arrows with a gear inside (the same arrows as *Restore*), a recoloured image with a separate variant for small buttons. The sizes of the icons of the bottom buttons (frames, collections, libraries, saves, scan, backup, restore, plus) are made equal to the icons in the library window; icons are centred by the button height; the frames icon is the same as the cover frames button.
+
+### Fixed
+* **The mouse wheel changed settings by accident.** The wheel over a closed drop-down list (language, startup, Steam profile, region, Steam restart, game language) no longer switches the value.
+* **Minimizing from the taskbar.** A repeated click on the program button minimizes the library together with the settings that were opened over it (both go away and come back together); a maximized window is hidden by transparency instead of being moved off the screen, and the owner window stays unlocked, so the repeated click reaches it.
+* **A focus frame around a row** appeared in the folder list after a folder was opened in Explorer; it is switched off.
+* **A confirmation on every removal.** A plain removal from the library (files on the disk are not touched) is done at once; the question with the red icon is asked only for the full removal from the disk (Shift).
 
 ### Changed
-* Application version is now 2.4.4.
+* New texts (remove mode, save results window, *Last opened*) are translated into all languages of the program.
+* Application version is now 2.4.5.
 
 ---
 
