@@ -6,6 +6,42 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.4.6] - 2026-12-08
+
+### Added
+* **Filter button on the file panels.** Each panel has a filter button to the right of the search field (the same three-bar icon as in the library window). The menu *Show games* has the groups *Steam*, *Non-Steam*, *ROM*, *Wrappers*, *Launchers* and *Frames* with the number of games, child items for single emulators, wrappers, launchers and frame sets (they follow their parent like in the library), and the conditions *Added to library*, *With upscaler libraries* and *Hide incompatible files*, plus *Hide all* / *Show all*. Every panel keeps its own filter. A group is shown in the menu only if the panel has games of it (or it is switched off, so it can always be switched back on). The button lights up (blue frame, green icon, like a set star) while the filter differs from the default.
+* **Filter *Frames* in the library window.** A game whose cover carries a frame from a frame set is counted in the group *Frames* and in its own set (*frame:set*); the menu shows the number of games for every set and *Undetected* for a frame whose set is not found. Sets that no longer have games (the set was deleted, the frame was taken off) are cleaned out of the switched-off keys, so the filter does not stay active without a visible reason.
+* **Stop button in the game card.** After a game is started from the card, the green *Play* button turns into a red *Stop* button with a white square, like in Steam. The program watches the game process (or the processes that run from the game folder) and returns the button when the game is closed; the folder of a drive root is never used for the search. Stopping the game ends its processes. The text *Stop game* is translated.
+* **Progress of the removal from the library.** Removing games shows a progress bar and a status line (*Removing from library: N of M*) in the library window, and the total bar of the main window together with the header in the main window. With Shift (removal from the disk) the shortcuts and covers take the first quarter of the bar and the game folders the rest.
+* **The library window remembers that it was maximized.** The state is saved in `config.ini` (`libMaximized`) and restored when the library starts at program startup (*Open at startup*); a library opened from the file panels is always windowed.
+* **Combined *Apply* button shows the icons of all its parts.** When one button applies several actions at once (emulator / wrapper, frames, collections), the icons of these buttons are drawn before the text.
+* **Message for an empty mode.** If no game fits the selected mode, the list says *No games match the selected mode* instead of the empty search text.
+
+### Improved
+* **Rows that a mode cannot use are grey, not hidden.** In the add mode, the remove mode, the upscaler and the save modes (and in *ROMs* for files that do not fit the emulator) such rows stay on their places, grey and without a checkbox; the sort order is kept. The main mode shows all files too: what cannot be added as an ordinary game (not exe / bat / cmd / com / lnk, for example a ROM) is grey and can only be added through *ROMs* after an emulator is chosen. Games that are already in the library stay available in every mode (they can be ticked, moved, removed, get collections and frames). The context menu of a grey file is shown only for a game that is already added.
+* **The scroll position is kept.** Rebuilding a list (a change of mode, columns, upscalers, saves, add / remove) no longer scrolls the window to the selected game: the top row is remembered and returned. Only sorting by a header and the search keep the old behaviour.
+* **The modes push each other out in a consistent way.** Choosing frames, collections, upscalers, saves, *ROMs* or *Wrappers* switches the remove mode off; a selected but not applied collection or frame blocks upscalers and saves until the selection is cleared or *Refresh* is pressed; the *ROMs* / *Wrappers* buttons are blocked while the remove mode is on. The transfer of games works in *ROMs* and *Wrappers* and is not available in the other modes. The columns of the panels after leaving a mode come back in one place (emulator / wrapper, upscalers or size / date).
+* **The column *Original* shows the backup of FSR / XeSS.** In the mode *Restore libraries* a game that has no DLSS but has a backup of another upscaler (`amd_fidelityfx_dx12.dll.sc_orig`, `libxess.dll.sc_orig` and so on) shows *FSR v...* / *XeSS v...* from the backup instead of *Missing*.
+* **The filter *With upscaler libraries* of the panel finds games gradually:** rows appear while the background search goes on. The same text without *Only* is used in the library window; both menus have a small upscaler icon before it, and the item *Added to library* is placed above it.
+* **Much faster removal of many games.** The fields of every shortcut are read once and kept by `appid`, the `grid` folder of every profile is walked once, and the entries of the library are looked up by AppId (with 500 games it was hundreds of thousands of checks and the window looked frozen).
+* **A confirmation for a mass removal.** A removal of two or more games from the library (files on the disk are not touched) asks for confirmation, because it closes and restarts Steam; one game is still removed at once. The full removal from the disk (Shift) always asks, with the red icon.
+* **Search of covers for ROMs.** Dump tags in file names (`(U)`, `(USA)`, `(En,Fr)`, `(Rev A)`, `[!]`, `[h1]`...) are cut from the SteamGridDB query, meaningful brackets (`(Out of this World)`) stay; `Jungle Book, The` becomes `The Jungle Book`; the query goes in several variants (without tags, without any brackets, the main title without a subtitle) and the answers of all variants are collected instead of taking the first one, even an empty or a bad one. Steam entries are put first, and the exact match gets small bonuses (Steam, verified, no underscore), so a user duplicate without covers is not the first any more. The bonus for a title that contains another one is no longer flat, so a short entry like *Ariel* does not get it in full.
+* **ROMs are chosen automatically only when it is sure.** A ROM chosen as a concrete file with a single candidate does not need a decision in the card; for a ROM only a reliable match (the words of the title and the number of the part) is taken, otherwise the card opens for a manual choice. Words like *(Beta)*, *(Proto)*, *(Demo)* only exclude a file from the automatic choice inside a folder.
+* **Save search finds more places.** Folders of the kind `AppData\Local\Microsoft\...` (saves of Gears of War: E-Day and others) are looked at, and GUID folders such as `Roaming\.1911\<GUID>\Dirt5` are entered one level deeper.
+* **The launch from the save detector matches the green button of the card.** The detector takes the live launch values of the card instead of the saved record.
+* **Dragging the scroll thumb is smooth** in lists with thousands of files: the thumb follows the cursor at once and the list is scrolled by a 15 ms timer with the last position instead of a queue of slow repaints.
+* **The clear button of the search field** is a little farther from the right edge, so it does not touch the filter button.
+
+### Fixed
+* **The column *Original* said *Missing* although the backup was in the folder.** For a game with no DLSS only the backup of `nvngx_dlss.dll` was read; the backups of the other upscalers were seen (the flag *has backup*) but their version was not shown (see *Improved*).
+* **The checkbox of a grey row** has a muted frame and the name a muted colour, so a row that cannot be ticked is not mistaken for a normal one.
+
+### Changed
+* The item *All files* of the panel filter is now *Hide incompatible files* with a crossed-out eye icon (the same as the collection *Hidden*): the tick **hides** the files that do not fit, the default is no tick. The names *With upscaler libraries* (without *Only*) and *Added to library* are translated into all languages of the program, like the other new texts (*Stop game*, removal progress, *Frames*, *No games match the selected mode*).
+* Application version is now 2.4.6.
+
+---
+
 ## [2.4.5] - 2026-12-06
 
 ### Added
