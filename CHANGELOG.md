@@ -6,6 +6,45 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.4.7] - 2026-12-12
+
+### Added
+* **Merging versions of a ROM game into one.** Several already added ROM entries of one game (the same game name, any region or revision, one emulator) can be merged into a single Steam shortcut: the file panels have the item *Merge into one game (N ROMs)* in the context menu, the library window has the same item in the tile menu, and the main window turns the *Add games* button into *Merge into one game* when there is nothing to add and the marked rows are versions of one game. The best entry (USA, original dump) becomes the main one and the other ROMs go into its launch menu (`--also`); the other shortcuts are removed from the Steam library, files on the disk are not touched, covers and the SteamGridDB id of the main entry are kept. A confirmation is always asked. Multi-disc games (`.m3u`) can be merged too, each playlist is one version.
+* **Splitting a merged game.** *Split into separate games (N ROMs)* in the same menus (and the chain-break icon on the buttons) returns one shortcut per ROM; covers and the icon are copied, Steam collections of the new shortcuts have to be set again. If only some versions are marked, only they are detached and the rest stay merged.
+* **Link icon for merged ROMs.** A merged game has a chain icon in the file panels (before the name, with a tooltip that lists the other versions) and on the tiles of the library window (before the ROM badge). Selecting one version softly highlights the other rows of the group. New buttons *Merge / Split* with the same chain icons stand to the left of the trash button in the library window and in the main window.
+* **Launch menu with the ROM files.** When a game with several files (an archive with many ROMs or a merged game) is started, `SCLauncher.exe` shows a file menu in the style of Steam windows: dark scroll bar, rounded corners, Steam font, green *Launch* button, control with the mouse, the keyboard or an XInput gamepad. The order and the filter of the files are the same as in the card; the file chosen in the card is highlighted. Files with the same name from different sources are signed with the source. The menu takes the language from `config.ini`.
+* **Item *Ask on launch* in the *File* field of the card.** It is the first item when there are several files; any other item starts the file at once without the menu (`--entry "?"` is stored for the first one). The field shows the files of the main ROM and of all versions in one list, a game with one file shows it read-only, a multi-disc game shows the discs in order.
+* **Filter *VR only*.** A condition of the panel filter and of the library filter (`col:__vr`), put right under *With upscaler libraries*, with the headset icon without a dark plate. It works with the other conditions by AND, with a chosen collection it leaves the VR games of that collection, and in the panels it looks at games that are in the library only.
+* **Filter *Merged*** (library window and file panels): leaves only the games merged from several ROM versions.
+* **Collections as a filter in the main window.** With no game marked, a click on a collection name in the collection list puts it into the filter (a square before the name) and both panels keep only the games of the marked collections; folders and files that are not in the library do not pass, *Uncategorized* works as in the library (no collection except *Hidden*). The items *Hide all* / *Show all* under *Create collection…* have the same icons as in the panel filter.
+* **Button *Delete* in the save backup window.** It removes the selected backups after a confirmation (it cannot be undone).
+* **Message for an empty collection** in the library window: *There are no games in this collection.*
+
+### Improved
+* **Removal of a version from a merged game.** Removing marked versions takes only them from the shortcut and keeps the others in the library (one version left becomes an ordinary game); the whole shortcut is removed only when all its versions are marked. The confirmation tells about it. The folder of a version that stays is never deleted with Shift.
+* **Safer removal from the disk (Shift).** The folder to delete is the one remembered when the game was added (`game_folders.json`), the wrapper `--dir` or the root of the panel; the `StartDir` of a shortcut is not taken as the game folder (it can point to `Binaries\Win64`). When there is no reliable folder the files are not deleted.
+* **The filter menu of the file panels fits the window.** Its height is limited by the bottom edge of the panel; if the items do not fit it is scrolled by the wheel, the arrows ▲ ▼ and the scroll thumb, the header and the block *Hide all* / *Show all* stay pinned, and after the scroll bar appears the menu is returned to the right edge of its button and does not go outside the screen.
+* **The first opening of the filter is instant.** The list of launchers is taken from the snapshot of the background library warm-up and the filter renderer is compiled in advance, step by step on a timer, so the first click no longer scans Epic, GOG, Ubisoft, EA, Battle.net and Xbox in the interface thread.
+* **Drop-down lists of the card open to the left** from the right edge of the field (*Core*, *File*), so a long list does not go outside the window.
+* **The list of the linked rows stays fresh.** The shortcuts are watched by the write time of `shortcuts.vdf`, so after adding, removing, merging or splitting games the icons are right without a restart (new entries used to get the icon by the paths of an already deleted merge). A folder with discs shared by different games gets no icon.
+* **Multi-disc games.** Other discs of the game are found in the folder of the disc (for a card opened by one file such as `... CD1.cdi`) and go into the `.m3u`; the disc label without brackets (`Game_CD2 (USA)`, `Shenmue (KUDOS) CD1`) is recognised, a tail like *(Leon)* / *(Claire)* or `CD1 Leon` is a scenario tag and does not make the discs different games; discs in `Disc1\`, `Disc2\` subfolders are signed by the game folder. The `.m3u` made earlier by the program is shown as the first (chosen) item and the discs stay in the list; discs already put into the `.m3u` of a game from the same batch are not added again. The `.cdi` images are accepted in the disc file dialog.
+* **A merged game opens the same from any of its cards.** The *File* list is the same in all cards of the game and sorted by name; a card opened by a version file or by a disc folder puts the real main ROM into the versions and does not show the opened file twice; the saved choice of the file is restored.
+* **The icon of a shortcut survives a change of the exe.** Before the fields are changed (a merge becomes one version, an emulator swap) the current icon is pinned in `config\grid` and in the `icon` field, so Steam does not lose it.
+* **Swapping the emulator keeps the versions.** The versions (`--also`) of a game go to the new emulator together with it.
+* **The rows of the file panels have one plain background** (no alternating stripes), the same colour as the empty place under the list.
+* **The window of the ROM card has no overlapping controls.** The right column (*Core*, *File*, the multi-disc check box) is aligned to one edge, *File* starts to the right of the folder button and the green *Launch* button, and the multi-disc line stands on the *Parameters* row.
+
+### Fixed
+* **After the last game was moved out of *Uncategorized*** the library window showed an empty grid; now it returns to the last used view (*All collections* or *Group by collections*).
+* **Not clear which panel is short of space.** The message *Cannot move* now names the panel where the space is missing, for example *Short by 128.25 GB (panel: Left (C:))*; it is translated into all languages of the program.
+
+### Changed
+* The item *Added to library* of the panel filter is now *In Steam library*.
+* The button *Return* of the save backup window is now *Restore*.
+* Application version is now 2.4.7.
+
+---
+
 ## [2.4.6] - 2026-12-08
 
 ### Added
