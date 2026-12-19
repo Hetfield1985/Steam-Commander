@@ -6,6 +6,38 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.4.8] - 2026-12-20
+
+### Added
+* **One diagnostics log for the whole program.** All earlier logs (launchers, settings, frames, animated frames, card layers, the SteamGridDB window, exe icons, library grid, card check, gamepad of `SCLauncher.exe` and the child process of the frames) now write into one file, `SteamCommander_diagnostics.log`, in the program data folder (`%AppData%\Steam Commander`, or `data` next to the program in the portable mode). A line is `date time [pid] [source] text`, every start is marked with *program start*. At about 2 MB the file is renamed to `.old` (the old `.old` is replaced), so the logs take 4 MB at most. The noisy sources (*Debug*, *SlotWv*, *Anim*) and the frame log are off by default.
+* **File to pick in an archive: a field in the emulator profile.** To the right of *Extract archives*: *Ask on launch* (default) or *Best file (automatic)*. The regions *NTSC-U (USA)*, *PAL (Europe)*, *NTSC-J (Japan)* and *World* are not chosen but ordered with the ▲▼ arrows in the open list: the higher the region, the higher its priority for the best file (the arrows are grey while *Ask on launch* is chosen). The mode is used for newly added games and in the card until another file is chosen there. The profile window is wider for the lists.
+* **Multi-disc mode in the emulator profile.** The checkbox *Multi-disc* has a list: *Create m3u* (default; the shortcut starts one m3u list, the *ROM* field keeps the first disc) or *Ask on launch* (the launcher menu asks for the disc, the other discs go as versions of the shortcut). The *File* field of the card has the item *One m3u (all discs)* to switch a game to the m3u mode; the card restores the multi-disc state of an already added game. Under the m3u of the merged versions the launch menu lists their discs one by one. A multi-disc game that is one m3u without versions counts as a linked game too (two discs or more): it has the chain icon and can be split into discs.
+* **Remember choice in the launch menu.** The file menu of `SCLauncher.exe` has the checkbox *Remember my choice* (Space or X on a gamepad). In the *Ask on launch* mode the remembered file starts at once without the window; Shift at the launch shows the window again. The choice is stored in `SCLauncher_picks.ini` next to the launcher. The *File* field of the card shows the remembered file: another item replaces the memory, *Ask on launch* forgets it.
+* **Gamepad: DirectInput, DualSense and DualShock, glyph hints.** The file menu reads XInput, DirectInput and HID (DualSense, DualShock) gamepads. The hints and the buttons show the glyphs of the device that was used last: coloured circles A / B / X for Xbox, a white circle with Cross / Circle / Square for PlayStation and DirectInput; a move of the mouse or a key brings the keyboard hints back. Buttons held when the window opens (the A that started the game) are ignored until they are released.
+* **Gamepad control in the unpacking window of `SCLauncher.exe`.** The *Cancel* button of the archive unpacking window follows the input device like the file menu: grey *Cancel* without a gamepad, *B Cancel* with the glyph after a gamepad button is pressed. B / Circle and Back / Share (Create) cancel the unpacking, Escape and a click work as before.
+* **Message window in the style of Steam.** A failed start of a ROM from an archive (the archive is damaged or its format is not supported) is shown by `SCLauncher.exe` in a window like the file menu, in the language of `config.ini`, and not by a system message box. The window closes when Steam asks to stop the game.
+* **Cancel of a game move.** The *Cancel* button works while games are moved to another drive: the copy stops, the unfinished copy is removed, the original files are not touched, the games that were not started are skipped, and the status line shows *Moved: N of M*. Once the source folder starts to be deleted the move cannot be cancelled.
+* **`SCLauncher.exe` is restored at the start.** If the file is gone but Steam shortcuts lead to it, the program builds it again in the background; it is also rebuilt when the launcher version changes (launcher version 53). An old file busy with a running game stays until the game is closed.
+* **Click on the core text opens the core menu.** A click on the second line under the RetroArch icon (the core name) opens the core menu, like the right button.
+* **Window icon of a ROM card.** The icon of the card window is the icon of the game (slot *Icon*), or the icon of the chosen emulator if the game has none.
+* **Full path of the exe in the card.** The tooltip of the *Launch* field shows the full path, while the field shows the path relative to the game folder.
+
+### Changed
+* **Backups of the library are one `.zip`.** A backup now holds `shortcuts.vdf`, `localconfig.vdf` and `cloud-storage-namespace-1.json` (shortcuts and collections) of the Steam profile: `steam_<id>_<date>.zip` by hand and `auto_steam_<id>_<date>.zip` automatically. Restoring closes Steam, replaces the files and starts Steam again. The old `shortcuts_*.vdf.bak` copies stay in the list and are restored as before. The settings section is called *Library backups*.
+* **Buttons of the launcher windows look like in Steam.** The main button of the file menu (*Launch*) and of the message window (*OK*) is blue like *Confirm* in the Steam dialogs: a horizontal gradient without a frame, lighter on hover. The grey *Cancel* is unchanged. The checkbox *Remember my choice* is blue too.
+* **Small icons are smoothed.** Pictures up to 64 px (for example an exe icon 16x16 or 32x32) were enlarged without smoothing and showed square pixels. They are now drawn with high quality smoothing in the icon slot of the card, in the thumbnails and the full preview of the SteamGridDB window and in the preview of a card slot (the *eye* button). Larger pictures and the 1:1 icons on buttons are unchanged.
+* **Icons of the SteamGridDB window and of exe files are sharper.** The icon tiles take the original instead of the server thumbnail (it turned a 16x16 icon into a blur). An icon taken from an exe uses the largest frame the file really has (16 / 32 / 48 ...); asking for 256x256 made Windows stretch a small frame with smoothing.
+* **The settings lists have one width.** *Interface language*, *Game language* and *Open at startup* are of the same width.
+* **The gamepad code of `SCLauncher.exe` is shared.** XInput, DirectInput, DualSense / DualShock reading, the detection of the input kind and the glyphs are in one base class used by the file menu and the unpacking window; the file menu itself works as before.
+
+### Fixed
+* **Discs and versions were not found for some shortcuts.** The launch options of `SCLauncher.exe` contain escaped quotes (`--args "... \"{rom}\""`) that broke the pairing of quotes, so the paths after them (discs, versions of a game) were not found and such files had no link icon in the panels.
+* **Discs of a game added in the same batch.** The discs that are already inside the m3u of a game added in the batch (CD2, CD3 after CD1) no longer open cards of their own.
+* **Number of versions in a merge.** The confirmation counts and lists all ROM versions of the final game, also those that were already merged inside the shortcuts being joined, with the main file first; it counted shortcuts before.
+* **The wide bottom button of the card.** It stuck out by 4 px on the right; the card fields and buttons are aligned to the same pixel as the neighbours.
+
+---
+
 ## [2.4.7] - 2026-12-12
 
 ### Added
