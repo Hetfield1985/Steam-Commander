@@ -6841,7 +6841,7 @@ Set-SplashProgress 0.52
 # Единая версия приложения — используется в заголовке главного окна, в
 # подписи внизу окна настроек и в User-Agent HTTP-запросов. Меняйте только
 # здесь при выпуске новой версии.
-$global:appVersion = "2.4.8"
+$global:appVersion = "2.4.9"
 $global:appTitle = "Steam Commander"
 # Ссылки на исходный код и поддержку автора (окно «Поддержать» в настройках). Меняйте только здесь.
 $global:appRepoUrl = "https://github.com/Hetfield1985/Steam-Commander"
@@ -14048,244 +14048,213 @@ function Show-LibActionReport {
     $ownerForm = $null
     if ($Owner -is [System.Windows.Forms.Form] -and -not $Owner.IsDisposed -and $Owner.Visible) { $ownerForm = $Owner }
 
+    # Оформление, размеры и расположение элементов - как у окна «Детектор сохранений» (Show-SaveDetectorResults, массовый режим).
     $pal = @{
         Bg      = [System.Drawing.Color]::FromArgb(23, 29, 37)
-        Panel   = [System.Drawing.Color]::FromArgb(27, 40, 56)
         Panel2  = [System.Drawing.Color]::FromArgb(20, 30, 42)
         Border  = [System.Drawing.Color]::FromArgb(58, 73, 90)
         Text    = [System.Drawing.Color]::FromArgb(220, 223, 228)
+        Muted   = [System.Drawing.Color]::FromArgb(143, 152, 160)
         Accent  = [System.Drawing.Color]::FromArgb(102, 192, 244)
         Accent2 = [System.Drawing.Color]::FromArgb(26, 159, 255)
     }
-    try { if ($null -ne $steamUi) { foreach ($k in @('Bg', 'Panel', 'Panel2', 'Border', 'Text', 'Accent', 'Accent2')) { if ($null -ne $steamUi[$k]) { $pal[$k] = $steamUi[$k] } } } } catch {}
+    try { if ($null -ne $steamUi) { foreach ($k in @('Bg', 'Panel2', 'Border', 'Text', 'Muted', 'Accent', 'Accent2')) { if ($null -ne $steamUi[$k]) { $pal[$k] = $steamUi[$k] } } } } catch {}
+    $selCol = [System.Drawing.Color]::FromArgb(38, 76, 108)
+    try { if ($null -ne $steamUi -and $null -ne $steamUi.Selected) { $selCol = $steamUi.Selected } } catch {}
 
     $glyph = 'i'; $glyphColor = $pal.Accent
     if ($iconInt -eq 48) { $glyph = '!'; $glyphColor = [System.Drawing.Color]::FromArgb(240, 178, 60) }
     try { if ($iconInt -eq 48) { [System.Media.SystemSounds]::Exclamation.Play() } else { [System.Media.SystemSounds]::Asterisk.Play() } } catch {}
 
-    $formW = 780; $padX = 24; $iconSize = 40; $iconGap = 16; $topPad = 22; $footerH = 64
-    $rowH = 26; $gridHdrH = 30
-    $textX = $padX + $iconSize + $iconGap
-    $textW = $formW - $textX - $padX
-    $font = New-Object System.Drawing.Font('Segoe UI', 10)
-    $cellFont = New-Object System.Drawing.Font('Segoe UI', [single]9.5)
-    $boldFont = New-Object System.Drawing.Font('Segoe UI Semibold', [single]9.5)
-    $hdrFont = New-Object System.Drawing.Font('Segoe UI Semibold', 9)
+    $rowFont = New-Object System.Drawing.Font('Segoe UI', 9.5)
+    $hdrFont = New-Object System.Drawing.Font('Segoe UI Semibold', 9.5)
+    $sumFont = New-Object System.Drawing.Font('Segoe UI', 10)
 
-    $summaryText = (@($SummaryLines) -join "`n")
-    $flags = [System.Windows.Forms.TextFormatFlags]::WordBreak -bor [System.Windows.Forms.TextFormatFlags]::NoPadding
-    $measured = [System.Windows.Forms.TextRenderer]::MeasureText($summaryText, $font, (New-Object System.Drawing.Size($textW, 0)), $flags)
-    $textH = [Math]::Max(22, $measured.Height + 6)
-    $headBlockH = [Math]::Max($iconSize, $textH)
-    $headH = $topPad + $headBlockH + 16
-
-    $gridWanted = $gridHdrH + ($rowsArr.Count * $rowH) + 2
-    $gridH = [Math]::Max(120, [Math]::Min(380, $gridWanted))
-    $clientH = $headH + $gridH + 12 + $footerH
-    try {
-        $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-        if ($null -ne $ownerForm) { $wa = [System.Windows.Forms.Screen]::FromControl($ownerForm).WorkingArea }
-        $maxClient = $wa.Height - 120
-        if ($clientH -gt $maxClient) { $clientH = [Math]::Max(320, $maxClient) }
-    } catch {}
+    $stText = @{ ok = (T 'lib_rep_st_ok'); same = (T 'lib_rep_st_same'); none = (T 'lib_rep_st_none'); fail = (T 'lib_rep_st_fail') }
+    if ($null -ne $StatusLabels) { foreach ($sk in @($StatusLabels.Keys)) { $stText[[string]$sk] = [string]$StatusLabels[$sk] } }
+    $stColor = @{
+        ok    = [System.Drawing.Color]::FromArgb(110, 200, 120)
+        same  = [System.Drawing.Color]::FromArgb(150, 162, 176)
+        none  = [System.Drawing.Color]::FromArgb(240, 178, 60)
+        noyet = [System.Drawing.Color]::FromArgb(150, 162, 176)
+        fail  = [System.Drawing.Color]::FromArgb(224, 90, 90)
+    }
+    # Ошибки показываются первыми, остальные - в порядке обработки.
+    $rank = @{ fail = 0; ok = 1; same = 2; noyet = 3; none = 4 }
+    $sorted = New-Object System.Collections.Generic.List[object]
+    for ($ri = 0; $ri -lt $rowsArr.Count; $ri++) {
+        $st = [string]$rowsArr[$ri].Status
+        $rk = if ($rank.ContainsKey($st)) { [int]$rank[$st] } else { 9 }
+        [void]$sorted.Add([PSCustomObject]@{ K = $rk; I = $ri; R = $rowsArr[$ri] })
+    }
+    $items = New-Object System.Collections.ArrayList
+    foreach ($it in @($sorted | Sort-Object K, I)) {
+        $r = $it.R
+        $st = [string]$r.Status
+        $stLabel = if ($stText.ContainsKey($st)) { [string]$stText[$st] } else { $st }
+        $stCol = $pal.Muted
+        if ($stColor.ContainsKey($st)) { $stCol = $stColor[$st] }
+        [void]$items.Add([PSCustomObject]@{ Name = [string]$r.Name; StText = $stLabel; StCol = $stCol; Details = [string]$r.Details })
+    }
 
     $f = New-SCForm
-    $iconBmp = $null
+    $pathTip = $null
     try {
-        $f.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::None
-        $f.Text = [string]$global:appTitle
+        $f.Text = (T 'lib_cap_upscalers')
+        try { $wi = Get-LibsWindowIcon; if ($null -ne $wi) { $f.Icon = $wi } } catch {}
+        $f.StartPosition = $(if ($null -ne $ownerForm) { [System.Windows.Forms.FormStartPosition]::CenterParent } else { [System.Windows.Forms.FormStartPosition]::CenterScreen })
+        $f.MinimizeBox = $false; $f.ShowInTaskbar = ($null -eq $ownerForm)
         $f.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::Sizable
-        $f.MaximizeBox = $true; $f.MinimizeBox = $false
-        $f.ShowInTaskbar = ($null -eq $ownerForm)
-        $f.StartPosition = if ($null -ne $ownerForm) { 'CenterParent' } else { 'CenterScreen' }
-        $f.ClientSize = New-Object System.Drawing.Size($formW, $clientH)
-        $f.MinimumSize = New-Object System.Drawing.Size(560, 360)
-        $f.BackColor = $pal.Bg
-        $f.ForeColor = $pal.Text
-        $f.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+        $f.MaximizeBox = $true
+        $hh = 620
         try {
-            if ($null -ne $ownerForm -and $null -ne $ownerForm.Icon) { $f.Icon = $ownerForm.Icon }
-            elseif ($null -ne $form -and $null -ne $form.Icon) { $f.Icon = $form.Icon }
-            else { $f.ShowIcon = $false }
-        } catch { try { $f.ShowIcon = $false } catch {} }
+            $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+            if ($null -ne $ownerForm) { $wa = [System.Windows.Forms.Screen]::FromControl($ownerForm).WorkingArea }
+            $hh = [Math]::Min($hh, ($wa.Height - 120))
+        } catch {}
+        $f.ClientSize = New-Object System.Drawing.Size(880, $hh)
+        $f.MinimumSize = New-Object System.Drawing.Size(660, 420)
+        $dlgW = [int]$f.ClientSize.Width; $dlgH = [int]$f.ClientSize.Height
+        $f.BackColor = $pal.Bg; $f.ForeColor = $pal.Text
+        $f.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
         try { if ('Win11PopupDwm' -as [type]) { $f.Add_HandleCreated({ try { [Win11PopupDwm]::Apply($this.Handle) } catch {} }) } } catch {}
 
-        # --- таблица (добавляется первой: Fill докуется последним) ---
-        $gridHost = New-Object System.Windows.Forms.Panel
-        $gridHost.Dock = [System.Windows.Forms.DockStyle]::Fill
-        $gridHost.BackColor = $pal.Bg
-        $gridHost.Padding = New-Object System.Windows.Forms.Padding($padX, 0, $padX, 12)
-
-        $grid = New-Object System.Windows.Forms.DataGridView
-        $grid.Dock = [System.Windows.Forms.DockStyle]::Fill
-        try { [System.Windows.Forms.DataGridView].GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'Instance,NonPublic').SetValue($grid, $true, $null) } catch {}
-        $grid.AllowUserToAddRows = $false
-        $grid.AllowUserToDeleteRows = $false
-        $grid.AllowUserToResizeRows = $false
-        $grid.AllowUserToOrderColumns = $false
-        $grid.ReadOnly = $true
-        $grid.RowHeadersVisible = $false
-        $grid.MultiSelect = $true
-        $grid.SelectionMode = [System.Windows.Forms.DataGridViewSelectionMode]::FullRowSelect
-        $grid.ClipboardCopyMode = [System.Windows.Forms.DataGridViewClipboardCopyMode]::EnableWithAutoHeaderText
-        $grid.ShowCellToolTips = $true
-        $grid.BorderStyle = [System.Windows.Forms.BorderStyle]::None
-        $grid.BackgroundColor = $pal.Panel2
-        $grid.GridColor = $pal.Border
-        $grid.CellBorderStyle = [System.Windows.Forms.DataGridViewCellBorderStyle]::SingleHorizontal
-        $grid.EnableHeadersVisualStyles = $false
-        $grid.ColumnHeadersBorderStyle = [System.Windows.Forms.DataGridViewHeaderBorderStyle]::Single
-        $grid.ColumnHeadersHeightSizeMode = [System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode]::DisableResizing
-        $grid.ColumnHeadersHeight = $gridHdrH
-        $grid.RowTemplate.Height = $rowH
-        $grid.AutoSizeRowsMode = [System.Windows.Forms.DataGridViewAutoSizeRowsMode]::DisplayedCells
-        $grid.ScrollBars = [System.Windows.Forms.ScrollBars]::Vertical
-
-        $hs = $grid.ColumnHeadersDefaultCellStyle
-        $hs.BackColor = $pal.Panel; $hs.ForeColor = $pal.Text; $hs.Font = $hdrFont
-        $hs.SelectionBackColor = $pal.Panel; $hs.SelectionForeColor = $pal.Text
-        $hs.Padding = New-Object System.Windows.Forms.Padding(6, 0, 6, 0)
-        $hs.Alignment = [System.Windows.Forms.DataGridViewContentAlignment]::MiddleLeft
-
-        $ds = $grid.DefaultCellStyle
-        $ds.BackColor = $pal.Panel2; $ds.ForeColor = $pal.Text; $ds.Font = $cellFont
-        $ds.SelectionBackColor = [System.Drawing.Color]::FromArgb(38, 76, 108); $ds.SelectionForeColor = $pal.Text
-        $ds.Padding = New-Object System.Windows.Forms.Padding(6, 2, 6, 2)
-        $ds.Alignment = [System.Windows.Forms.DataGridViewContentAlignment]::MiddleLeft
-        $grid.AlternatingRowsDefaultCellStyle.BackColor = [System.Drawing.Color]::FromArgb(24, 35, 49)
-        $grid.AlternatingRowsDefaultCellStyle.ForeColor = $pal.Text
-        $grid.AlternatingRowsDefaultCellStyle.SelectionBackColor = [System.Drawing.Color]::FromArgb(38, 76, 108)
-        $grid.AlternatingRowsDefaultCellStyle.SelectionForeColor = $pal.Text
-
-        $cGame = New-Object System.Windows.Forms.DataGridViewTextBoxColumn
-        $cGame.HeaderText = (T 'lib_rep_col_game'); $cGame.SortMode = [System.Windows.Forms.DataGridViewColumnSortMode]::NotSortable
-        $cGame.AutoSizeMode = [System.Windows.Forms.DataGridViewAutoSizeColumnMode]::Fill
-        $cGame.FillWeight = 42; $cGame.MinimumWidth = 160
-        $cGame.DefaultCellStyle.WrapMode = [System.Windows.Forms.DataGridViewTriState]::True
-        $cStat = New-Object System.Windows.Forms.DataGridViewTextBoxColumn
-        $cStat.HeaderText = (T 'lib_rep_col_status'); $cStat.SortMode = [System.Windows.Forms.DataGridViewColumnSortMode]::NotSortable
-        $cStat.AutoSizeMode = [System.Windows.Forms.DataGridViewAutoSizeColumnMode]::None
-        $cStat.Width = 130; $cStat.MinimumWidth = 100
-        $cDet = New-Object System.Windows.Forms.DataGridViewTextBoxColumn
-        $cDet.HeaderText = (T 'lib_rep_col_details'); $cDet.SortMode = [System.Windows.Forms.DataGridViewColumnSortMode]::NotSortable
-        $cDet.AutoSizeMode = [System.Windows.Forms.DataGridViewAutoSizeColumnMode]::Fill
-        $cDet.FillWeight = 58; $cDet.MinimumWidth = 160
-        $cDet.DefaultCellStyle.WrapMode = [System.Windows.Forms.DataGridViewTriState]::True
-        [void]$grid.Columns.Add($cGame); [void]$grid.Columns.Add($cStat); [void]$grid.Columns.Add($cDet)
-
-        $stText = @{ ok = (T 'lib_rep_st_ok'); same = (T 'lib_rep_st_same'); none = (T 'lib_rep_st_none'); fail = (T 'lib_rep_st_fail') }
-        if ($null -ne $StatusLabels) { foreach ($sk in @($StatusLabels.Keys)) { $stText[[string]$sk] = [string]$StatusLabels[$sk] } }
-        $stColor = @{
-            ok   = [System.Drawing.Color]::FromArgb(110, 200, 120)
-            same = [System.Drawing.Color]::FromArgb(150, 162, 176)
-            none = [System.Drawing.Color]::FromArgb(240, 178, 60)
-            noyet = [System.Drawing.Color]::FromArgb(150, 162, 176)
-            fail = [System.Drawing.Color]::FromArgb(224, 90, 90)
+        # --- шапка: кольцо со значком и сводка ---
+        $y = 14
+        $sumText = (@($SummaryLines) -join "`n")
+        if (-not [string]::IsNullOrWhiteSpace($sumText)) {
+            $sumW = $dlgW - 16 - 36 - 14 - 16
+            $mfl = [System.Windows.Forms.TextFormatFlags]::WordBreak -bor [System.Windows.Forms.TextFormatFlags]::NoPadding
+            $mh = [System.Windows.Forms.TextRenderer]::MeasureText($sumText, $sumFont, (New-Object System.Drawing.Size($sumW, 0)), $mfl).Height
+            $icoPnl = New-Object System.Windows.Forms.Panel
+            $icoPnl.Location = New-Object System.Drawing.Point(16, 12); $icoPnl.Size = New-Object System.Drawing.Size(36, 36); $icoPnl.BackColor = $pal.Bg
+            $icoPnl.Add_Paint({
+                param($s, $e)
+                try {
+                    $e.Graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                    $pn = New-Object System.Drawing.Pen($glyphColor, 2)
+                    try { $e.Graphics.DrawEllipse($pn, 2, 2, 31, 31) } finally { $pn.Dispose() }
+                    $tf = [System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::NoPadding
+                    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $glyph, $hdrFont, (New-Object System.Drawing.Rectangle(0, 0, 36, 36)), $glyphColor, $tf)
+                } catch {}
+            }.GetNewClosure())
+            $f.Controls.Add($icoPnl)
+            $lblSum = New-Object System.Windows.Forms.Label
+            $lblSum.Text = $sumText; $lblSum.Font = $sumFont; $lblSum.ForeColor = $pal.Text
+            $lblSum.Location = New-Object System.Drawing.Point((16 + 36 + 14), 12)
+            $lblSum.Size = New-Object System.Drawing.Size($sumW, ([Math]::Max(36, ($mh + 6))))
+            $lblSum.Anchor = [System.Windows.Forms.AnchorStyles]'Top, Left, Right'
+            $f.Controls.Add($lblSum)
+            $y = 12 + [Math]::Max(36, ($mh + 6)) + 12
         }
-        $rank = @{ fail = 0; ok = 1; same = 2; noyet = 3; none = 4 }
-        $sorted = New-Object System.Collections.Generic.List[object]
-        for ($ri = 0; $ri -lt $rowsArr.Count; $ri++) {
-            $st = [string]$rowsArr[$ri].Status
-            $rk = if ($rank.ContainsKey($st)) { [int]$rank[$st] } else { 9 }
-            [void]$sorted.Add([PSCustomObject]@{ K = $rk; I = $ri; R = $rowsArr[$ri] })
-        }
-        $sortedArr = @($sorted | Sort-Object K, I)
 
-        $grid.SuspendLayout()
-        foreach ($it in $sortedArr) {
-            $r = $it.R
-            $st = [string]$r.Status
-            $stLabel = if ($stText.ContainsKey($st)) { [string]$stText[$st] } else { $st }
-            $idx = $grid.Rows.Add([string]$r.Name, $stLabel, [string]$r.Details)
-            $row = $grid.Rows[$idx]
-            $row.Cells[0].ToolTipText = [string]$r.Name
-            $row.Cells[2].ToolTipText = [string]$r.Details
-            if ($stColor.ContainsKey($st)) {
-                $row.Cells[1].Style.ForeColor = $stColor[$st]
-                $row.Cells[1].Style.SelectionForeColor = $stColor[$st]
-                $row.Cells[1].Style.Font = $boldFont
-            }
-        }
-        $grid.ResumeLayout()
-        $gridHost.Controls.Add($grid)
-        $f.Controls.Add($gridHost)
+        # --- список: тот же owner-draw список, что в детекторе сохранений (строка игры / результат цветом / пояснение) ---
+        $clb = New-Object ScSafeListBox
+        $clb.Location = New-Object System.Drawing.Point(16, $y); $clb.Size = New-Object System.Drawing.Size(($dlgW - 32), ($dlgH - $y - 60))
+        $clb.Anchor = [System.Windows.Forms.AnchorStyles]'Top, Bottom, Left, Right'
+        $clb.BackColor = $pal.Bg; $clb.ForeColor = $pal.Text; $clb.BorderStyle = [System.Windows.Forms.BorderStyle]::None
+        $clb.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
+        $clb.ItemHeight = 26; $clb.IntegralHeight = $false; $clb.Font = $rowFont
+        $clb.SelectionMode = [System.Windows.Forms.SelectionMode]::MultiExtended
+        try { [System.Windows.Forms.Control].GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'Instance,NonPublic').SetValue($clb, $true, $null) } catch {}
+        $clb.BeginUpdate()
+        try { for ($i = 0; $i -lt $items.Count; $i++) { [void]$clb.Items.Add([string]$i) } } finally { $clb.EndUpdate() }
 
-        # --- нижняя панель с кнопкой ---
-        $footer = New-Object System.Windows.Forms.Panel
-        $footer.Dock = [System.Windows.Forms.DockStyle]::Bottom
-        $footer.Height = $footerH
-        $footer.BackColor = $pal.Panel2
-        $f.Controls.Add($footer)
+        $clb.Add_DrawItem({
+            param($s, $e)
+            try {
+                if ($e.Index -lt 0 -or $e.Index -ge $items.Count) { return }
+                $row = $items[$e.Index]
+                $g = $e.Graphics
+                $sel = $e.State.HasFlag([System.Windows.Forms.DrawItemState]::Selected)
+                $bgc = $pal.Bg
+                if ($sel) { $bgc = $selCol }
+                $bb = New-Object System.Drawing.SolidBrush($bgc)
+                try { $g.FillRectangle($bb, $e.Bounds) } finally { $bb.Dispose() }
+                if ($e.Index -gt 0) {
+                    $lp = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(42, 53, 68), 1)
+                    try { $g.DrawLine($lp, $e.Bounds.X, $e.Bounds.Y, $e.Bounds.Right, $e.Bounds.Y) } finally { $lp.Dispose() }
+                }
+                $fl = [System.Windows.Forms.TextFormatFlags]::Left -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix -bor [System.Windows.Forms.TextFormatFlags]::NoPadding
+                $x0 = $e.Bounds.X
+                $tx = $x0 + 10
+                $nameRight = $x0 + [Math]::Max(200, [int]($e.Bounds.Width * 0.30))
+                $r1 = New-Object System.Drawing.Rectangle($tx, $e.Bounds.Y, [Math]::Max(10, ($nameRight - $tx)), $e.Bounds.Height)
+                [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$row.Name, $hdrFont, $r1, $pal.Text, $fl)
+                $stX = $nameRight + 6
+                $r2 = New-Object System.Drawing.Rectangle($stX, $e.Bounds.Y, 140, $e.Bounds.Height)
+                [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$row.StText, $hdrFont, $r2, $row.StCol, $fl)
+                $dX = $stX + 146
+                if (-not [string]::IsNullOrWhiteSpace([string]$row.Details) -and ($e.Bounds.Right - $dX - 8) -gt 20) {
+                    $dc = $pal.Text
+                    if ($sel) { $dc = [System.Drawing.Color]::FromArgb(235, 235, 235) }
+                    $r3 = New-Object System.Drawing.Rectangle($dX, $e.Bounds.Y, ($e.Bounds.Right - $dX - 8), $e.Bounds.Height)
+                    [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$row.Details, $rowFont, $r3, $dc, $fl)
+                }
+            } catch {}
+        }.GetNewClosure())
 
-        $bOk = New-Object System.Windows.Forms.Button
-        $bOk.Text = 'OK'
-        $bOk.Size = New-Object System.Drawing.Size(110, 34)
-        $bOk.Location = New-Object System.Drawing.Point(($formW - $padX - 110), 15)
-        $bOk.Anchor = [System.Windows.Forms.AnchorStyles]::Top -bor [System.Windows.Forms.AnchorStyles]::Right
-        $bOk.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
-        $bOk.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 9)
-        $bOk.ForeColor = $pal.Text
-        $bOk.Cursor = [System.Windows.Forms.Cursors]::Hand
+        # Системную рамку списка заменяет обёртка в цвет списка (как в детекторе сохранений).
+        $clbWrap = New-Object System.Windows.Forms.Panel
+        $clbWrap.Location = $clb.Location; $clbWrap.Size = $clb.Size; $clbWrap.Anchor = $clb.Anchor
+        $clbWrap.BackColor = $pal.Bg; $clbWrap.Padding = New-Object System.Windows.Forms.Padding(1)
+        $clb.Dock = [System.Windows.Forms.DockStyle]::Fill
+        $clbWrap.Controls.Add($clb)
+        $f.Controls.Add($clbWrap)
+        if ($clb.Items.Count -gt 0) { try { $clb.SelectedIndex = 0 } catch {} }
+
+        # Подсказка с полным текстом строки (длинный список библиотек может не поместиться в строку).
+        $pathTip = New-SCToolTip
+        $pathTip.InitialDelay = 300; $pathTip.AutoPopDelay = 30000; $pathTip.ReshowDelay = 100
+        $tipState = @{ Last = -1 }
+        $clb.Add_MouseMove({
+            param($s, $ev)
+            try {
+                $vi = $s.IndexFromPoint($ev.Location)
+                if ($vi -lt 0 -or $vi -ge $items.Count) { if ($tipState.Last -ne -1) { $tipState.Last = -1; $pathTip.Hide($s) }; return }
+                if ($vi -ne $tipState.Last) {
+                    $tipState.Last = $vi
+                    $row = $items[$vi]
+                    $tipTxt = [string]$row.Name
+                    if (-not [string]::IsNullOrWhiteSpace([string]$row.Details)) { $tipTxt += "`n" + [string]$row.Details }
+                    $pathTip.Show($tipTxt, $s, ($ev.X + 14), ($ev.Y + 22), 30000)
+                }
+            } catch {}
+        }.GetNewClosure())
+        $clb.Add_MouseLeave({ try { $tipState.Last = -1; $pathTip.Hide($clb) } catch {} }.GetNewClosure())
+        # Ctrl+C - копировать выделенные строки (игра, результат, пояснение через табуляцию), Ctrl+A - выделить все.
+        $clb.Add_KeyDown({
+            param($s, $ev)
+            try {
+                if ($ev.Control -and $ev.KeyCode -eq [System.Windows.Forms.Keys]::A) {
+                    for ($i = 0; $i -lt $s.Items.Count; $i++) { $s.SetSelected($i, $true) }
+                    $ev.Handled = $true; $ev.SuppressKeyPress = $true
+                } elseif ($ev.Control -and $ev.KeyCode -eq [System.Windows.Forms.Keys]::C) {
+                    $sb = New-Object System.Text.StringBuilder
+                    foreach ($si in @($s.SelectedIndices)) {
+                        $row = $items[[int]$si]
+                        [void]$sb.AppendLine(([string]$row.Name + "`t" + [string]$row.StText + "`t" + [string]$row.Details))
+                    }
+                    if ($sb.Length -gt 0) { [System.Windows.Forms.Clipboard]::SetText($sb.ToString()) }
+                    $ev.Handled = $true; $ev.SuppressKeyPress = $true
+                }
+            } catch {}
+        }.GetNewClosure())
+
+        # --- кнопка внизу справа (как «OK» у детектора сохранений) ---
+        $by = $dlgH - 46
+        $bOk = New-SaveDetectorButton $pal 'OK' ($dlgW - 16 - 140) $by 140 $true
+        $bOk.Anchor = [System.Windows.Forms.AnchorStyles]'Bottom, Right'
         $bOk.DialogResult = [System.Windows.Forms.DialogResult]::OK
-        $bOk.FlatAppearance.BorderColor = $pal.Accent2
-        $bOk.BackColor = [System.Drawing.Color]::FromArgb(25, 55, 75)
-        $bOk.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(35, 78, 106)
-        $footer.Controls.Add($bOk)
+        $f.Controls.Add($bOk)
         $f.AcceptButton = $bOk; $f.CancelButton = $bOk
-
-        # --- шапка: значок + сводка ---
-        $head = New-Object System.Windows.Forms.Panel
-        $head.Dock = [System.Windows.Forms.DockStyle]::Top
-        $head.Height = $headH
-        $head.BackColor = $pal.Bg
-
-        $iconBmp = New-Object System.Drawing.Bitmap($iconSize, $iconSize)
-        $g = [System.Drawing.Graphics]::FromImage($iconBmp)
-        try {
-            $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-            $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
-            $fill = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(44, $glyphColor))
-            $pen = New-Object System.Drawing.Pen($glyphColor, 2.0)
-            $gf = New-Object System.Drawing.Font('Segoe UI Semibold', 17)
-            $gb = New-Object System.Drawing.SolidBrush($glyphColor)
-            $sf = New-Object System.Drawing.StringFormat
-            $sf.Alignment = [System.Drawing.StringAlignment]::Center
-            $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
-            $g.FillEllipse($fill, 2, 2, ($iconSize - 5), ($iconSize - 5))
-            $g.DrawEllipse($pen, 2, 2, ($iconSize - 5), ($iconSize - 5))
-            $g.DrawString($glyph, $gf, $gb, (New-Object System.Drawing.RectangleF(0, 0, $iconSize, ($iconSize + 1))), $sf)
-            $fill.Dispose(); $pen.Dispose(); $gf.Dispose(); $gb.Dispose(); $sf.Dispose()
-        } finally { $g.Dispose() }
-        $pic = New-Object System.Windows.Forms.PictureBox
-        $pic.Image = $iconBmp
-        $pic.SizeMode = [System.Windows.Forms.PictureBoxSizeMode]::Normal
-        $pic.BackColor = $pal.Bg
-        $pic.Size = New-Object System.Drawing.Size($iconSize, $iconSize)
-        $pic.Location = New-Object System.Drawing.Point($padX, ($topPad + [int](($headBlockH - $iconSize) / 2)))
-        $head.Controls.Add($pic)
-
-        $lbl = New-Object System.Windows.Forms.Label
-        $lbl.UseCompatibleTextRendering = $false
-        $lbl.AutoSize = $false
-        $lbl.Font = $font
-        $lbl.ForeColor = $pal.Text
-        $lbl.BackColor = $pal.Bg
-        $lbl.Text = $summaryText
-        $lbl.Location = New-Object System.Drawing.Point($textX, ($topPad + [int](($headBlockH - $textH) / 2)))
-        $lbl.Size = New-Object System.Drawing.Size($textW, $textH)
-        $lbl.Anchor = [System.Windows.Forms.AnchorStyles]::Top -bor [System.Windows.Forms.AnchorStyles]::Left -bor [System.Windows.Forms.AnchorStyles]::Right
-        $head.Controls.Add($lbl)
-        $f.Controls.Add($head)
-
-        $f.Tag = $grid
-        $f.Add_Shown({ try { $this.Tag.ClearSelection() } catch {} })
-        $f.ActiveControl = $bOk
+        $f.ActiveControl = $clb
 
         if ($null -ne $ownerForm) { [void]$f.ShowDialog($ownerForm) } else { [void]$f.ShowDialog() }
     } finally {
+        try { if ($null -ne $pathTip) { $pathTip.Dispose() } } catch {}
         try { $f.Dispose() } catch {}
-        try { if ($null -ne $iconBmp) { $iconBmp.Dispose() } } catch {}
-        foreach ($fo in @($font, $cellFont, $boldFont, $hdrFont)) { try { $fo.Dispose() } catch {} }
+        foreach ($fo in @($rowFont, $hdrFont, $sumFont)) { try { $fo.Dispose() } catch {} }
     }
 }
 
@@ -19548,7 +19517,7 @@ function New-PathDropButton ($PathPanel, [string]$Panel) {
 $lblC = New-MainPanelHeader (T 'panel_extra') "" 20 490
 $pnlPathC = New-Object System.Windows.Forms.Panel
 $pnlPathC.Location = New-Object System.Drawing.Point(20, 48)
-$pnlPathC.Size = New-Object System.Drawing.Size(426, 26)
+$pnlPathC.Size = New-Object System.Drawing.Size(427, 26)
 $pnlPathC.BackColor = $steamUi.Input
 $pnlPathC.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
 $form.Controls.Add($pnlPathC)
@@ -19575,7 +19544,7 @@ $lblPathC.Top = [int](($pnlPathC.ClientSize.Height - $lblPathC.PreferredHeight) 
 $lblPathC.Anchor = [System.Windows.Forms.AnchorStyles]::Left -bor [System.Windows.Forms.AnchorStyles]::Right -bor [System.Windows.Forms.AnchorStyles]::Top
 $pnlPathC.Controls.Add($lblPathC)
 $btnFavListC = New-PathDropButton $pnlPathC 'C'
-$btnFavC = New-PanelFavButton 450 'C'
+$btnFavC = New-PanelFavButton 451 'C'
 
 # Маленькая кнопка-папка вместо "Обзор..." (тот же значок и стиль, что у кнопок "папка языков" и
 # "папка библиотек" в настройках). Подпись "Обзор" остаётся во всплывающей подсказке.
@@ -19667,7 +19636,7 @@ function Set-BrowseIconButton ($Button, [int]$Width = 28, [bool]$WithTip = $true
 
 # Кнопка "Обзор..." выровнена по одной строке с полем пути (как в Steam).
 $btnSelectC = New-Object System.Windows.Forms.Button
-$btnSelectC.Location = New-Object System.Drawing.Point(482, 48)
+$btnSelectC.Location = New-Object System.Drawing.Point(483, 48)
 $btnSelectC.Size = New-Object System.Drawing.Size(90, 26)
 Set-BrowseIconButton $btnSelectC
 $btnSelectC.FlatStyle = "Flat"
@@ -19681,8 +19650,8 @@ $form.Controls.Add($btnSelectC)
 # Кнопка фильтра панели (справа от поля поиска, под кнопкой «Обзор»): вид и значок как у кнопки фильтра в библиотеке.
 function New-PanelFilterButton ([int]$X) {
     $b = New-Object System.Windows.Forms.Button
-    $b.Location = New-Object System.Drawing.Point($X, 81)
-    $b.Size = New-Object System.Drawing.Size(28, 24)
+    $b.Location = New-Object System.Drawing.Point($X, 79)
+    $b.Size = New-Object System.Drawing.Size(28, 26)
     $b.FlatStyle = 'Flat'
     $b.FlatAppearance.BorderColor = $steamUi.Border
     $b.FlatAppearance.BorderSize = 1
@@ -20465,8 +20434,8 @@ function Select-PanelFilterRows ($Rows, [string]$Side) {
 # Однострочный TextBox рисует текст у верхнего края и высоту не меняет, поэтому поле стоит без рамки
 # внутри панели-рамки 458x24, по центру по вертикали (как поле поиска в библиотеке).
 $pnlSearchC = New-Object System.Windows.Forms.Panel
-$pnlSearchC.Location = New-Object System.Drawing.Point(20, 81)
-$pnlSearchC.Size = New-Object System.Drawing.Size(458, 24)
+$pnlSearchC.Location = New-Object System.Drawing.Point(20, 79)
+$pnlSearchC.Size = New-Object System.Drawing.Size(459, 26)
 $pnlSearchC.BackColor = $steamUi.Input
 $pnlSearchC.Cursor = [System.Windows.Forms.Cursors]::IBeam
 $txtSearchC = New-Object System.Windows.Forms.TextBox
@@ -20498,15 +20467,15 @@ $pnlSearchC.Add_Click({ try { $txtSearchC.Focus() } catch {} })
 $form.Controls.Add($pnlSearchC)
 Set-TextBoxCue $txtSearchC (T 'search_cue')
 [void](Add-TextBoxClearButton $txtSearchC 18 5)
-$btnPanelFilterC = New-PanelFilterButton 482
+$btnPanelFilterC = New-PanelFilterButton 483
 $btnPanelFilterC.Add_Click({ try { Show-PanelFilterMenu $this 'C' } catch {} })
 
 # Общая рамка панели: охватывает и строку сортировки, и список игр, чтобы заголовок
 # колонок входил в обрамление окна списка. Рисуется подложкой цвета границы, а
 # заголовок и список лежат внутри неё с отступом 1 px (собственная рамка списка убрана).
 $pnlFrameC = New-Object System.Windows.Forms.Panel
-$pnlFrameC.Location = New-Object System.Drawing.Point(20, 109)
-$pnlFrameC.Size = New-Object System.Drawing.Size(490, 462)
+$pnlFrameC.Location = New-Object System.Drawing.Point(20, 110)
+$pnlFrameC.Size = New-Object System.Drawing.Size(491, 461)
 $pnlFrameC.BackColor = $steamUi.Border
 $form.Controls.Add($pnlFrameC)
 $pnlFrameC.SendToBack()
@@ -20586,8 +20555,8 @@ public class ScPanelListBox : ListBox
 '@
 }
 $listBoxC = New-Object ScPanelListBox
-$listBoxC.Location = New-Object System.Drawing.Point(21, 132)
-$listBoxC.Size = New-Object System.Drawing.Size(488, 438)
+$listBoxC.Location = New-Object System.Drawing.Point(21, 133)
+$listBoxC.Size = New-Object System.Drawing.Size(489, 437)
 $listBoxC.SelectionMode = "One"
 $listBoxC.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
 $listBoxC.ItemHeight = 27
@@ -20619,8 +20588,8 @@ $form.Controls.Add($lblEmptyC)
 
 $lblD = New-MainPanelHeader (T 'panel_main') "" 570 490
 $pnlPathD = New-Object System.Windows.Forms.Panel
-$pnlPathD.Location = New-Object System.Drawing.Point(570, 48)
-$pnlPathD.Size = New-Object System.Drawing.Size(426, 26)
+$pnlPathD.Location = New-Object System.Drawing.Point(569, 48)
+$pnlPathD.Size = New-Object System.Drawing.Size(427, 26)
 $pnlPathD.BackColor = $steamUi.Input
 $pnlPathD.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
 $form.Controls.Add($pnlPathD)
@@ -20660,8 +20629,8 @@ $form.Controls.Add($btnSelectD)
 # Однострочный TextBox рисует текст у верхнего края и высоту не меняет, поэтому поле стоит без рамки
 # внутри панели-рамки 458x24, по центру по вертикали (как поле поиска в библиотеке).
 $pnlSearchD = New-Object System.Windows.Forms.Panel
-$pnlSearchD.Location = New-Object System.Drawing.Point(570, 81)
-$pnlSearchD.Size = New-Object System.Drawing.Size(458, 24)
+$pnlSearchD.Location = New-Object System.Drawing.Point(569, 79)
+$pnlSearchD.Size = New-Object System.Drawing.Size(459, 26)
 $pnlSearchD.BackColor = $steamUi.Input
 $pnlSearchD.Cursor = [System.Windows.Forms.Cursors]::IBeam
 $txtSearchD = New-Object System.Windows.Forms.TextBox
@@ -20700,15 +20669,15 @@ $btnPanelFilterD.Add_Click({ try { Show-PanelFilterMenu $this 'D' } catch {} })
 # колонок входил в обрамление окна списка. Рисуется подложкой цвета границы, а
 # заголовок и список лежат внутри неё с отступом 1 px (собственная рамка списка убрана).
 $pnlFrameD = New-Object System.Windows.Forms.Panel
-$pnlFrameD.Location = New-Object System.Drawing.Point(570, 109)
-$pnlFrameD.Size = New-Object System.Drawing.Size(490, 462)
+$pnlFrameD.Location = New-Object System.Drawing.Point(569, 110)
+$pnlFrameD.Size = New-Object System.Drawing.Size(491, 461)
 $pnlFrameD.BackColor = $steamUi.Border
 $form.Controls.Add($pnlFrameD)
 $pnlFrameD.SendToBack()
 
 $listBoxD = New-Object ScPanelListBox
-$listBoxD.Location = New-Object System.Drawing.Point(571, 132)
-$listBoxD.Size = New-Object System.Drawing.Size(488, 438)
+$listBoxD.Location = New-Object System.Drawing.Point(570, 133)
+$listBoxD.Size = New-Object System.Drawing.Size(489, 437)
 $listBoxD.SelectionMode = "One"
 $listBoxD.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
 $listBoxD.ItemHeight = 27
@@ -20806,14 +20775,14 @@ $form.Add_Shown({ try { & $fitMainListHeights } catch {} })
 # стрелку (▲ по возрастанию / ▼ по убыванию).
 # AscCode/DescCode — те же коды режимов, что понимает switch в Apply-PanelView.
 $script:sortColumns = @(
-    [PSCustomObject]@{ Key='Name';    TextKey='col_name';   Width=317; MinWidth=100; TextPad=30; AscCode='NameAsc';    DescCode='NameDesc' },
+    [PSCustomObject]@{ Key='Name';    TextKey='col_name';   Width=318; MinWidth=100; TextPad=30; AscCode='NameAsc';    DescCode='NameDesc' },
     [PSCustomObject]@{ Key='Size';    TextKey='col_size';   Width=64;  MinWidth=56;  TextPad=4;  AscCode='SizeAsc';    DescCode='SizeDesc' },
     [PSCustomObject]@{ Key='Date';    TextKey='col_date';   Width=62;  MinWidth=58;  TextPad=4;  AscCode='DateAsc';    DescCode='DateDesc' },
     [PSCustomObject]@{ Key='Library'; TextKey='col_lib';   Width=28;  MinWidth=28;  TextPad=5;  AscCode='LibraryAsc'; DescCode='LibraryDesc' }
 )
 # Ширины колонок считаются автоматически (Update-AutoColWidths): «Размер», «Дата» и «✓» (или объединённая
 # колонка Враппер / Эмулятор / DLSS / Наличие / Бэкап) занимают минимум, нужный для полного показа заголовка и
-# всех значений; всё оставшееся место отдаётся колонке «Имя». Сумма ширин постоянна (471 px: список внутри
+# всех значений; всё оставшееся место отдаётся колонке «Имя». Сумма ширин постоянна (472 px: список внутри
 # общей рамки минус место под полосу прокрутки), поэтому колонки всегда помещаются в список.
 # Двигать границы мышью нельзя.
 $script:colTotal = [int](($script:sortColumns | ForEach-Object { [int]$_.Width } | Measure-Object -Sum).Sum)
@@ -21612,7 +21581,8 @@ function Test-MainLibsOnlyActive {
 
 # Результат фонового скана для папки игры: $null - ещё не сканировалась.
 function Get-MainLibsScanResult ([string]$Path) {
-    try { return $script:mainLibsCache[(Get-MainLibsKey $Path)] } catch { return $null }
+    # Апскейлеры - только у игр, добавленных в библиотеку: для остальных результата скана нет.
+    try { if (-not (Test-PanelItemInLibrary '' $Path)) { return $null }; return $script:mainLibsCache[(Get-MainLibsKey $Path)] } catch { return $null }
 }
 
 # Есть ли в папке то, с чем работает выбранное действие (по результату скана; пока скана нет - нет).
@@ -21633,7 +21603,7 @@ function Remove-MainChecksNotInLibrary {
             $removedAny = $false
             foreach ($k in @($set.Keys)) {
                 # Апскейлеры: игру, которую скан ещё не проверил, не снимаем - решение примет таймер скана.
-                if ($libsOnly -and $null -eq (Get-MainLibsScanResult (Join-Path $rootSrc ([string]$k)))) { continue }
+                if ($libsOnly -and $null -eq (Get-MainLibsScanResult (Join-Path $rootSrc ([string]$k))) -and (Test-PanelItemInLibrary '' (Join-Path $rootSrc ([string]$k)))) { continue }
                 if (-not (Test-MainRowCheckAllowed $src ([string]$k))) { $set.Remove($k) | Out-Null; $removedAny = $true }
             }
             $lb = if ($src -eq 'C') { $listBoxC } else { $listBoxD }
@@ -21696,8 +21666,8 @@ function Set-AllRowsChecked ([string]$source) {
 $pnlFrameC.SendToBack()
 $pnlFrameD.SendToBack()
 
-$script:sortHeaderLabelsC = New-SortHeaderRow 21 110 'C'
-$script:sortHeaderLabelsD = New-SortHeaderRow 571 110 'D'
+$script:sortHeaderLabelsC = New-SortHeaderRow 21 111 'C'
+$script:sortHeaderLabelsD = New-SortHeaderRow 570 111 'D'
 try { Update-AutoColWidths 'C'; Update-AutoColWidths 'D' } catch {}
 
 # Поиск — с той же задержкой в 350 мс, что и автопоиск обложек по названию
@@ -22792,6 +22762,8 @@ function Get-MainLibsKey ([string]$Path) {
 # l:{ключ:[Ver,Libs,Orig,t]}, s:{ключ:[Found,Backup,BackupDateTicks,t]} (флаги «сохранения найдены / есть бэкап» строк панелей) }, ключ - путь папки игры ВЕРХНИМ РЕГИСТРОМ без хвостового \, t - время записи (секунды Unix).
 # Записи старше 90 дней при сохранении отбрасываются. Битый или чужой файл просто игнорируется.
 $global:libsDiskCacheFile = Join-Path $global:appDataDir 'libs_cache.json'
+# Записи кэша моложе этого числа часов не перепроверяются обходом папок игр (на HDD полный обход держал диск на 100%).
+$script:LibDlssFreshHours = 72
 $script:libsDiskCache = $null
 $script:libsDiskDirty = $false
 $script:libsDiskPanelLoaded = $false
@@ -22860,7 +22832,10 @@ function Import-MainLibsDiskCache {
         foreach ($k in @($c.P.Keys)) {
             if ($script:mainLibsCache.ContainsKey([string]$k)) { continue }
             $e = $c.P[$k]
-            $script:mainLibsCache[[string]$k] = [PSCustomObject]@{ Libs = [bool]$e[0]; Orig = [bool]$e[1]; DlssVer = [string]$e[2]; DlssOrigVer = [string]$e[3]; AltVer = [string]$e[4]; At = $old; FromDisk = $true }
+            $freshP = $false
+            try { $ageP = (Get-LibsUnixNow) - [long]$e[5]; $freshP = ($ageP -ge 0 -and $ageP -lt (3600 * [int]$script:LibDlssFreshHours)) } catch {}
+            if ($freshP) { $script:mainLibsCache[[string]$k] = [PSCustomObject]@{ Libs = [bool]$e[0]; Orig = [bool]$e[1]; DlssVer = [string]$e[2]; DlssOrigVer = [string]$e[3]; AltVer = [string]$e[4]; At = [DateTime]::UtcNow } }
+            else { $script:mainLibsCache[[string]$k] = [PSCustomObject]@{ Libs = [bool]$e[0]; Orig = [bool]$e[1]; DlssVer = [string]$e[2]; DlssOrigVer = [string]$e[3]; AltVer = [string]$e[4]; At = $old; FromDisk = $true } }
         }
     } catch {}
 }
@@ -22916,7 +22891,9 @@ function Save-LibDlssDiskCache ($st) {
             $libs = $false; $orig = $false
             if ($st['Libs'].ContainsKey($k)) { $libs = [bool]$st['Libs'][$k] } elseif ($null -ne $prev) { $libs = [bool]$prev[1] }
             if ($st['Orig'].ContainsKey($k)) { $orig = [bool]$st['Orig'][$k] } elseif ($null -ne $prev) { $orig = [bool]$prev[2] }
-            $c.L[[string]$k] = @([string]$st['Results'][$k], $libs, $orig, $now)
+            $tt = $now
+            try { if ($null -ne $prev -and $st.ContainsKey('Skip') -and $st['Skip'].ContainsKey([string]$k)) { $tt = $prev[3] } } catch {}
+            $c.L[[string]$k] = @([string]$st['Results'][$k], $libs, $orig, $tt)
         }
         $script:libsDiskDirty = $true
         Save-LibsDiskCache
@@ -22970,6 +22947,25 @@ function Draw-LibsGlyph ($g, [single]$cx, [single]$cy, $col, [single]$size) {
         if ($null -ne $gpB) { $gpB.Dispose() }
         if ($null -ne $gState) { try { $g.Restore($gState) } catch {} }
     }
+}
+
+# Значок заголовка окна отчёта по библиотекам: тот же значок «Библиотеки», что на кнопке (белый, 32x32, создаётся один раз).
+$script:LibsWinIcon = $null
+function Get-LibsWindowIcon {
+    if ($null -ne $script:LibsWinIcon) { return $script:LibsWinIcon }
+    try {
+        $bmp = New-Object System.Drawing.Bitmap(32, 32, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            $gi = [System.Drawing.Graphics]::FromImage($bmp)
+            try {
+                $gi.Clear([System.Drawing.Color]::Transparent)
+                Draw-LibsGlyph $gi ([single]16) ([single]16) ([System.Drawing.Color]::White) ([single]30)
+            } finally { $gi.Dispose() }
+            $hIcon = $bmp.GetHicon()
+            $script:LibsWinIcon = [System.Drawing.Icon]::FromHandle($hIcon)
+        } finally { $bmp.Dispose() }
+    } catch { $script:LibsWinIcon = $null }
+    return $script:LibsWinIcon
 }
 
 # Значок «обновить апскейлеры»: те же две круговые стрелки, что у значка «вернуть» (Draw-RestoreClockCore: тот же размер и положение, пиксель в пиксель),
@@ -23424,7 +23420,7 @@ function Initialize-MainLibsScanner {
         # ИСПРАВЛЕНИЕ: прежний поток-одиночка заменён несколькими (2-4), которые разбирают общую очередь папок:
         # обход диска упирается в ожидание файловой системы, и параллельные потоки ускоряют проверку всех игр панелей.
         $nWorkers = 2
-        try { $nWorkers = [Math]::Min(6, [Math]::Max(2, [int]([Environment]::ProcessorCount / 2))) } catch { $nWorkers = 2 }
+        try { $nWorkers = [Math]::Min(2, [Math]::Max(2, [int]([Environment]::ProcessorCount / 2))) } catch { $nWorkers = 2 }
         $state['Alive'] = [int]$nWorkers
         # Старые (завершившиеся) потоки освобождаем, чтобы не копились.
         try { foreach ($oldPs in @($script:mainLibsPsList)) { try { $oldPs.Dispose() } catch {} } } catch {}
@@ -23661,6 +23657,7 @@ function Request-MainLibsScan ($Games) {
             if ([string]::IsNullOrWhiteSpace($p)) { continue }
             $k = Get-MainLibsKey $p
             if ($script:mainLibsQueued.ContainsKey($k)) { continue }
+            if (-not (Test-PanelItemInLibrary '' $p)) { continue }   # не в библиотеке - не сканируем
             $c = $script:mainLibsCache[$k]
             if ($null -ne $c -and (([DateTime]::UtcNow - $c.At).TotalMinutes -lt 5) -and ($null -ne $c.PSObject.Properties['DlssVer']) -and ($null -ne $c.PSObject.Properties['DlssOrigVer'])) { continue }
             if (-not [System.IO.Directory]::Exists($p)) {
@@ -26773,6 +26770,30 @@ $mainToolTip.SetToolTip($cmbMainCore, (T 'rom_core_tip'))
 $mainToolTip.SetToolTip($pnlRomIndicator, (T 'rom_emu_pick_tip'))
 $mainToolTip.SetToolTip($picRomEmulatorIcon, (T 'rom_emu_pick_tip'))
 $mainToolTip.SetToolTip($lblRomEmulatorName, (T 'rom_emu_pick_tip'))
+# Маленький треугольник справа от имени ядра (вторая строка): рисуем сами, чтобы не зависеть от глифов шрифта.
+$lblRomEmulatorName.Add_Paint({
+    param($s, $e)
+    try {
+        $t = [string]$s.Text
+        $mk = (([string][char]0x00A0) * 3)
+        if (-not $t.EndsWith($mk)) { return }
+        $ln = ($t -split "`n")[-1]
+        $core = $ln.Substring(0, $ln.Length - 3)
+        $w = [System.Windows.Forms.TextRenderer]::MeasureText($e.Graphics, $core, $s.Font, (New-Object System.Drawing.Size(2000, 40)), [System.Windows.Forms.TextFormatFlags]::NoPadding).Width
+        $lineH = [int]$s.Font.Height
+        # Тот же треугольник, что у стрелки списка избранных папок в поле пути: 8 px шириной, от cy-2 до cy+2.5, цвет текста.
+        $cx = [single](($s.Width + $w) / 2.0 + 1.0)
+        $cy = [single]($lineH * 1.5)
+        $pts = New-Object 'System.Drawing.PointF[]' 3
+        $pts[0] = New-Object System.Drawing.PointF(([single]($cx - 4.0)), ([single]($cy - 2.0)))
+        $pts[1] = New-Object System.Drawing.PointF(([single]($cx + 4.0)), ([single]($cy - 2.0)))
+        $pts[2] = New-Object System.Drawing.PointF($cx, ([single]($cy + 2.5)))
+        $e.Graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $e.Graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $br = New-Object System.Drawing.SolidBrush($s.ForeColor)
+        try { $e.Graphics.FillPolygon($br, $pts) } finally { $br.Dispose() }
+    } catch {}
+})
 
 # ---------------------------------------------------------------------------
 # Кэш иконок эмуляторов. Раньше иконка вытягивалась из exe через
@@ -27084,7 +27105,8 @@ function Update-RomEmulatorIndicator {
                     # Один перенос после RetroArch; имя ядра целиком на второй строке (без внутренних переносов).
                     # Пробелы в имени ядра заменяем неразрывными (U+00A0), чтобы Label не переносил его сам.
                     $coreOneLine = ([string]$coreDisp).Trim() -replace '\s+', [string][char]0x00A0
-                    $lblRomEmulatorName.Text = ('RetroArch' + "`n" + $coreOneLine)
+                    # После имени ядра резервируем место (3 неразрывных пробела): там Paint-обработчик метки рисует маленький треугольник - подсказку, что по строке можно выбрать другое ядро.
+                    $lblRomEmulatorName.Text = ('RetroArch' + "`n" + $coreOneLine + (([string][char]0x00A0) * 3))
                 }
             } else {
                 $lblRomEmulatorName.Text = [string]$active.Name
@@ -27123,7 +27145,7 @@ function Update-RomEmulatorIndicator {
         $indTip = $(if ($wrapMode) { (T 'wrap_pick_tip') } elseif ($isRA) { (T 'rom_core_icon_tip') } else { (T 'rom_emu_pick_tip') })
         if ($isRA) {
             try {
-                $fullNm = ([string]$lblRomEmulatorName.Text).Replace([string][char]0x00A0, ' ')
+                $fullNm = ([string]$lblRomEmulatorName.Text).TrimEnd([char]0x00A0).Replace([string][char]0x00A0, ' ')
                 if (-not [string]::IsNullOrWhiteSpace($fullNm)) { $indTip = $fullNm + [Environment]::NewLine + $indTip }
             } catch {}
             # Готовим меню ядер в фоне индикатора — ПКМ должен открывать его сразу.
@@ -27765,6 +27787,155 @@ function Show-RomEmulatorPickerPopup ([string]$Kind = 'emulator') {
 # Сборка + Enable-MenuWheelScroll ДО Show (не в Opening): иначе лимит высоты не применяется
 # и Windows уводит огромный список к верхнему краю экрана.
 # Меню ядер готовится заранее (Ensure-MainRaCoreMenu), ПКМ только показывает — как раньше мгновенный ComboBox.
+# Выбор ядра в меню индикатора: сохраняет ядро в активном профиле эмулятора.
+function Set-MainRaCoreChoice([string]$chosen) {
+    try {
+        $active2 = Get-ActiveEmulatorProfile
+        if ($null -eq $active2) { return }
+        if ([string]::Equals([string]$active2.Core, $chosen, [System.StringComparison]::OrdinalIgnoreCase)) { return }
+        $activeId = [string]$active2.Id
+        $global:emulatorProfiles = @($global:emulatorProfiles | ForEach-Object {
+            if ([string]$_.Id -eq $activeId) {
+                $updated = $_.Clone()
+                $updated.Core = $chosen
+                $updated
+            } else { $_ }
+        })
+        try { Save-Configuration } catch {}
+        try { Update-RomEmulatorIndicator } catch {}
+    } catch {}
+}
+
+# Подменю ядер со своим положением: верх - по верху основного меню, низ - не ниже окна программы.
+# Позицию задаёт само подменю в момент установки границ, поэтому оно сразу появляется на месте, без перескока.
+function Ensure-SCPinnedDropDownType {
+    try {
+        if ('SCPinnedDropDown' -as [type]) { return }
+        Add-Type -ReferencedAssemblies @('System.Drawing', 'System.Windows.Forms') -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+public class SCPinnedDropDown : ToolStripDropDownMenu
+{
+    public int LimitTop;
+    public int LimitBottom;
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWPOS
+    {
+        public IntPtr hwnd;
+        public IntPtr hwndInsertAfter;
+        public int x;
+        public int y;
+        public int cx;
+        public int cy;
+        public uint flags;
+    }
+    // Положение правится в WM_WINDOWPOSCHANGING, до того как Windows применит его: подменю сразу появляется на месте (от своего пункта вниз, до низа основного меню, затем растёт вверх до его верха).
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0046 && LimitBottom > 0)
+        {
+            try
+            {
+                ToolStripItem oi = this.OwnerItem;
+                ToolStrip parent = (oi != null) ? oi.Owner : null;
+                if (parent != null && parent.Visible)
+                {
+                    WINDOWPOS wp = (WINDOWPOS)Marshal.PtrToStructure(m.LParam, typeof(WINDOWPOS));
+                    if ((wp.flags & 0x0040) != 0 || (wp.flags & 0x0002) == 0) // SWP_SHOWWINDOW или перемещение
+                    {
+                        int h = ((wp.flags & 0x0001) != 0) ? this.Height : wp.cy; // SWP_NOSIZE
+                        // Начинается от своего пункта и идёт вниз; дойдя до низа основного меню, растёт вверх до его верха.
+                        int itemTop = parent.PointToScreen(new Point(0, oi.Bounds.Top)).Y;
+                        int lo = Math.Max(parent.Top, LimitTop);
+                        int hi = Math.Min(parent.Bottom, LimitBottom);
+                        int ny = itemTop;
+                        if (ny + h > hi) ny = hi - h;
+                        if (ny < lo) ny = lo;
+                        if ((wp.flags & 0x0002) != 0) wp.x = this.Left; // SWP_NOMOVE: x в структуре не заполнен, берём текущий
+                        wp.y = ny;
+                        wp.flags &= ~0x0002u; // убрать SWP_NOMOVE
+                        Marshal.StructureToPtr(wp, m.LParam, false);
+                    }
+                }
+            }
+            catch { }
+        }
+        base.WndProc(ref m);
+    }
+}
+'@
+    } catch {
+        try { Write-AppLog 'CoreMenu' ('ОШИБКА типа SCPinnedDropDown: ' + $_.Exception.Message) $true } catch {}
+    }
+}
+
+# Подменю платформы/компании (список ядер) оформляется при первом наведении: общий стиль и прокрутка, если ядер много.
+function Initialize-MainRaCoreSubmenu ($gi) {
+    try {
+        $dd = $gi.DropDown
+        $ownerMenu = $null
+        try { $ownerMenu = $gi.Owner } catch {}
+        $frm = $null
+        try { $frm = $pnlRomIndicator.FindForm() } catch {}
+        if ($null -eq $frm) { try { $frm = $form } catch {} }
+        # Границы окна программы - при каждом открытии (окно могли сдвинуть).
+        if ($null -ne $frm -and ($dd -is [SCPinnedDropDown])) {
+            try { $dd.LimitBottom = [int]$frm.Bounds.Bottom - 4; $dd.LimitTop = [int]$frm.Bounds.Top + 4 } catch {}
+        }
+        if ($null -ne $dd.Tag -and [string]$dd.Tag -eq 'rastyled') { return }
+        $dd.Tag = 'rastyled'
+        $parTop = 0
+        try { if ($null -ne $ownerMenu) { $parTop = [int]$ownerMenu.Top } } catch {}
+        $limH = 0
+        if ($null -ne $ownerMenu -and [int]$ownerMenu.Height -gt 0) {
+            # Подменю не выше основного меню: ему доступна вся высота основного.
+            try { $limH = [Math]::Max(160, [int]$ownerMenu.Height) } catch { $limH = 0 }
+        }
+        $scr = $false
+        if ($limH -gt 0) { if (([int]$dd.Items.Count * 22) -gt $limH) { $scr = $true } }
+        elseif ([int]$dd.Items.Count -gt 18) { $scr = $true }
+        # Число строк определяется высотой основного меню, а не общим пределом в 18 строк.
+        Initialize-SCContextChecklist $dd $ownerMenu $false 60 $null $(if ($scr -and $limH -gt 0) { $limH } else { 0 }) $scr
+        if ($scr -and $limH -gt 0) { try { $dd.MaximumSize = New-Object System.Drawing.Size(0, $limH) } catch {} }
+    } catch {
+        try { Write-AppLog 'CoreMenu' ('ОШИБКА init подменю: ' + $_.Exception.Message) $true } catch {}
+    }
+}
+
+# Предельная высота основного меню ядер: от верха окна программы до низа значка RetroArch (меню открывается вверх от значка).
+# Считается по текущим координатам, поэтому вызывается и при показе меню: при подготовке на старте окно ещё не стоит на месте.
+function Get-MainRaCoreMenuMaxH {
+    $res = 280
+    try {
+        $icoB = [int]$picRomEmulatorIcon.RectangleToScreen($picRomEmulatorIcon.ClientRectangle).Bottom
+        $waTop = [int]([System.Windows.Forms.Screen]::FromControl($pnlRomIndicator).WorkingArea.Top)
+        $topLim = $waTop + 2
+        $frm0 = $pnlRomIndicator.FindForm()
+        if ($null -ne $frm0) { $topLim = [Math]::Max($topLim, [int]$frm0.Bounds.Top + 4) }
+        $res = [Math]::Max(160, $icoB - $topLim)
+    } catch {}
+    return $res
+}
+
+# Сортировка по свойству без учёта регистра и без культурных правил (дефис, пробел, скобки): «Quake II» всегда перед «Quake II (…)».
+function Sort-MainRaEntries($List, [string]$Prop) {
+    # Сортируем индексы, а не сами объекты: Array.Sort(keys, items) на PSCustomObject
+    # либо падает ("Argument types do not match"), либо молча не переставляет элементы.
+    $src = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($e in $List) { if ($null -ne $e) { [void]$src.Add($e) } }
+    $n = $src.Count
+    if ($n -lt 2) { return $src.ToArray() }
+    $keys = New-Object 'string[]' $n
+    $idx = New-Object 'int[]' $n
+    for ($i = 0; $i -lt $n; $i++) { $keys[$i] = [string]($src[$i].$Prop); $idx[$i] = $i }
+    [Array]::Sort($keys, $idx, [System.StringComparer]::OrdinalIgnoreCase)
+    $res = New-Object 'object[]' $n
+    for ($i = 0; $i -lt $n; $i++) { $res[$i] = $src[$idx[$i]] }
+    return $res
+}
+
 function Ensure-MainRaCoreMenu {
     param([string]$ExePath = '')
     try {
@@ -27797,80 +27968,159 @@ function Ensure-MainRaCoreMenu {
             $menu.Renderer = (New-Object SCFilterRenderer)
         } catch {}
 
-        $menu.Add_ItemClicked({
-            param($s2, $e2)
-            try {
-                $it = $e2.ClickedItem
-                if ($null -eq $it -or -not ($it -is [System.Windows.Forms.ToolStripMenuItem])) { return }
-                if (-not $it.Enabled) { return }
-                $chosen = ''
-                try { $chosen = [string]$it.Tag } catch { $chosen = '' }
-                $active2 = Get-ActiveEmulatorProfile
-                if ($null -eq $active2) { return }
-                if ([string]::Equals([string]$active2.Core, $chosen, [System.StringComparison]::OrdinalIgnoreCase)) { return }
-                $activeId = [string]$active2.Id
-                $global:emulatorProfiles = @($global:emulatorProfiles | ForEach-Object {
-                    if ([string]$_.Id -eq $activeId) {
-                        $updated = $_.Clone()
-                        $updated.Core = $chosen
-                        $updated
-                    } else { $_ }
-                })
-                try { Save-Configuration } catch {}
-                try { Update-RomEmulatorIndicator } catch {}
-            } catch {}
-        })
-
+        Ensure-SCPinnedDropDownType
+        $canPin = [bool]('SCPinnedDropDown' -as [type])
         $byTag = @{}
+        $byParent = @{}
         $bg = [System.Drawing.Color]::FromArgb(22, 28, 36)
+        $mkLeaf = {
+            param([string]$text, [string]$fileCore)
+            $li = New-Object System.Windows.Forms.ToolStripMenuItem($text.Replace('&', '&&'))
+            $li.BackColor = $bg
+            $li.ForeColor = $steamUi.Text
+            $li.Tag = $fileCore
+            $li.Add_Click({ param($s2, $e2) try { Set-MainRaCoreChoice ([string]$s2.Tag) } catch {} })
+            return $li
+        }
         try { $menu.SuspendLayout() } catch {}
         try {
-            $miNone = New-Object System.Windows.Forms.ToolStripMenuItem((T 'rom_swap_core_profile'))
-            $miNone.BackColor = $bg
-            $miNone.ForeColor = $steamUi.Text
-            $miNone.Tag = ''
+            $miNone = & $mkLeaf (T 'rom_swap_core_profile') ''
             [void]$menu.Items.Add($miNone)
             $byTag[''] = $miNone
+
+            # Основной список: компании (Sony, Sega, Nintendo...), платформы без компании и одиночные ядра.
+            # Название ядра - "Компания - Платформа (Ядро)": компания и платформа берутся из него (до последних скобок и до первого " - ").
+            # Компания с двумя и более ядрами - подменю со всеми её ядрами одним списком ("Платформа (Ядро)").
+            # Платформа без компании с несколькими ядрами - подменю ядер. Одиночное ядро остаётся обычной строкой с полным названием.
+            $rxPlat = New-Object System.Text.RegularExpressions.Regex('^(?<p>.+?)\s*\((?<c>(?:[^()]|\([^()]*\))*)\)\s*$')
+            $plats = @{}
+            $platList = New-Object System.Collections.Generic.List[object]
+            $topEntries = New-Object System.Collections.Generic.List[object]
             foreach ($c in $cores) {
                 $fc = [string]$c.FileCore
                 $label = [string]$c.DisplayName
                 if ([string]::IsNullOrWhiteSpace($label)) { $label = $fc }
-                $mi = New-Object System.Windows.Forms.ToolStripMenuItem($label)
-                $mi.BackColor = $bg
-                $mi.ForeColor = $steamUi.Text
-                $mi.Tag = $fc
-                [void]$menu.Items.Add($mi)
-                if (-not $byTag.ContainsKey($fc)) { $byTag[$fc] = $mi }
+                $mP = $rxPlat.Match($label)
+                if ($mP.Success -and -not [string]::IsNullOrWhiteSpace($mP.Groups['c'].Value)) {
+                    $pl = $mP.Groups['p'].Value.Trim()
+                    $cn = $mP.Groups['c'].Value.Trim()
+                    $pk = $pl.ToLowerInvariant()
+                    if (-not $plats.ContainsKey($pk)) {
+                        $company = ''; $short = $pl
+                        $ix = $pl.IndexOf(' - ')
+                        if ($ix -gt 0 -and ($ix + 3) -lt $pl.Length) { $company = $pl.Substring(0, $ix).Trim(); $short = $pl.Substring($ix + 3).Trim() }
+                        $pn = [PSCustomObject]@{ Label = $pl; Company = $company; Short = $short; Cores = (New-Object System.Collections.Generic.List[object]) }
+                        $plats[$pk] = $pn
+                        [void]$platList.Add($pn)
+                    }
+                    [void]$plats[$pk].Cores.Add([PSCustomObject]@{ FileCore = $fc; Label = $cn; Full = $label })
+                } else {
+                    [void]$topEntries.Add([PSCustomObject]@{ Sort = $label; Kind = 'leaf'; FileCore = $fc; Label = $label; Plat = $null; Comp = $null })
+                }
+            }
+            # Платформа без « - », название которой начинается с имени известной компании («Philips CDi», «Sharp X1»), относится к этой компании.
+            $compNames = @{}
+            foreach ($pn in $platList) { if ($pn.Company -ne '') { $compNames[$pn.Company.ToLowerInvariant()] = $pn.Company } }
+            $compSorted = @($compNames.Values | Sort-Object -Property Length -Descending)
+            foreach ($pn in $platList) {
+                if ($pn.Company -ne '') { continue }
+                foreach ($cn0 in $compSorted) {
+                    if ($pn.Label.Length -gt ($cn0.Length + 1) -and $pn.Label.StartsWith(([string]$cn0 + ' '), [System.StringComparison]::OrdinalIgnoreCase)) {
+                        $pn.Company = [string]$cn0
+                        $pn.Short = $pn.Label.Substring($cn0.Length + 1).Trim()
+                        break
+                    }
+                }
+            }
+            # Платформы по компаниям: компания становится подменю, только если у неё две и больше платформ.
+            $comps = @{}
+            foreach ($pn in $platList) {
+                if ($pn.Company -eq '') { [void]$topEntries.Add([PSCustomObject]@{ Sort = $pn.Label; Kind = 'plat'; FileCore = ''; Label = $pn.Label; Plat = $pn; Comp = $null }); continue }
+                $ck = $pn.Company.ToLowerInvariant()
+                if (-not $comps.ContainsKey($ck)) { $comps[$ck] = [PSCustomObject]@{ Label = $pn.Company; Plats = (New-Object System.Collections.Generic.List[object]) } }
+                [void]$comps[$ck].Plats.Add($pn)
+            }
+            foreach ($ck in @($comps.Keys)) {
+                $cp = $comps[$ck]
+                $totCores = 0
+                foreach ($pt in $cp.Plats) { $totCores += [int]$pt.Cores.Count }
+                if ($totCores -ge 2) {
+                    [void]$topEntries.Add([PSCustomObject]@{ Sort = $cp.Label; Kind = 'comp'; FileCore = ''; Label = $cp.Label; Plat = $null; Comp = $cp })
+                } else {
+                    $pn1 = $cp.Plats[0]
+                    [void]$topEntries.Add([PSCustomObject]@{ Sort = $pn1.Label; Kind = 'plat'; FileCore = ''; Label = $pn1.Label; Plat = $pn1; Comp = $null })
+                }
+            }
+
+            # Пункт платформы: подменю ядер (ядер несколько) или обычная строка (одно ядро). $chain - родительские пункты для галочки.
+            $mkPlat = {
+                param($pn, [string]$groupText, [string]$leafPrefix, $chain)
+                if ($pn.Cores.Count -gt 1) {
+                    $g = New-Object System.Windows.Forms.ToolStripMenuItem($groupText.Replace('&', '&&'))
+                    $g.BackColor = $bg
+                    $g.ForeColor = $steamUi.Text
+                    $g.Tag = '__group__'
+                    if ($canPin) { $g.DropDown = (New-Object SCPinnedDropDown) }
+                    $ch = @($chain) + @($g)
+                    foreach ($ci in $pn.Cores) {
+                        $lf = & $mkLeaf ([string]$ci.Label) ([string]$ci.FileCore)
+                        [void]$g.DropDownItems.Add($lf)
+                        if (-not $byTag.ContainsKey([string]$ci.FileCore)) { $byTag[[string]$ci.FileCore] = $lf; $byParent[[string]$ci.FileCore] = $ch }
+                    }
+                    $g.Add_DropDownOpening({ param($s2, $e2) try { Initialize-MainRaCoreSubmenu $s2 } catch {} })
+                    return $g
+                }
+                $c1 = $pn.Cores[0]
+                $txt = [string]$c1.Full
+                if ($leafPrefix -ne '') { $txt = $leafPrefix + ' (' + [string]$c1.Label + ')' }
+                $lf1 = & $mkLeaf $txt ([string]$c1.FileCore)
+                if (-not $byTag.ContainsKey([string]$c1.FileCore)) { $byTag[[string]$c1.FileCore] = $lf1; $byParent[[string]$c1.FileCore] = @($chain) }
+                return $lf1
+            }
+
+            foreach ($en in @(Sort-MainRaEntries $topEntries 'Sort')) {
+                if ($en.Kind -eq 'leaf') {
+                    $lf0 = & $mkLeaf ([string]$en.Label) ([string]$en.FileCore)
+                    [void]$menu.Items.Add($lf0)
+                    if (-not $byTag.ContainsKey([string]$en.FileCore)) { $byTag[[string]$en.FileCore] = $lf0 }
+                } elseif ($en.Kind -eq 'plat') {
+                    $pi = & $mkPlat $en.Plat ([string]$en.Plat.Label) '' @()
+                    [void]$menu.Items.Add($pi)
+                } else {
+                    $cg = New-Object System.Windows.Forms.ToolStripMenuItem(([string]$en.Label).Replace('&', '&&'))
+                    $cg.BackColor = $bg
+                    $cg.ForeColor = $steamUi.Text
+                    $cg.Tag = '__group__'
+                    if ($canPin) { $cg.DropDown = (New-Object SCPinnedDropDown) }
+                    # Все ядра компании - одним списком: "Платформа (Ядро)".
+                    foreach ($pn2 in @(Sort-MainRaEntries $en.Comp.Plats 'Short')) {
+                        foreach ($ci2 in @(Sort-MainRaEntries $pn2.Cores 'Label')) {
+                            $lf2 = & $mkLeaf (([string]$pn2.Short) + ' (' + ([string]$ci2.Label) + ')') ([string]$ci2.FileCore)
+                            [void]$cg.DropDownItems.Add($lf2)
+                            if (-not $byTag.ContainsKey([string]$ci2.FileCore)) { $byTag[[string]$ci2.FileCore] = $lf2; $byParent[[string]$ci2.FileCore] = @($cg) }
+                        }
+                    }
+                    $cg.Add_DropDownOpening({ param($s2, $e2) try { Initialize-MainRaCoreSubmenu $s2 } catch {} })
+                    [void]$menu.Items.Add($cg)
+                }
             }
         } finally {
             try { $menu.ResumeLayout($false) } catch {}
         }
 
-        $maxH = 280
-        try {
-            $indY = [int]$pnlRomIndicator.PointToScreen([System.Drawing.Point]::Empty).Y
-            $waTop = [int]([System.Windows.Forms.Screen]::FromControl($pnlRomIndicator).WorkingArea.Top)
-            $maxH = [Math]::Max(160, [Math]::Min(280, $indY - $waTop - 8))
-        } catch {}
+        # Основное меню открывается вверх от низа значка RetroArch: его высота ограничена верхом окна программы.
+        $maxH = Get-MainRaCoreMenuMaxH
         try { $menu.MaximumSize = New-Object System.Drawing.Size(0, $maxH) } catch {}
-        try { Enable-MenuWheelScroll $menu 12 $null $maxH } catch {}
-
-        # Сразу ограничиваем видимые пункты (не ждать Opening) — быстрый первый Show и верная высота.
-        try {
-            $idx = 0
-            foreach ($it in @($menu.Items)) {
-                if ($it -is [System.Windows.Forms.ToolStripLabel]) { continue }
-                if ($it -is [System.Windows.Forms.ToolStripMenuItem]) {
-                    $it.Visible = ($idx -lt 12)
-                    $idx++
-                }
-            }
-        } catch {}
+        try { Enable-MenuWheelScroll $menu 60 $null $maxH } catch {}
+        # Заранее считаем ширину и окно прокрутки (раньше это происходило при каждом открытии меню).
+        try { [SCMenuWheel11]::Prewarm($menu) } catch {}
 
         $script:mainRaCoreMenu = $menu
         $script:mainRaCoreMenuExe = $ExePath
-        $script:mainRaCoreMenuCount = [int]$menu.Items.Count
+        # Ключ сравнения со списком ядер (не Items.Count: в нём платформы вместо ядер и стрелки прокрутки).
+        $script:mainRaCoreMenuCount = [int]($cores.Count + 1)
         $script:mainRaCoreMenuByTag = $byTag
+        $script:mainRaCoreMenuParent = $byParent
         $script:mainRaCoreMenuMaxH = $maxH
         $script:mainRaCoreMenuChecked = $null
     } catch {}
@@ -27897,9 +28147,11 @@ function Show-MainRetroArchCoreMenu {
             if ($null -ne $map) {
                 if ($null -ne $prev -and $map.ContainsKey([string]$prev) -and [string]$prev -ne $curCore) {
                     try { Set-SCMenuCheckVisual $map[[string]$prev] 'none' } catch {}
+                    try { $pm0 = $script:mainRaCoreMenuParent; if ($null -ne $pm0 -and $pm0.ContainsKey([string]$prev)) { foreach ($pi0 in @($pm0[[string]$prev])) { Set-SCMenuCheckVisual $pi0 'none' } } } catch {}
                 }
                 if ($map.ContainsKey($curCore)) {
                     try { Set-SCMenuCheckVisual $map[$curCore] 'mark' } catch {}
+                    try { $pm1 = $script:mainRaCoreMenuParent; if ($null -ne $pm1 -and $pm1.ContainsKey($curCore)) { foreach ($pi1 in @($pm1[$curCore])) { Set-SCMenuCheckVisual $pi1 'mark' } } } catch {}
                 } elseif ($map.ContainsKey('')) {
                     try { Set-SCMenuCheckVisual $map[''] $(if ([string]::IsNullOrWhiteSpace($curCore)) { 'mark' } else { 'none' }) } catch {}
                 }
@@ -27907,6 +28159,16 @@ function Show-MainRetroArchCoreMenu {
             $script:mainRaCoreMenuChecked = $curCore
         } catch {}
 
+        # Высота по реальному положению окна (при подготовке на старте оно могло быть ещё не на месте).
+        try {
+            $want = Get-MainRaCoreMenuMaxH
+            if ($want -gt 0 -and [Math]::Abs($want - [int]$script:mainRaCoreMenuMaxH) -gt 2) {
+                $menu.MaximumSize = New-Object System.Drawing.Size(0, $want)
+                Enable-MenuWheelScroll $menu 60 $null $want
+                [SCMenuWheel11]::Prewarm($menu)
+                $script:mainRaCoreMenuMaxH = $want
+            }
+        } catch {}
         $h = 280
         try { if ($script:mainRaCoreMenuMaxH -gt 0) { $h = [int]$script:mainRaCoreMenuMaxH } } catch {}
         try { $menu.MaximumSize = New-Object System.Drawing.Size(0, $h) } catch {}
@@ -27933,6 +28195,13 @@ function Show-MainRetroArchCoreMenu {
             try {
                 $aw = [int]$menu.Width
                 if ($aw -gt 0 -and ($menu.Left + $aw) -gt $wa.Right) { $menu.Left = $wa.Right - $aw - 8 }
+            } catch {}
+            # Нижний край меню - строго на уровне низа значка (высота меню известна только после показа и могла отличаться от расчётной при Show).
+            try {
+                $mh = [int]$menu.Height
+                $nt = $y - $mh
+                if ($nt -lt ($wa.Top + 2)) { $nt = $wa.Top + 2 }
+                if ($mh -gt 0 -and [int]$menu.Top -ne $nt) { $menu.Top = $nt }
             } catch {}
         } catch {
             $menu.Show($pnlRomIndicator, (New-Object System.Drawing.Point(0, 0)), [System.Windows.Forms.ToolStripDropDownDirection]::AboveRight)
@@ -56433,6 +56702,16 @@ public sealed class SCMenuWheel11 : IMessageFilter
     // Стрелки прокрутки: ▲ сверху показывается, когда выше есть скрытые пункты, ▼ снизу - когда ниже. Щелчок по стрелке сдвигает список.
     private ToolStripLabel up, down;
     private int n = 0;
+    // Кеш расчёта ширины/окна: раньше при КАЖДОМ показе все пункты делались видимыми и измерялись заново (сотни ядер = задержка).
+    private int cSig = 0;
+    private bool cOk = false;
+    private Action prepare = null;
+    // Подготовка меню заранее (без показа), чтобы первый показ не измерял все пункты.
+    public static void Prewarm(ToolStripDropDown dd)
+    {
+        SCMenuWheel11 pf;
+        if (dd != null && attached.TryGetValue(dd, out pf) && pf != null && !pf.dead && pf.prepare != null) { try { pf.prepare(); } catch { } }
+    }
     // Быстрый переход по первой букве: каждое нажатие ищет следующий пункт, начинающийся с этой буквы (по кругу).
     // Окно прокрутки сдвигается к найденному пункту, пункт подсвечивается (Enter выбирает его).
     private char lastCh = '\0';
@@ -56525,6 +56804,12 @@ public sealed class SCMenuWheel11 : IMessageFilter
         if (top < 0) top = 0;
         bool scroll = n > win;
         dd.SuspendLayout();
+        // Пункт с подменю прячется вместе с прокруткой: его открытое подменю закрываем, иначе оно остаётся висеть на экране.
+        for (int i = 0; i < n; i++)
+        {
+            ToolStripDropDownItem ddi = items[i] as ToolStripDropDownItem;
+            if (ddi != null && ddi.HasDropDownItems && ddi.DropDown.Visible) { try { ddi.HideDropDown(); } catch { } }
+        }
         for (int i = 0; i < n; i++) items[i].Visible = (i >= top && i < top + win);
         // Стрелки всегда занимают место (когда список длиннее окна), только цвет гаснет: размер меню при прокрутке не меняется.
         if (up != null) { up.Visible = scroll; up.ForeColor = (scroll && top > 0) ? Dim() : dd.BackColor; }
@@ -56655,7 +56940,7 @@ public sealed class SCMenuWheel11 : IMessageFilter
             dd.MouseLeave += delegate { if (!f.barDrag && f.barHot) { f.barHot = false; f.UpdateBar(); dd.Invalidate(); } };
         }
         int minW = 0;
-        dd.Opening += delegate
+        f.prepare = delegate
         {
             if (f.dead) return;
             if (f.up == null)
@@ -56677,6 +56962,13 @@ public sealed class SCMenuWheel11 : IMessageFilter
                 dd.Items.Insert(dd.Items.IndexOf(f.items[f.n - 1]) + 1, f.down);
             }
             if (f.n == 0 || f.dead) return;
+            int sig = f.n;
+            unchecked
+            {
+                foreach (ToolStripItem sit in dd.Items) { if (sit == f.up || sit == f.down) continue; sig = sig * 31 + (sit.Text == null ? 0 : sit.Text.GetHashCode()); }
+                sig = sig * 31 + (int)(dd.Font.Size * 10) + dd.Items.Count * 7 + targetH;
+            }
+            if (f.cOk && f.cSig == sig) { f.top = 0; f.Apply(); return; }
             // Сколько прокручиваемых пунктов помещается: от целевой высоты отнимаются закреплённые пункты, две полоски со стрелками и поля меню.
             int pitch = 22;
             try { ToolStripItem it0 = f.items[0]; int h0 = it0.GetPreferredSize(Size.Empty).Height + it0.Margin.Vertical; if (h0 >= 16) pitch = h0; } catch { }
@@ -56707,7 +56999,9 @@ public sealed class SCMenuWheel11 : IMessageFilter
             f.up.Width = aw; f.down.Width = aw;
             f.top = 0;
             f.Apply();
+            f.cSig = sig; f.cOk = true;
         };
+        dd.Opening += delegate { if (!f.dead && f.prepare != null) f.prepare(); };
         // Щелчок по стрелке не должен закрывать меню.
         dd.Closing += delegate (object snd, ToolStripDropDownClosingEventArgs e)
         {
@@ -57175,9 +57469,26 @@ function Show-EditorFrameMenu($slot, $owner) {
         }.GetNewClosure())
 
         if ($null -ne $st.Grp) {
+            # Подменю «Рамки» открывается при наведении (меню с AutoClose = $false само его не раскрывает, только по щелчку).
+            # Закрывается, когда курсор ушёл на другой пункт; небольшая задержка позволяет «срезать угол» по пути в подменю.
+            $miG = $st.Grp
+            $ddG = $miG.DropDown
+            $hideTimer = New-Object System.Windows.Forms.Timer
+            $hideTimer.Interval = 300
+            $hideTimer.Add_Tick({
+                try {
+                    $hideTimer.Stop()
+                    if ($ddG.Visible -and $ddG.Bounds.Contains([System.Windows.Forms.Cursor]::Position)) { return }
+                    & $st.HideSub
+                } catch {}
+            }.GetNewClosure())
+            $miG.Add_MouseEnter({ try { $hideTimer.Stop(); if (-not $ddG.Visible) { $miG.ShowDropDown() } } catch {} }.GetNewClosure())
+            $ddG.Add_MouseEnter({ try { $hideTimer.Stop() } catch {} }.GetNewClosure())
+            $menu.Add_Closed({ try { $hideTimer.Stop(); $hideTimer.Dispose() } catch {} }.GetNewClosure())
             foreach ($it in @($menu.Items)) {
                 if ($it -is [System.Windows.Forms.ToolStripMenuItem] -and -not [object]::ReferenceEquals($it, $st.Grp)) {
                     $it.Add_Click({ & $st.HideSub }.GetNewClosure())
+                    $it.Add_MouseEnter({ try { $hideTimer.Stop(); $hideTimer.Start() } catch {} }.GetNewClosure())
                 }
             }
         }
@@ -79647,6 +79958,15 @@ function Get-LibDlssEntryDirUncached ($Entry) {
         $root = ''
         try { $root = [System.IO.Path]::GetPathRoot($p) } catch {}
         if ($root -and ($root.TrimEnd('\') -eq $p)) { return '' }
+        # Папка самой программы (запись «Steam Commander» в библиотеке) - не игра: её обход не нужен и может быть очень долгим.
+        try {
+            # Get-ScHomeDir: папка exe программы (или скрипта, если запуск как .ps1).
+            $selfH = [string](Get-ScHomeDir)
+            if (-not [string]::IsNullOrWhiteSpace($selfH)) {
+                $selfD = $selfH.TrimEnd('\') + '\'
+                if ($selfD.StartsWith($p + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return '' }
+            }
+        } catch {}
         return $p
     } catch { return '' }
 }
@@ -79678,7 +79998,7 @@ function Get-AltUpscalerList {
     return ,$altUps
 }
 
-function Start-LibDlssScan ($Entries) {
+function Start-LibDlssScan ($Entries, [bool]$SkipFresh = $false) {
     Stop-LibDlssScan
     $script:gameRootCache = @{}
     $script:libDlssDirCache = @{}
@@ -79712,6 +80032,24 @@ function Start-LibDlssScan ($Entries) {
             $state['Orig'][$k0] = [bool]$e0[2]
         }
     } catch {}
+    # Свежие записи дискового кэша (моложе $script:LibDlssFreshHours ч) не перепроверяем: полный обход папок всех игр
+    # при каждом открытии библиотеки держал HDD на 100%. Новые игры (нет в кэше) и устаревшие записи ищутся как раньше.
+    $scanDirs = $dirs
+    $state['Skip'] = @{}
+    if ($SkipFresh) {
+        try {
+            $freshSec = 3600 * [int]$script:LibDlssFreshHours
+            $nowU = Get-LibsUnixNow
+            $dcF = (Get-LibsDiskCache).L
+            $scanDirs = New-Object System.Collections.Generic.List[string]
+            foreach ($d1 in $dirs) {
+                $k1 = ([string]$d1).TrimEnd('\').ToUpperInvariant()
+                $e1 = $dcF[$k1]
+                if ($null -ne $e1 -and ($nowU - [long]$e1[3]) -ge 0 -and ($nowU - [long]$e1[3]) -lt $freshSec) { $state['Skip'][$k1] = $true; continue }
+                [void]$scanDirs.Add([string]$d1)
+            }
+        } catch { $scanDirs = $dirs; $state['Skip'] = @{} }
+    }
     # УСКОРЕНИЕ: поиск идёт в нескольких потоках (папки игр делятся между ними поровну по очереди), а в каждой папке
     # вместо десятка проверок File.Exists делается один GetFiles('*.dll') (и один '*.sc_orig' во втором проходе);
     # подпапки перечисляются через DirectoryInfo, у которого атрибуты (точка повторной обработки) уже известны.
@@ -79849,11 +80187,11 @@ function Start-LibDlssScan ($Entries) {
         if (& $markStage 'P2') { $state['Done'] = $true }
     }
     try {
-        $wn = [Math]::Min(6, [Math]::Max(2, [int]([Environment]::ProcessorCount / 2)))
-        if ($dirs.Count -lt $wn) { $wn = [Math]::Max(1, $dirs.Count) }
+        $wn = [Math]::Min(2, [Math]::Max(2, [int]([Environment]::ProcessorCount / 2)))
+        if ($scanDirs.Count -lt $wn) { $wn = [Math]::Max(1, $scanDirs.Count) }
         $chunks = New-Object System.Collections.Generic.List[object]
         for ($ci = 0; $ci -lt $wn; $ci++) { [void]$chunks.Add((New-Object System.Collections.Generic.List[string])) }
-        for ($ci = 0; $ci -lt $dirs.Count; $ci++) { [void]$chunks[$ci % $wn].Add([string]$dirs[$ci]) }
+        for ($ci = 0; $ci -lt $scanDirs.Count; $ci++) { [void]$chunks[$ci % $wn].Add([string]$scanDirs[$ci]) }
         $pool = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspacePool(1, $wn)
         $pool.Open()
         $psList = New-Object System.Collections.ArrayList
@@ -79959,6 +80297,13 @@ function Get-DllFullVersion ([string]$Path) {
 function Find-GameUpscalerFiles ([string]$Root, [string[]]$Names) {
     $res = @{}
     foreach ($nm in $Names) { $res[$nm] = New-Object System.Collections.ArrayList }
+    # Один GetFiles('*.dll') на папку вместо File.Exists на каждое имя: на больших папках (и на HDD) обращений к диску в разы меньше.
+    $want = @{}
+    $other = New-Object System.Collections.ArrayList
+    foreach ($nm in $Names) {
+        $lk = ([string]$nm).ToLowerInvariant()
+        if ($lk.EndsWith('.dll')) { $want[$lk] = [string]$nm } else { [void]$other.Add([string]$nm) }
+    }
     $queue = New-Object System.Collections.Generic.Queue[object]
     $queue.Enqueue(@($Root, 0))
     $visited = 0
@@ -79967,7 +80312,17 @@ function Find-GameUpscalerFiles ([string]$Root, [string[]]$Names) {
         $dir = [string]$it[0]
         $depth = [int]$it[1]
         $visited++
-        foreach ($nm in $Names) {
+        $dlls = $null
+        try { $dlls = [System.IO.Directory]::GetFiles($dir, '*.dll') } catch { $dlls = $null }
+        if ($null -ne $dlls) {
+            foreach ($fp in $dlls) {
+                try {
+                    $fn = [System.IO.Path]::GetFileName($fp).ToLowerInvariant()
+                    if ($want.ContainsKey($fn)) { [void]$res[[string]$want[$fn]].Add([System.IO.Path]::Combine($dir, [string]$want[$fn])) }
+                } catch {}
+            }
+        }
+        foreach ($nm in $other) {
             try {
                 $cand = [System.IO.Path]::Combine($dir, $nm)
                 if ([System.IO.File]::Exists($cand)) { [void]$res[$nm].Add($cand) }
@@ -80099,7 +80454,7 @@ function Test-SameFileContent ([string]$A, [string]$B) {
 }
 
 # Возвращает в игре оригинальные DLL апскейлеров из бэкапов <dll>.sc_orig. Status: restored / same / none / error.
-# Бэкап .sc_orig остаётся на месте — после возврата игру можно снова обновить, оригинал не потеряется.
+# После успешного возврата бэкапы .sc_orig удаляются: игра остаётся в первозданном виде (следующее обновление сделает новый бэкап).
 # Порядок безопасный: сначала копия текущего файла (<dll>.sc_prev), затем замена; если любая замена не удалась
 # (например, игра запущена), уже возвращённые файлы откатываются из .sc_prev.
 function Restore-GameUpscalers ($Entry) {
@@ -80119,18 +80474,24 @@ function Restore-GameUpscalersInDir ([string]$dir, $titleOf) {
     $targets = New-Object System.Collections.ArrayList
     $titles = New-Object System.Collections.Generic.List[string]
     $haveBackup = $false
+    $origFiles = New-Object System.Collections.ArrayList   # все бэкапы оригиналов, найденные в папке: после успешного возврата удаляются
     foreach ($nm in $names) {
         foreach ($p in @($found[[string]$nm])) {
             $orig = [string]$p + '.sc_orig'
             if (-not [System.IO.File]::Exists($orig)) { continue }
             $haveBackup = $true
+            [void]$origFiles.Add($orig)
             if (Test-SameFileContent ([string]$p) $orig) { continue }
             [void]$targets.Add([PSCustomObject]@{ Dst = [string]$p; Src = $orig; Prev = ([string]$p + '.sc_prev') })
             if (-not $titles.Contains([string]$titleOf[[string]$nm])) { [void]$titles.Add([string]$titleOf[[string]$nm]) }
         }
     }
     if (-not $haveBackup) { return $none }
-    if ($targets.Count -eq 0) { return [PSCustomObject]@{ Status = 'same'; Replaced = 0; Titles = @(); Error = '' } }
+    if ($targets.Count -eq 0) {
+        # Файлы в игре уже совпадают с оригиналами: бэкапы больше не нужны, игра остаётся в исходном виде.
+        foreach ($of in $origFiles) { try { [System.IO.File]::SetAttributes([string]$of, [System.IO.FileAttributes]::Normal) } catch {}; try { [System.IO.File]::Delete([string]$of) } catch {} }
+        return [PSCustomObject]@{ Status = 'same'; Replaced = 0; Titles = @(); Error = '' }
+    }
     $touched = New-Object System.Collections.ArrayList
     $err = ''
     try {
@@ -80146,6 +80507,8 @@ function Restore-GameUpscalersInDir ([string]$dir, $titleOf) {
     }
     foreach ($t in $targets) { try { if ([System.IO.File]::Exists($t.Prev)) { [System.IO.File]::Delete($t.Prev) } } catch {} }
     if ([string]::IsNullOrEmpty($err)) {
+        # Возврат прошёл целиком: бэкапы оригиналов (.sc_orig) удаляем, игра возвращается к первозданному виду.
+        foreach ($of in $origFiles) { try { [System.IO.File]::SetAttributes([string]$of, [System.IO.FileAttributes]::Normal) } catch {}; try { [System.IO.File]::Delete([string]$of) } catch {} }
         return [PSCustomObject]@{ Status = 'restored'; Replaced = [int]$targets.Count; Titles = @($titles); Error = '' }
     }
     return [PSCustomObject]@{ Status = 'error'; Replaced = 0; Titles = @(); Error = $err }
@@ -80906,6 +81269,24 @@ public class SCFilterRenderer : ToolStripProfessionalRenderer
         // «Создать коллекцию…» (AccessibleDescription == "collnew"): текст стоит на общем уровне с названиями коллекций (без сдвига),
         // а зелёный круг с плюсом справа рисует DrawCollGlyph - в одной колонке с красными кругами удаления.
         base.OnRenderItemText(e);
+    }
+    // Стрелки пунктов с подменю (›) по умолчанию тёмные и не видны на тёмном фоне меню: рисуем белыми.
+    protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+    {
+        e.ArrowColor = (e.Item != null && !e.Item.Enabled) ? Muted : Color.White;
+        // В меню с прокруткой подсветка обрезана до ползунка, и стрелка упиралась в её правый край: отодвигаем стрелку внутрь подсветки.
+        try
+        {
+            string hbs = (e.Item != null && e.Item.Owner != null) ? e.Item.Owner.AccessibleDescription : null;
+            if (e.Item != null && e.Item.IsOnDropDown && hbs != null && hbs.StartsWith("5C5C|"))
+            {
+                Rectangle ar = e.ArrowRectangle;
+                ar.Offset(-8, 0);
+                e.ArrowRectangle = ar;
+            }
+        }
+        catch { }
+        base.OnRenderArrow(e);
     }
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
     {
@@ -89354,8 +89735,10 @@ function Show-SteamLibraryBrowser {
                 if ($st -eq $okSt) {
                     $done++; $replaced += [int]$r.Replaced
                     if ($isUpd) { try { $script:libHasOrigCache[(Get-NormalizedGamePathKey (Get-LibDlssEntryDir $gm))] = $true } catch {} }
+                    else { try { $script:libHasOrigCache.Remove((Get-NormalizedGamePathKey (Get-LibDlssEntryDir $gm))) } catch {} }
                     [void]$repRows.Add([PSCustomObject]@{ Status = 'ok'; Name = [string]$gm.Name; Details = ((@($r.Titles)) -join ', ') })
                 } elseif ($st -eq 'same') {
+                    if (-not $isUpd) { try { $script:libHasOrigCache.Remove((Get-NormalizedGamePathKey (Get-LibDlssEntryDir $gm))) } catch {} }
                     $same++; [void]$repRows.Add([PSCustomObject]@{ Status = 'same'; Name = [string]$gm.Name; Details = '' })
                 } elseif ($st -eq 'error') {
                     [void]$failLines.Add([string]$gm.Name + ': ' + [string]$r.Error)
@@ -94555,8 +94938,8 @@ function Show-SteamLibraryBrowser {
                     catch { $r = Restore-GameUpscalersInDir $gmDir $titleOf }
                 } catch { $r = [PSCustomObject]@{ Status = 'error'; Replaced = 0; Titles = @(); Error = [string]$_.Exception.Message } }
                 switch ([string]$r.Status) {
-                    'restored' { $restored++; $replaced += [int]$r.Replaced; [void]$okLines.Add([string]$gm.Name + ': ' + ((@($r.Titles)) -join ', ')); [void]$repRows.Add([PSCustomObject]@{ Status = 'ok'; Name = [string]$gm.Name; Details = ((@($r.Titles)) -join ', ') }) }
-                    'same'     { $same++; [void]$repRows.Add([PSCustomObject]@{ Status = 'same'; Name = [string]$gm.Name; Details = '' }) }
+                    'restored' { try { $script:libHasOrigCache.Remove((Get-NormalizedGamePathKey (Get-LibDlssEntryDir $gm))) } catch {}; $restored++; $replaced += [int]$r.Replaced; [void]$okLines.Add([string]$gm.Name + ': ' + ((@($r.Titles)) -join ', ')); [void]$repRows.Add([PSCustomObject]@{ Status = 'ok'; Name = [string]$gm.Name; Details = ((@($r.Titles)) -join ', ') }) }
+                    'same'     { try { $script:libHasOrigCache.Remove((Get-NormalizedGamePathKey (Get-LibDlssEntryDir $gm))) } catch {}; $same++; [void]$repRows.Add([PSCustomObject]@{ Status = 'same'; Name = [string]$gm.Name; Details = '' }) }
                     'error'    { [void]$failLines.Add([string]$gm.Name + ': ' + [string]$r.Error); [void]$repRows.Add([PSCustomObject]@{ Status = 'fail'; Name = [string]$gm.Name; Details = [string]$r.Error }) }
                     default    { $none++; [void]$repRows.Add([PSCustomObject]@{ Status = 'none'; Name = [string]$gm.Name; Details = '' }) }
                 }
@@ -95173,7 +95556,7 @@ function Show-SteamLibraryBrowser {
             }
             & $lwPump
             & $shMark ('entries loaded (preheat snapshot=' + [bool]($null -ne $libSnap) + ', n=' + @($script:libBrowserEntries).Count + ')')
-            try { Start-LibDlssScan $script:libBrowserEntries; $libDlssTimer.Start() } catch {}
+            try { Start-LibDlssScan $script:libBrowserEntries $true; $libDlssTimer.Start() } catch {}
             & $shMark 'Start-LibDlssScan'
             & $lwPump
             # Вкладки: Steam всегда первая, дальше — обнаруженные в системе лаунчеры.
@@ -104151,6 +104534,23 @@ function Show-FavoriteItemMenu ($Item) {
     } catch {}
 }
 
+# Растягивает пункты меню избранного на всю рабочую ширину меню (чтобы подсветка доходила до правого края).
+function Set-FavMenuItemsFullWidth ($Menu) {
+    if ($null -eq $Menu -or $Menu.IsDisposed) { return }
+    # Пункты стоят на X = отступ слева; симметричный отступ оставляем справа. Если меню прокручивается (справа резерв под ползунок), он учтён в Padding.Right.
+    $x0 = 0
+    foreach ($it0 in @($Menu.Items)) { $x0 = [int]$it0.Bounds.X; break }
+    $w = [int]$Menu.ClientSize.Width - $x0 - [Math]::Max($x0, [int]$Menu.Padding.Right)
+    if ($w -lt 20) { return }
+    foreach ($it in @($Menu.Items)) {
+        if ($it -isnot [System.Windows.Forms.ToolStripMenuItem]) { continue }
+        if ([int]$it.Width -eq $w -and -not $it.AutoSize) { continue }
+        $h = [int]$it.Height
+        $it.AutoSize = $false
+        $it.Size = New-Object System.Drawing.Size($w, $h)
+    }
+}
+
 function Show-FavoritesMenu ([string]$Panel, $Anchor) {
     try {
         $m = New-PanelCtxMenu
@@ -104214,20 +104614,35 @@ function Show-FavoritesMenu ([string]$Panel, $Anchor) {
         } catch {}
         # Пункты по умолчанию имеют ширину «по содержимому», из-за чего подсветка обрывалась на длинном пути.
         # После открытия растягиваем каждый пункт на всю рабочую ширину меню.
+        # Растяжку повторяем после показа (отложенно) и при любом изменении размера: прокрутка и раскладка меню пересчитывают
+        # ширину пунктов уже после Opened, и подсветка снова обрывалась, не доходя до правого края поля.
         $m.Add_Opened({
             param($s2, $e2)
+            try { Set-FavMenuItemsFullWidth $s2 } catch {}
+            try { [void]$s2.BeginInvoke([System.Windows.Forms.MethodInvoker]{ try { Set-FavMenuItemsFullWidth $script:favMainMenu } catch {} }) } catch {}
+        })
+        $m.Add_SizeChanged({ param($s2, $e2) try { if ($s2.Visible) { Set-FavMenuItemsFullWidth $s2 } } catch {} })
+        # Раскладка меню держит пункты уже клиентской области (справа остаётся полоса ~14 px), и подсветка не доходила до края поля.
+        # Дорисовываем подсветку выделенного пункта от его правого края до правого края меню (под ползунком прокрутки она, как и раньше, не рисуется).
+        $script:favLastSel = $null
+        $m.Add_Paint({
+            param($s2, $e2)
             try {
-                # DisplayRectangle у этого меню на ~10 px уже клиентской области (резерв справа), поэтому берём ClientSize
-                # и отступаем симметрично на тот же X, на котором стоят пункты слева.
-                $x0 = 0
-                foreach ($it0 in @($s2.Items)) { $x0 = [int]$it0.Bounds.X; break }
-                $w = [int]$s2.ClientSize.Width - 2 * $x0
-                foreach ($it in @($s2.Items)) {
-                    if ($it -isnot [System.Windows.Forms.ToolStripMenuItem]) { continue }
-                    $h = [int]$it.Height
-                    $it.AutoSize = $false
-                    $it.Size = New-Object System.Drawing.Size($w, $h)
+                $sel = $null
+                foreach ($it in @($s2.Items)) { if ($it.Selected -and $it.Enabled -and $it.Visible) { $sel = $it; break } }
+                if ($null -ne $sel) {
+                    $rb = $sel.Bounds
+                    $x1 = [int]$rb.Right - 1
+                    $x2 = [int]$s2.ClientSize.Width - 2
+                    $hd = [string]$s2.AccessibleDescription
+                    if ($hd.StartsWith('5C5C|')) { $hp = $hd.Split('|'); if ($hp.Length -ge 2) { $x2 = [Math]::Min($x2, [int]$hp[1] - 3) } }
+                    if ($x2 -gt $x1) {
+                        $hb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(38, 76, 108))
+                        try { $e2.Graphics.FillRectangle($hb, $x1, [int]$rb.Y, ($x2 - $x1), [int]$rb.Height) } finally { $hb.Dispose() }
+                    }
                 }
+                # Полоса справа не входит в область перерисовки пункта: при смене выделения перерисовываем меню целиком один раз.
+                if (-not [object]::ReferenceEquals($sel, $script:favLastSel)) { $script:favLastSel = $sel; $s2.Invalidate() }
             } catch {}
         })
         Enable-MenuFitInWindow $m $Anchor 18 0
@@ -108856,7 +109271,7 @@ function Show-GamePanelContextMenu ($listBox, [string]$source, $e) {
             try {
                 $lbInfo = Get-MainLibsCounts
                 $nLibs = @($lbInfo.Libs).Count; $nOrig = @($lbInfo.Orig).Count
-                foreach ($cg in @(Get-CheckedGames)) { if ($null -eq (Get-MainLibsScanResult ([string]$cg.Path))) { $pending++ } }
+                foreach ($cg in @(Get-CheckedGames)) { if ($null -eq (Get-MainLibsScanResult ([string]$cg.Path)) -and (Test-PanelItemInLibrary '' ([string]$cg.Path))) { $pending++ } }
             } catch {}
             Add-PanelCtxItem $menu (T 'lib_ctx_upd_sel' @($nLibs)) (($nLibs -gt 0) -or ($pending -gt 0)) 'mainlibs' 'upd'
             Add-PanelCtxItem $menu (T 'lib_ctx_restore_sel' @($nOrig)) (($nOrig -gt 0) -or ($pending -gt 0)) 'mainlibs' 'rst'
@@ -108868,6 +109283,7 @@ function Show-GamePanelContextMenu ($listBox, [string]$source, $e) {
                 if ($null -eq $scan) { try { Request-MainLibsScan @([PSCustomObject]@{ Name = $gName; Path = $gPath }) } catch {} }
                 else { $libsFlag = [bool]$scan.Libs; $origFlag = [bool]$scan.Orig }
             } else { $libsFlag = $false; $origFlag = $false }
+            if (-not $inLib) { $libsFlag = $false; $origFlag = $false }
             Add-PanelCtxItem $menu (T 'lib_ctx_upd') $libsFlag 'upd' ([PSCustomObject]@{ Name = $gName; Path = $gPath })
             Add-PanelCtxItem $menu (T 'lib_ctx_restore') $origFlag 'rst' ([PSCustomObject]@{ Name = $gName; Path = $gPath })
         }
@@ -109752,11 +110168,11 @@ $form.Add_Shown({
 #  - низ последней кнопки = низ панелей списков (иначе колонка заканчивалась выше их границы).
 # Зазор между кнопками подбирается из свободной высоты (при штатных размерах он равен прежним 8 px).
 try {
-    $tgW = 34; $tgH = 18
+    $tgW = 36; $tgH = 19
     $colTop = 48; $btnH = 42   # верх первой кнопки на одной линии с верхом полей путей (они тоже на 48)
     # Рамка блока той же ширины, что и остальные кнопки колонки (42 px); кнопка «+» внутри уменьшена пропорционально (38x38), значок на ней прежнего размера (20 px).
-    # Высота блока прежняя (70 px), чтобы зазоры между кнопками колонки не менялись; тумблер строго по центру между кнопкой «+» и нижней границей рамки: отступы сверху и снизу равны.
-    $blkPadX = 2; $blkPadTop = 2; $blkInner = 6; $blkPadBot = 6
+    # Высота блока 73 px: тогда при штатных размерах все зазоры колонки (между кнопками и до рамок файловых панелей) ровно по 8 px; тумблер 36x19 строго по центру между кнопкой «+» и нижней границей рамки: отступы сверху и снизу равны (7 px).
+    $blkPadX = 2; $blkPadTop = 2; $blkInner = 7; $blkPadBot = 7
     $blkW = [int]$btnMainRemoveLib.Width
     $addBtnSz = $blkW - 2 * $blkPadX
     $blkH = $blkPadTop + $addBtnSz + $blkInner + $tgH + $blkPadBot
