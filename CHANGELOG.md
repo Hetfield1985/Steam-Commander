@@ -6,6 +6,30 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.4.9] - 2026-12-20
+
+### Added
+* **The core menu of RetroArch is grouped.** The menu under the RetroArch icon (right click or a click on the core text) lists companies (Sony, Sega, Nintendo ...), platforms without a company and single cores. A company with two cores or more is a submenu with all its cores in one list (*Platform (Core)*); a platform without a company that has several cores is a submenu of its cores; a single core stays a plain line with the full name. A platform such as *Philips CDi* or *Sharp X1* goes to the company whose name it starts with. The lists are sorted without case and culture rules, so *Quake II* is always before *Quake II (...)*. The chosen core is marked in the submenu and in its parent items.
+* **A hint triangle after the core name.** The second line under the RetroArch icon ends with a small triangle (the same as the arrow of the favourite folders list) that shows the line can be clicked.
+* **Window icon of the upscaler report.** The report window of the library has the *Libraries* icon in its title.
+
+### Changed
+* **Core submenus open in place.** A submenu starts at its own item and goes down to the bottom of the main menu, then grows up to its top, and never leaves the program window. The main menu is as high as the space from the top of the program window to the bottom of the RetroArch icon, its bottom edge is exactly at the icon, and the wheel scrolls it by 60 lines. The width and the scroll window are calculated in advance and are not measured again at every show (hundreds of cores gave a delay). A submenu item hidden by the scroll closes its open submenu.
+* **Report of the library actions looks like the save detector.** The window of *update / restore upscalers* has a ring with an icon and the summary on top and an owner-draw list (game / result in colour / details) instead of a table: errors go first, the rest in the order of processing, a hint with the full text of a line, Ctrl+A selects all lines, Ctrl+C copies the selected ones (game, result and details through tabs). The window is 880 px wide, can be resized and has the OK button at the bottom right.
+* **Upscalers are searched only for games added to the library.** The scan, the counters, the filter of the file panels, the flags in the context menu and the *not scanned yet* mark ignore games that are not in the library.
+* **Lighter scan of upscalers.** The records of the disk cache younger than 72 hours are not checked again when the library opens (a full walk over the folders of all games kept an HDD at 100%); new games and old records are scanned as before, and a skipped record keeps its time. The scan uses 2 workers instead of up to 6, reads one list of `*.dll` per folder instead of asking the disk about every file name, and skips the folder of the program itself (the *Steam Commander* entry of the library is not a game).
+* **Restore of upscalers cleans up.** After a successful return of the original files the `.sc_orig` backups are deleted and the game stays as it was; they are deleted too when the files already equal the originals. The next update makes a new backup.
+* **Highlight of the favourites menu reaches the right edge.** The items are stretched over the whole width of the menu again after the show and after every change of its size, and the highlight of the selected item is drawn up to the right edge of the field (not under the scroll bar).
+* **Arrows of submenus are white.** The default dark arrows were not seen on the dark menu; in menus with scroll the arrow is moved inside the highlight.
+* **The frames submenu opens on hover.** In the frame menu the *Frames* submenu opens when the cursor is over its item and closes 0.3 s after the cursor goes to another item.
+* **File panels C / D are aligned by pixel.** The path, search and filter fields, the frames and the lists are moved by 1-2 px to the same grid, the search row is 26 px high; the block with the toggle is 73 px high and the toggle is 36x19, so all gaps of the button column and up to the frames of the file panels are 8 px.
+
+### Fixed
+* **The *Original* flag of a game was not updated.** After an update or a restore of the upscalers the cached sign that a backup of the original exists is dropped, so the flag and the buttons of the library match the disk at once.
+* **Flags of upscalers for games outside the library.** The context menu of the file panel no longer shows or counts the *Upscalers* / *Original* flags for items that are not added to the library.
+
+---
+
 ## [2.4.8] - 2026-12-20
 
 ### Added
