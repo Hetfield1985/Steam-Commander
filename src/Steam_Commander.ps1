@@ -6841,7 +6841,7 @@ Set-SplashProgress 0.52
 # Единая версия приложения — используется в заголовке главного окна, в
 # подписи внизу окна настроек и в User-Agent HTTP-запросов. Меняйте только
 # здесь при выпуске новой версии.
-$global:appVersion = "2.4.9"
+$global:appVersion = "2.5.0"
 $global:appTitle = "Steam Commander"
 # Ссылки на исходный код и поддержку автора (окно «Поддержать» в настройках). Меняйте только здесь.
 $global:appRepoUrl = "https://github.com/Hetfield1985/Steam-Commander"
@@ -7159,6 +7159,8 @@ lib_btn_romlink = 'Объединить в одну игру / разделит�
         lib_ctx_stop = 'Остановить игру'
         panel_ctx_add_lib = 'Добавить в библиотеку'
         lib_ctx_remove_lib = 'Удалить из библиотеки'
+        lib_ctx_remove_disk = 'Удалить с компьютера'
+        lib_ctx_remove_disk_sel = 'Удалить с компьютера отмеченные ({0})'
         lib_ctx_remove_lib_sel = 'Удалить из библиотеки отмеченные ({0})'
         lib_ctx_save_folder = 'Папка сохранений'
         lib_ctx_save_backup_menu = 'Бэкап и восстановление сохранений'
@@ -8257,6 +8259,8 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         lib_ctx_stop = 'Stop game'
         panel_ctx_add_lib = 'Add to library'
         lib_ctx_remove_lib = 'Remove from library'
+        lib_ctx_remove_disk = 'Delete from computer'
+        lib_ctx_remove_disk_sel = 'Delete checked games from computer ({0})'
         lib_ctx_remove_lib_sel = 'Remove checked games from library ({0})'
         lib_ctx_save_folder = 'Saves folder'
         lib_ctx_save_backup_menu = 'Saves backup and restore'
@@ -9207,6 +9211,8 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         lib_ctx_stop = '停止游戏'
         panel_ctx_add_lib = '添加到库'
         lib_ctx_remove_lib = '从库中移除'
+        lib_ctx_remove_disk = '从电脑中删除'
+        lib_ctx_remove_disk_sel = '从电脑中删除已勾选的游戏 ({0})'
         lib_ctx_remove_lib_sel = '从库中移除已勾选的游戏 ({0})'
         lib_ctx_save_folder = '存档文件夹'
         lib_ctx_save_backup_menu = '存档备份与还原'
@@ -10269,6 +10275,8 @@ frames_underlay = '底图'
         lib_ctx_stop = 'Detener el juego'
         panel_ctx_add_lib = 'Añadir a la biblioteca'
         lib_ctx_remove_lib = 'Quitar de la biblioteca'
+        lib_ctx_remove_disk = 'Eliminar del equipo'
+        lib_ctx_remove_disk_sel = 'Eliminar del equipo los juegos marcados ({0})'
         lib_ctx_remove_lib_sel = 'Quitar de la biblioteca los juegos marcados ({0})'
         lib_ctx_save_folder = 'Carpeta de partidas'
         lib_ctx_save_backup_menu = 'Copia y restauración de partidas'
@@ -11331,6 +11339,8 @@ frames_underlay = 'Fondo de muestra'
         lib_ctx_stop = 'Parar o jogo'
         panel_ctx_add_lib = 'Adicionar à biblioteca'
         lib_ctx_remove_lib = 'Remover da biblioteca'
+        lib_ctx_remove_disk = 'Excluir do computador'
+        lib_ctx_remove_disk_sel = 'Excluir do computador os jogos marcados ({0})'
         lib_ctx_remove_lib_sel = 'Remover da biblioteca os jogos marcados ({0})'
         lib_ctx_save_folder = 'Pasta de saves'
         lib_ctx_save_backup_menu = 'Backup e restauração de saves'
@@ -12393,6 +12403,8 @@ frames_underlay = 'Fundo de amostra'
         lib_ctx_stop = 'Spiel beenden'
         panel_ctx_add_lib = 'Zur Bibliothek hinzufügen'
         lib_ctx_remove_lib = 'Aus der Bibliothek entfernen'
+        lib_ctx_remove_disk = 'Vom Computer löschen'
+        lib_ctx_remove_disk_sel = 'Markierte Spiele vom Computer löschen ({0})'
         lib_ctx_remove_lib_sel = 'Markierte Spiele aus der Bibliothek entfernen ({0})'
         lib_ctx_save_folder = 'Spielstand-Ordner'
         lib_ctx_save_backup_menu = 'Spielstände sichern und wiederherstellen'
@@ -13788,6 +13800,9 @@ $global:steamCoverRegion = ''
 # Порядок зеркал CDN Steam от быстрого к медленному (замеряется при запуске) и время последнего замера (UTC).
 $global:steamCdnOrder = ''
 $global:steamCdnProbeUtc = ''
+# Порядок зеркал для скачивания базы путей сохранений (Ludusavi) от быстрого к медленному и время последнего замера (UTC).
+$global:saveDbMirrorOrder = ''
+$global:saveDbProbeUtc = ''
 # Проверка старых заглушек librarycache (см. Invoke-LibraryCacheStubCheck) выполнена: больше не предлагаем.
 $global:libCacheStubCheckDone = $false
 # Последний выбранный вид библиотеки Steam: $true - «Группировать по коллекциям», $false - все игры списком. Хранится в config.ini.
@@ -16069,6 +16084,8 @@ function Load-Configuration {
     $global:launchWrappers = @()
     # Набор рамок по лончерам: id лончера (epic, gog, ubisoft, ea, battlenet, xbox) -> id набора рамок ('' - без рамки).
     $global:launcherFrameKits = @{}
+    # Ширины колонок таблиц настроек, заданные мышью (см. SCColumnResizer).
+    $global:columnWidths = ''
     # Избранные папки (общие для обеих панелей): массив объектов @{ Name; Path }. В config.ini — строки favoriteDir=Название|Путь.
     $global:favoriteDirs = @()
     # Id эмулятора из списка выше, который сейчас активен в режиме ROMs.
@@ -16133,6 +16150,7 @@ function Load-Configuration {
                     $srm = ([string]$line.Substring("steamRestartMode=".Length).Trim()).ToLowerInvariant()
                     $global:steamRestartMode = if ($srm -eq 'manual') { 'manual' } else { 'auto' }
                 }
+                if ($line.StartsWith("columnWidths=")) { $global:columnWidths = $line.Substring("columnWidths=".Length).Trim() }
                 if ($line.StartsWith("startupOpen=")) {
                     $suo = ([string]$line.Substring("startupOpen=".Length).Trim()).ToLowerInvariant()
                     $global:startupOpen = if ($suo -eq 'library') { 'library' } elseif ($suo -eq 'panels') { 'panels' } else { 'last' }
@@ -16163,6 +16181,8 @@ function Load-Configuration {
                 if ($line.StartsWith("steamCoverRegion=")) { $global:steamCoverRegion = $line.Substring(17).Trim() }
                 if ($line.StartsWith("steamCdnOrder=")) { $global:steamCdnOrder = $line.Substring(14).Trim() }
                 if ($line.StartsWith("steamCdnProbeUtc=")) { $global:steamCdnProbeUtc = $line.Substring(17).Trim() }
+                if ($line.StartsWith("saveDbMirrorOrder=")) { $global:saveDbMirrorOrder = $line.Substring(18).Trim() }
+                if ($line.StartsWith("saveDbProbeUtc=")) { $global:saveDbProbeUtc = $line.Substring(15).Trim() }
                 if ($line.StartsWith("libCollGrouped=")) { $global:libCollGroupedSaved = ([string]$line.Substring("libCollGrouped=".Length).Trim()).ToLowerInvariant() -eq "true" }
                 if ($line.StartsWith("libMaximized=")) { $global:libMaximizedSaved = ([string]$line.Substring("libMaximized=".Length).Trim()).ToLowerInvariant() -eq "true" }
                 if ($line.StartsWith("libCacheStubCheckDone=")) { $global:libCacheStubCheckDone = ([string]$line.Substring("libCacheStubCheckDone=".Length).Trim()).ToLowerInvariant() -eq "true" }
@@ -25616,8 +25636,12 @@ function Start-MainCollInlineEdit($item) {
                 $xcx = $xs.Width / 2.0
                 $xcy = $xs.Height / 2.0
                 $xd = 3.6
+                # Сглаженные линии GDI+ ложатся на ~0,5 px правее и ниже: сдвигаем на -0,5 px, чтобы крестик стоял по центру кнопки (как плюс рядом).
+                $xg.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::None
+                $xg.TranslateTransform(-0.5, -0.5)
                 $xg.DrawLine($xp, ($xcx - $xd), ($xcy - $xd), ($xcx + $xd), ($xcy + $xd))
                 $xg.DrawLine($xp, ($xcx + $xd), ($xcy - $xd), ($xcx - $xd), ($xcy + $xd))
+                $xg.ResetTransform()
                 $xp.Dispose()
             } catch {}
         })
@@ -25640,7 +25664,11 @@ function Start-MainCollInlineEdit($item) {
                     $pcy = [int][Math]::Floor($xs.Height / 2.0)
                     $pcol = $(if ($xs.Tag -eq 'hot') { [System.Drawing.Color]::FromArgb(76, 196, 104) } else { [System.Drawing.Color]::FromArgb(52, 168, 83) })
                     $pb = New-Object System.Drawing.SolidBrush($pcol)
+                    # Сглаженный круг GDI+ ложится на ~0,5 px правее и ниже заданного: сдвигаем на -0,5 px (как в меню у «Создать коллекцию…»), иначе плюс уезжает от центра круга.
+                    $xg.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::None
+                    $xg.TranslateTransform(-0.5, -0.5)
                     $xg.FillEllipse($pb, ($pcx - 6), ($pcy - 6), 12, 12)
+                    $xg.ResetTransform()
                     $pb.Dispose()
                     $xg.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::None
                     $wb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
@@ -27028,6 +27056,343 @@ public class SCBufferedListView : ListView
     } catch {}
 }
 # Создаёт таблицу без моргания; если тип не удалось скомпилировать - обычный ListView (всё работает как раньше).
+# Изменение ширины колонок мышью (таблицы настроек). Штатное перетаскивание ListView выключено (HDS_NOSIZING): в WinForms
+# его нельзя надёжно ограничить, а соседняя колонка догоняет только после отпускания мыши (белая полоса в заголовке).
+# Здесь мышь двигает границу между двумя соседними колонками: одна растёт ровно на столько, на сколько сужается другая.
+if (-not ('SCColumnResizer' -as [type])) {
+    try {
+        Add-Type -ReferencedAssemblies @('System.Drawing', 'System.Windows.Forms') -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+public class SCColumnResizer : NativeWindow
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", EntryPoint = "SendMessage")] private static extern IntPtr SendRect(IntPtr hWnd, int msg, IntPtr wParam, ref RECT r);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr hWnd, ref POINT p);
+    [DllImport("user32.dll")] private static extern IntPtr SetCapture(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] private static extern bool RedrawWindow(IntPtr hWnd, IntPtr rect, IntPtr rgn, int flags);
+
+    private const int Min = 50;    // уже этого колонку не сделать
+    private const int Grip = 5;    // зона захвата по обе стороны границы
+    private static readonly Dictionary<ListView, SCColumnResizer> All = new Dictionary<ListView, SCColumnResizer>();
+
+    private readonly ListView list;
+    public static bool Applying;   // ширину меняет сам SCColumnResizer: запрет ColumnWidthChanging в скрипте не действует
+    public static System.Drawing.Color Back = System.Drawing.Color.Empty;    // фон и нижняя черта заголовка
+    public static System.Drawing.Color Line = System.Drawing.Color.Empty;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PAINTSTRUCT
+    {
+        public IntPtr hdc;
+        public int fErase;
+        public RECT rcPaint;
+        public int fRestore;
+        public int fIncUpdate;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)] public byte[] rgbReserved;
+    }
+    [DllImport("user32.dll")] private static extern IntPtr BeginPaint(IntPtr hWnd, out PAINTSTRUCT ps);
+    [DllImport("user32.dll")] private static extern bool EndPaint(IntPtr hWnd, ref PAINTSTRUCT ps);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hWnd, out RECT r);
+
+    private bool sized;            // пользователь хоть раз менял ширину
+    private bool changed;          // ширина изменена текущим перетаскиванием и ещё не сохранена
+    private int drag = -1, startX, startLeft, startRight;
+
+    // Ширины, заданные пользователем: ключ таблицы -> ширины колонок. В config.ini - строка columnWidths=ключ:ш,ш,ш;ключ:ш,ш
+    private static readonly Dictionary<string, int[]> Store = new Dictionary<string, int[]>();
+    public static Action Changed;   // вызывается после перетаскивания: скрипт сразу записывает config.ini
+    private string key;
+    private bool restored;
+
+    private SCColumnResizer(ListView lv) { list = lv; }
+
+    private static void Import(string saved)
+    {
+        if (string.IsNullOrEmpty(saved)) return;
+        foreach (string part in saved.Split(';'))
+        {
+            string[] kv = part.Split(':');
+            if (kv.Length != 2 || Store.ContainsKey(kv[0])) continue;
+            string[] s = kv[1].Split(',');
+            int[] w = new int[s.Length];
+            bool ok = true;
+            for (int i = 0; i < s.Length; i++) if (!int.TryParse(s[i], out w[i]) || w[i] < Min || w[i] > 10000) ok = false;
+            if (ok) Store[kv[0]] = w;
+        }
+    }
+
+    public static string Dump()
+    {
+        List<string> parts = new List<string>();
+        foreach (KeyValuePair<string, int[]> p in Store)
+            parts.Add(p.Key + ":" + string.Join(",", Array.ConvertAll(p.Value, delegate(int v) { return v.ToString(); })));
+        return string.Join(";", parts.ToArray());
+    }
+
+    // Один раз возвращает сохранённые ширины (кроме колонки fill - она добирает остаток).
+    private void Restore(int fill)
+    {
+        int[] w;
+        if (restored || key == null || !list.IsHandleCreated || !Store.TryGetValue(key, out w)) return;
+        if (w.Length != list.Columns.Count) return;
+        int total = 0;
+        foreach (int v in w) total += v;
+        // Список ещё не получил свой настоящий размер - подождём следующего вызова.
+        if (list.ClientSize.Width < total * 7 / 10) return;
+        restored = true;
+        sized = true;
+        bool was = Applying;
+        Applying = true;
+        try
+        {
+            // Сначала сжимаем колонку-остаток, чтобы сумма ширин не вылезала за список.
+            if (fill >= 0 && fill < w.Length) list.Columns[fill].Width = Min;
+            for (int i = 0; i < w.Length; i++) if (i != fill) list.Columns[i].Width = w[i];
+        }
+        finally { Applying = was; }
+        Fill(list, fill);
+    }
+
+    private void Remember()
+    {
+        if (key == null || !changed) return;
+        changed = false;
+        int[] w = new int[list.Columns.Count];
+        for (int i = 0; i < w.Length; i++) w[i] = list.Columns[i].Width;
+        Store[key] = w;
+        restored = true;
+        if (Changed != null) { try { Changed(); } catch {} }
+    }
+
+    // Можно вызывать в любой момент и сколько угодно раз: если заголовка ещё нет, подключимся, когда он появится.
+    public static void Attach(ListView lv, string key, int fill, string saved)
+    {
+        if (lv == null || lv.IsDisposed) return;
+        SCColumnResizer r;
+        if (!All.TryGetValue(lv, out r))
+        {
+            r = new SCColumnResizer(lv);
+            All[lv] = r;
+            SCColumnResizer self = r;
+            lv.HandleCreated += delegate { lv.BeginInvoke((MethodInvoker)delegate { self.Hook(); }); };
+            lv.VisibleChanged += delegate { self.Hook(); };
+            lv.Disposed += delegate { All.Remove(lv); };
+            if (lv.IsHandleCreated) lv.BeginInvoke((MethodInvoker)delegate { self.Hook(); });
+        }
+        r.key = key;
+        Import(saved);
+        r.Hook();
+        r.Restore(fill);
+    }
+
+    private void Hook()
+    {
+        if (list.IsDisposed || !list.IsHandleCreated) return;
+        IntPtr hdr = SendMessage(list.Handle, 0x101F, IntPtr.Zero, IntPtr.Zero); // LVM_GETHEADER
+        if (hdr == IntPtr.Zero || Handle == hdr) return;
+        if (Handle != IntPtr.Zero) ReleaseHandle();
+        AssignHandle(hdr);
+    }
+
+    public static bool IsUserSized(ListView lv)
+    {
+        SCColumnResizer r;
+        return lv != null && All.TryGetValue(lv, out r) && r.sized;
+    }
+
+    // Колонка fill добирает остаток ширины. Если ей не хватает минимума (появилась вертикальная прокрутка),
+    // недостающее забирается у самой широкой из остальных: сумма не превышает ширину списка.
+    public static void Fill(ListView lv, int fill)
+    {
+        // Смена ширины может вызвать Resize списка и снова Fill: повторный вход пропускаем.
+        if (lv == null || !Filling.Add(lv)) return;
+        bool was = Applying;
+        Applying = true;
+        try { FillCore(lv, fill); }
+        finally { Applying = was; Filling.Remove(lv); }
+    }
+    private static readonly HashSet<ListView> Filling = new HashSet<ListView>();
+
+    private static void FillCore(ListView lv, int fill)
+    {
+        if (lv == null || fill < 0 || fill >= lv.Columns.Count) return;
+        int n = lv.Columns.Count, used = 0;
+        int[] w = new int[n];
+        for (int i = 0; i < n; i++) { w[i] = lv.Columns[i].Width; if (i != fill) used += w[i]; }
+        int rest = lv.ClientSize.Width - used;
+        while (rest < Min)
+        {
+            int big = -1;
+            for (int i = 0; i < n; i++) if (i != fill && w[i] > Min && (big < 0 || w[i] > w[big])) big = i;
+            if (big < 0) break;
+            int take = Math.Min(Min - rest, w[big] - Min);
+            w[big] -= take; rest += take;
+            lv.Columns[big].Width = w[big];
+        }
+        if (rest < Min) rest = Min;
+        if (lv.Columns[fill].Width != rest) lv.Columns[fill].Width = rest;
+    }
+
+    // Участок заголовка правее последней колонки система красит белым - закрашиваем его цветом заголовка.
+    private void FillTail(IntPtr hdc)
+    {
+        if (Back.IsEmpty || hdc == IntPtr.Zero) return;
+        RECT c; GetClientRect(Handle, out c);
+        int count = (int)SendMessage(Handle, 0x1200, IntPtr.Zero, IntPtr.Zero); // HDM_GETITEMCOUNT
+        int end = 0;
+        for (int i = 0; i < count; i++)
+        {
+            RECT rc = new RECT();
+            if (SendRect(Handle, 0x1207, (IntPtr)i, ref rc) != IntPtr.Zero && rc.Right > end) end = rc.Right;
+        }
+        if (end >= c.Right) return;
+        using (System.Drawing.Graphics g = System.Drawing.Graphics.FromHdc(hdc))
+        {
+            using (System.Drawing.SolidBrush b = new System.Drawing.SolidBrush(Back))
+                g.FillRectangle(b, end, 0, c.Right - end, c.Bottom);
+            if (!Line.IsEmpty)
+                using (System.Drawing.Pen p = new System.Drawing.Pen(Line))
+                    g.DrawLine(p, end, c.Bottom - 1, c.Right, c.Bottom - 1);
+        }
+    }
+
+    // Заголовок и хвост рисуются в буфер и выводятся разом, чтобы белое не мелькало.
+    private void Paint(ref Message m)
+    {
+        if (m.WParam != IntPtr.Zero) { base.WndProc(ref m); FillTail(m.WParam); return; }
+        PAINTSTRUCT ps;
+        IntPtr hdc = BeginPaint(Handle, out ps);
+        if (hdc == IntPtr.Zero) { base.WndProc(ref m); return; }
+        try
+        {
+            RECT c; GetClientRect(Handle, out c);
+            if (c.Right > 0 && c.Bottom > 0)
+                using (System.Drawing.Graphics target = System.Drawing.Graphics.FromHdc(hdc))
+                using (System.Drawing.BufferedGraphics buf = System.Drawing.BufferedGraphicsManager.Current.Allocate(target, new System.Drawing.Rectangle(0, 0, c.Right, c.Bottom)))
+                {
+                    IntPtr mem = buf.Graphics.GetHdc();
+                    try
+                    {
+                        Message draw = Message.Create(Handle, 0x000F, mem, IntPtr.Zero);
+                        base.WndProc(ref draw);
+                        FillTail(mem);
+                    }
+                    finally { buf.Graphics.ReleaseHdc(mem); }
+                    buf.Render(target);
+                }
+        }
+        finally { EndPaint(Handle, ref ps); }
+        m.Result = IntPtr.Zero;
+    }
+
+    private int CursorX()
+    {
+        POINT p; GetCursorPos(out p); ScreenToClient(Handle, ref p); return p.X;
+    }
+
+    private int DividerAtCursor()
+    {
+        int x = CursorX();
+        for (int i = 0; i < list.Columns.Count - 1; i++)
+        {
+            RECT rc = new RECT();
+            if (SendRect(Handle, 0x1207, (IntPtr)i, ref rc) == IntPtr.Zero) continue; // HDM_GETITEMRECT
+            if (Math.Abs(x - rc.Right) <= Grip) return i;
+        }
+        return -1;
+    }
+
+    private void SetWidth(int col, int width)
+    {
+        if (list.Columns[col].Width != width) list.Columns[col].Width = width;
+    }
+
+    private void Drag()
+    {
+        int lo = Math.Min(0, Min - startLeft), hi = Math.Max(0, startRight - Min);
+        int d = Math.Max(lo, Math.Min(hi, CursorX() - startX));
+        int left = startLeft + d, right = startRight - d;
+        if (left == list.Columns[drag].Width) return;
+        sized = true;
+        changed = true;
+        // Сначала сужаем, потом расширяем: сумма ни на миг не превышает ширину списка.
+        // Пока меняются обе ширины, таблица не рисуется: промежуточный кадр дёргал соседнюю колонку.
+        SendMessage(list.Handle, 0x000B, IntPtr.Zero, IntPtr.Zero);       // WM_SETREDRAW выкл.
+        Applying = true;
+        try
+        {
+            if (left < list.Columns[drag].Width) { SetWidth(drag, left); SetWidth(drag + 1, right); }
+            else { SetWidth(drag + 1, right); SetWidth(drag, left); }
+        }
+        finally
+        {
+            Applying = false;
+            SendMessage(list.Handle, 0x000B, (IntPtr)1, IntPtr.Zero);
+            // Один цельный кадр: заголовок и строки (INVALIDATE | ERASE | ALLCHILDREN | UPDATENOW).
+            RedrawWindow(list.Handle, IntPtr.Zero, IntPtr.Zero, 0x185);
+        }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        switch (m.Msg)
+        {
+            case 0x000F: // WM_PAINT
+                Paint(ref m);
+                return;
+            case 0x0318: // WM_PRINTCLIENT
+                base.WndProc(ref m);
+                FillTail(m.WParam);
+                return;
+            case 0x0020: // WM_SETCURSOR
+                if (drag >= 0 || DividerAtCursor() >= 0) { Cursor.Current = Cursors.VSplit; m.Result = (IntPtr)1; return; }
+                break;
+            case 0x0201: // WM_LBUTTONDOWN
+            case 0x0203: // WM_LBUTTONDBLCLK
+                int i = DividerAtCursor();
+                if (i >= 0)
+                {
+                    drag = i; startX = CursorX();
+                    startLeft = list.Columns[i].Width; startRight = list.Columns[i + 1].Width;
+                    SetCapture(Handle);
+                    Cursor.Current = Cursors.VSplit;
+                    return;            // заголовок не видит нажатия - сортировка не срабатывает
+                }
+                break;
+            case 0x0200: // WM_MOUSEMOVE
+                if (drag >= 0) { Drag(); return; }
+                break;
+            case 0x0202: // WM_LBUTTONUP
+                if (drag >= 0) { Drag(); drag = -1; ReleaseCapture(); Remember(); return; }
+                break;
+            case 0x0215: // WM_CAPTURECHANGED
+                if (drag >= 0) { drag = -1; Remember(); }
+                break;
+            case 0x0082: // WM_NCDESTROY
+                base.WndProc(ref m);
+                ReleaseHandle();
+                return;
+        }
+        base.WndProc(ref m);
+    }
+}
+'@ -ErrorAction Stop
+    } catch {}
+}
+try { [SCColumnResizer]::Back = $steamUi.Panel2; [SCColumnResizer]::Line = $steamUi.Border } catch {}
+try { [SCColumnResizer]::Changed = [System.Action]{ try { $global:columnWidths = [SCColumnResizer]::Dump(); Save-Configuration } catch {} } } catch {}
+
 function New-BufferedListView {
     if ('SCBufferedListView' -as [type]) { return (New-Object SCBufferedListView) }
     return (New-Object System.Windows.Forms.ListView)
@@ -28689,9 +29054,12 @@ function Save-Configuration {
             "steamCoverRegion=$($global:steamCoverRegion)",
             "steamCdnOrder=$($global:steamCdnOrder)",
             "steamCdnProbeUtc=$($global:steamCdnProbeUtc)",
+            "saveDbMirrorOrder=$($global:saveDbMirrorOrder)",
+            "saveDbProbeUtc=$($global:saveDbProbeUtc)",
             "libCacheStubCheckDone=$([bool]$global:libCacheStubCheckDone)",
             "libCollGrouped=$([bool]$global:libCollGroupedSaved)",
             "libMaximized=$([bool]$global:libMaximizedSaved)",
+            "columnWidths=$($global:columnWidths)",
             "logoDefaultEnabled=$([bool]$global:logoDefaultEnabled)",
             "logoSteamFramesPreview=$([bool]$global:logoSteamFramesPreview)",
             "logoDefaultPosition=$($global:logoDefaultPosition)",
@@ -31768,8 +32136,10 @@ function Set-ShortcutsEmulatorBatch ($changes) {
                 # Если Exe меняется (склейка -> одна версия), Steam теряет значок, который брал из старого Exe/своего кэша.
                 # Поэтому до смены полей закрепляем текущий значок: файл в config\grid и явный путь в поле icon.
                 try {
+                    # Значок закрепляем при любой смене Exe (смена эмулятора, склейка и т.д.), если вызывающий код явно не отключил это (KeepIcon = $false):
+                    # иначе Steam теряет значок, а в карточке он виден, потому что берётся из файла в config\grid.
                     $kiProp = $ch.PSObject.Properties['KeepIcon']
-                    if ($null -ne $kiProp -and [bool]$kiProp.Value) {
+                    if ($null -eq $kiProp -or [bool]$kiProp.Value) {
                         $kiField = $target.Body.Children | Where-Object { $_.Key -eq 'icon' } | Select-Object -First 1
                         $kiCur = $(if ($null -ne $kiField) { ([string]$kiField.Value).Trim().Trim('"') } else { '' })
                         $kiId = [string]$rec.ShortcutId
@@ -39301,14 +39671,17 @@ function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [stri
                 # Обложки у игры есть, но окно по умолчанию показывает только варианты с прозрачной областью (рамки).
                 # Если ни у одного нет прозрачности, окно раньше открывалось, крутило заглушки и только потом писало «не найдено».
                 # Поэтому прозрачность проверяется ДО открытия окна (при необходимости - по первым страницам сайта);
-                # если подходящих нет - сразу открывается выбор своего файла, как и при полностью пустом списке.
+                # (рамкой считается только подтверждённая проверкой обложка: «не удалось проверить» не в счёт, иначе окно открывалось пустым с выключенной «Без прозрачности»);
+                # если рамок нет, но обычные обложки есть - окно открывается сразу в режиме «Без прозрачности» (можно взять обложку
+                # и сделать из неё рамку через «Область»); выбор своего файла открывается, только когда у игры нет обложек вообще.
+                $noTr = $false
                 if ($items.Count -gt 0) {
                     $prevCP = [System.Windows.Forms.Cursor]::Current
                     try {
                         [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::WaitCursor
                         $fltP = New-FrameTransparencyFilter
                         try { & $fltP.Prepare @($items) } catch {}
-                        $passN = @(@($items) | Where-Object { $null -ne $_ -and (& $fltP.Test $_) -ne $false }).Count
+                        $passN = @(@($items) | Where-Object { $null -ne $_ -and (& $fltP.Test $_) -eq $true }).Count
                         $pagesN = 0
                         while ($passN -eq 0 -and $null -ne $mp -and -not [bool]$mp.Done -and $pagesN -lt 4) {
                             $pgP = $null
@@ -39319,11 +39692,11 @@ function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [stri
                             if ($newP.Count -gt 0) {
                                 try { & $fltP.Prepare @($newP) } catch {}
                                 $items = @($items) + @($newP)
-                                $passN += @($newP | Where-Object { (& $fltP.Test $_) -ne $false }).Count
+                                $passN += @($newP | Where-Object { (& $fltP.Test $_) -eq $true }).Count
                             }
                             if ([bool]$pgP.Done) { break }
                         }
-                        if ($passN -eq 0) { $items = @() }
+                        if ($passN -eq 0) { $noTr = $true }
                     } finally { [System.Windows.Forms.Cursor]::Current = $prevCP }
                 }
                 # Игра не выбрана или у неё нет ни одной обложки этого вида: вместо пустого окна с анимацией загрузки
@@ -39351,6 +39724,7 @@ function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [stri
                 $title = if ($w -eq 'v') { (T 'frames_kit_v') } else { (T 'frames_kit_h') }
                 $fltC = New-FrameTransparencyFilter
                 $fltC.Kind = [string]$w
+                $fltC.ShowAllInit = [bool]$noTr
                 $chosen = Show-SgdbAssetChooser $title $items $tw $th $f $null $mp @() $fltC
                 if ([string]::IsNullOrWhiteSpace([string]$chosen)) { return }
                 $thumbUrl = Get-SgdbPickedThumbUrl ([string]$chosen)
@@ -40118,14 +40492,14 @@ function Add-FramesManagerControls ($owner, $container) {
     $container.Controls.Add($lv)
     $emptyUi = New-ListEmptyOverlay $container $lv 'frames_empty_hint'
 
-    # Как у таблиц эмуляторов и врапперов: пользователь не меняет ширину колонок (ни перетаскиванием границы, ни двойным
-    # кликом), а горизонтальная полоса прокрутки скрыта. Ширину выставляет только код ($fitColumns): колонки «SteamGridDB»
+    # Как у таблиц эмуляторов и врапперов: ширину колонок пользователь меняет мышью (SCColumnResizer),
+    # а горизонтальная полоса прокрутки скрыта. Пока пользователь её не менял ($fitColumns): колонки «SteamGridDB»
     # и «Комплект» ровно по самому длинному тексту (заголовок или значение), всё оставшееся место занимает «Название».
     # Сумма ширин всегда равна ширине списка, поэтому справа в заголовке нет белой полосы.
     $widthGuard = @{ Busy = $false; Fitting = $false }
     $lv.Add_ColumnWidthChanging({
         param($s, $e)
-        if (-not $widthGuard.Busy) {
+        if (-not $widthGuard.Busy -and -not [SCColumnResizer]::Applying) {
             $e.Cancel = $true
             try { $e.NewWidth = [int]$s.Columns[$e.ColumnIndex].Width } catch {}
         }
@@ -40155,8 +40529,11 @@ function Add-FramesManagerControls ($owner, $container) {
                         $need[$ci] = [int]$wMax + 18
                     }
                 } finally { $hdrFont.Dispose() }
+                # После ручного изменения ширины по содержимому больше не подгоняем.
+                $minFirst = 100
+                try { if ([SCColumnResizer]::IsUserSized($lv)) { $need[1] = [int]$lv.Columns[1].Width; $need[2] = [int]$lv.Columns[2].Width; $minFirst = 50 } } catch {}
                 $first = [int]$lv.ClientSize.Width - $need[1] - $need[2]
-                if ($first -lt 100) { $first = 100 }
+                if ($first -lt $minFirst) { $first = $minFirst }
                 if ([int]$lv.Columns[1].Width -ne $need[1]) { $lv.Columns[1].Width = $need[1] }
                 if ([int]$lv.Columns[2].Width -ne $need[2]) { $lv.Columns[2].Width = $need[2] }
                 if ([int]$lv.Columns[0].Width -ne $first) { $lv.Columns[0].Width = $first }
@@ -40164,10 +40541,10 @@ function Add-FramesManagerControls ($owner, $container) {
         } finally { $widthGuard.Busy = $false; $widthGuard.Fitting = $false }
         try { [Win32ScrollBarHelper]::HideHorizontal($lv.Handle) } catch {}
         try { [Win32ScrollBarHelper]::LockHeaderSizing($lv.Handle) } catch {}
+        try { [SCColumnResizer]::Attach($lv, 'frames', 0, [string]$global:columnWidths); if ([SCColumnResizer]::IsUserSized($lv)) { [SCColumnResizer]::Fill($lv, 0) } } catch {}
     }.GetNewClosure()
     $lv.Add_Resize({ & $fitColumns }.GetNewClosure())
     $lv.Add_HandleCreated({ & $fitColumns }.GetNewClosure())
-    $lv.Add_ColumnWidthChanged({ & $fitColumns }.GetNewClosure())
 
     # Сортировка по клику на заголовок (повторный клик меняет направление) - как у таблиц эмуляторов и врапперов.
     $lvSorter = New-Object ListViewColumnSorter
@@ -50319,7 +50696,7 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
         Arr = 0; Grp = 0; SortMode = $(if (@($platformKeys).Count -gt 0) { 'platform' } else { 'pop' })
         Filter = @{ Dim = @{}; Style = @{}; Lang = @{}; Mime = @{}; Static = $true; Animated = $true; Humor = $true; Epilepsy = $true; Untagged = $true; Own = $true; Adult = [bool]$script:SgdbSiteIncludeNsfw }
         AdultDefault = [bool]$script:SgdbSiteIncludeNsfw; AdultFetched = $false; FilterQueued = $false; CloseMenuNow = $false
-        MenuKind = ''; MenuClosedAt = [datetime]::MinValue; LastMenu = $null; OldMenus = (New-Object System.Collections.ArrayList); ShowAll = $false
+        MenuKind = ''; MenuClosedAt = [datetime]::MinValue; LastMenu = $null; OldMenus = (New-Object System.Collections.ArrayList); ShowAll = $(try { [bool]$transparency.ShowAllInit } catch { $false })
     }
 
     $wv = New-Object Microsoft.Web.WebView2.WinForms.WebView2
@@ -50367,7 +50744,7 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     $chkAll = $null; $chkUnder = $null
     if ($null -ne $transparency) {
         try {
-            $chkAll = New-SCUseFramesCheckBox $dlg ([string](T 'frames_no_transp')) 0 0 28 $false
+            $chkAll = New-SCUseFramesCheckBox $dlg ([string](T 'frames_no_transp')) 0 0 28 ([bool]$st.ShowAll)
             $chkAll.Margin = New-Object System.Windows.Forms.Padding(8, 0, 0, 0)
             $chkUnder = New-SCUseFramesCheckBox $dlg ([string](T 'frames_underlay')) 0 0 28 $false
             $chkUnder.Margin = New-Object System.Windows.Forms.Padding(4, 0, 0, 0)
@@ -51006,6 +51383,16 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
                     $ofd.CheckFileExists = $true
                     $ofd.Multiselect = $true
                     $startDir = [string]$script:customImageLastDir
+                    # Иконка (слот 5): диалог открывается в папке EXE, который используется в карточке игры (иначе - в последней выбранной папке).
+                    try {
+                        if ([string]$title -match '^\s*5\.') {
+                            foreach ($ax in @($customStore.AutoExes)) {
+                                $ad = ''
+                                try { $ad = [System.IO.Path]::GetDirectoryName([string]$ax) } catch {}
+                                if (-not [string]::IsNullOrWhiteSpace($ad) -and (Test-Path -LiteralPath $ad -PathType Container)) { $startDir = $ad; break }
+                            }
+                        }
+                    } catch {}
                     if (-not [string]::IsNullOrWhiteSpace($startDir) -and (Test-Path -LiteralPath $startDir -PathType Container)) { $ofd.InitialDirectory = $startDir }
                     if ($ofd.ShowDialog($dlg) -eq [System.Windows.Forms.DialogResult]::OK) {
                         try { $script:customImageLastDir = [System.IO.Path]::GetDirectoryName($ofd.FileName) } catch {}
@@ -51443,7 +51830,7 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
     $dialogState.CloseMenuNow=$false
     $dialogState.LastMenu=$null
     $dialogState.OldMenus=New-Object System.Collections.ArrayList
-    $dialogState.ShowAll=$false
+    $dialogState.ShowAll=$(try { [bool]$transparency.ShowAllInit } catch { $false })
     $passesFilter={
         param($it)
         if($null -ne $transparency -and -not [bool]$dialogState.ShowAll){
@@ -52634,6 +53021,16 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
                     $ofd.CheckFileExists=$true
                     $ofd.Multiselect=$true
                     $startDir=[string]$script:customImageLastDir
+                    # Иконка (слот 5): диалог открывается в папке EXE, который используется в карточке игры (иначе - в последней выбранной папке).
+                    try {
+                        if ([string]$title -match '^\s*5\.') {
+                            foreach ($ax in @($customStore.AutoExes)) {
+                                $ad = ''
+                                try { $ad = [System.IO.Path]::GetDirectoryName([string]$ax) } catch {}
+                                if (-not [string]::IsNullOrWhiteSpace($ad) -and (Test-Path -LiteralPath $ad -PathType Container)) { $startDir = $ad; break }
+                            }
+                        }
+                    } catch {}
                     if(-not [string]::IsNullOrWhiteSpace($startDir) -and (Test-Path -LiteralPath $startDir -PathType Container)){ $ofd.InitialDirectory=$startDir }
                     if($ofd.ShowDialog($dlg) -eq [System.Windows.Forms.DialogResult]::OK){
                         try { $script:customImageLastDir=[System.IO.Path]::GetDirectoryName($ofd.FileName) } catch {}
@@ -61357,18 +61754,20 @@ function Add-WrappersManagerControls ($owner, $container) {
     $container.Controls.Add($lv)
     $emptyUi = New-ListEmptyOverlay $container $lv 'wrap_empty_hint'
 
-    # Пользователь не может менять ширину колонок (перетаскиванием границы заголовка
-    # или двойным кликом по ней); ширину выставляет только код ($fitColumns).
+    # Ширину колонок пользователь меняет мышью (SCColumnResizer); штатное изменение заголовка выключено.
     $widthGuard = @{ Busy = $false }
     $lv.Add_ColumnWidthChanging({
         param($s, $e)
-        if (-not $widthGuard.Busy) {
+        if (-not $widthGuard.Busy -and -not [SCColumnResizer]::Applying) {
             $e.Cancel = $true
             try { $e.NewWidth = [int]$s.Columns[$e.ColumnIndex].Width } catch {}
         }
     }.GetNewClosure())
 
     $fitColumns = {
+        if ($widthGuard.Fitting) { return }
+        $widthGuard.Fitting = $true
+        try {
         $widthGuard.Busy = $true
         try {
             try {
@@ -61376,17 +61775,18 @@ function Add-WrappersManagerControls ($owner, $container) {
                 $used = 0
                 for ($ci = 0; $ci -lt ($lv.Columns.Count - 1); $ci++) { $used += [int]$lv.Columns[$ci].Width }
                 $avail = [int]$lv.ClientSize.Width - $used
-                if ($avail -lt 60) { $avail = 60 }
+                if ($avail -lt 50) { $avail = 50 }
                 $last = $lv.Columns[$lv.Columns.Count - 1]
                 if ([int]$last.Width -ne $avail) { $last.Width = $avail }
             } catch {}
         } finally { $widthGuard.Busy = $false }
         try { [Win32ScrollBarHelper]::HideHorizontal($lv.Handle) } catch {}
         try { [Win32ScrollBarHelper]::LockHeaderSizing($lv.Handle) } catch {}
+        try { [SCColumnResizer]::Attach($lv, 'wrappers', $lv.Columns.Count - 1, [string]$global:columnWidths); [SCColumnResizer]::Fill($lv, $lv.Columns.Count - 1) } catch {}
+        } finally { $widthGuard.Fitting = $false }
     }.GetNewClosure()
     $lv.Add_Resize({ & $fitColumns }.GetNewClosure())
     $lv.Add_HandleCreated({ & $fitColumns }.GetNewClosure())
-    $lv.Add_ColumnWidthChanged({ & $fitColumns }.GetNewClosure())
 
     $lvSorter = New-Object ListViewColumnSorter
     $lvSorter.SortColumn = 0
@@ -61744,18 +62144,146 @@ function Get-SaveDatabaseInfo {
     return $info
 }
 
+# ===================== ВЫБОР БЫСТРОГО ЗЕРКАЛА ДЛЯ БАЗЫ СОХРАНЕНИЙ =====================
+# Та же схема, что и для CDN обложек Steam. Манифест Ludusavi лежит на GitHub, но raw.githubusercontent.com у части
+# провайдеров отдаёт данные очень медленно (на одном из замеров 17,9 МБ не скачались за 150 с, а через jsDelivr - за 0,2 с).
+# При запуске программа в фоне (curl) качает по 256 КБ манифеста с каждого зеркала, сортирует зеркала по времени и
+# запоминает порядок в config.ini (saveDbMirrorOrder). Замер повторяется не чаще раза в 6 часов, а также после сбоя
+# обновления или если пришлось уйти с первого зеркала. Если замер не удался (нет сети), остаётся прежний порядок,
+# а по умолчанию - jsdelivr, gcore, github. Результаты замера и выбранное зеркало пишутся в журнал ([SaveDb]).
+$script:saveDbMirrorDefs = @(
+    @{ Name = 'jsdelivr'; Url = 'https://cdn.jsdelivr.net/gh/mtkennerly/ludusavi-manifest@master/data/manifest.yaml' },
+    @{ Name = 'gcore'; Url = 'https://gcore.jsdelivr.net/gh/mtkennerly/ludusavi-manifest@master/data/manifest.yaml' },
+    @{ Name = 'github'; Url = 'https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/master/data/manifest.yaml' }
+)
+$script:saveDbAllMirrors = @('jsdelivr', 'gcore', 'github')
+$script:saveDbProbeState = $null
+$script:saveDbLastProbeStart = [datetime]::MinValue
+$script:saveDbPreferred = ''
+
+# Имена зеркал от лучшего к худшему (запомненный порядок, остальные - в порядке по умолчанию).
+function Get-SaveDbMirrorNames {
+    try { Update-SaveDbMirrorProbe } catch {}
+    $order = @()
+    foreach ($n in @(([string]$global:saveDbMirrorOrder).Split(',') | ForEach-Object { $_.Trim().ToLowerInvariant() })) {
+        if (($script:saveDbAllMirrors -contains $n) -and ($order -notcontains $n)) { $order += $n }
+    }
+    foreach ($n in $script:saveDbAllMirrors) { if ($order -notcontains $n) { $order += $n } }
+    return $order
+}
+
+# Зеркала для обновления: @{ Name; Url } в порядке скорости; зеркало, с которого база реально скачалась в последний раз, идёт первым.
+function Get-SaveDbMirrors {
+    $names = @(Get-SaveDbMirrorNames)
+    $pn = [string]$script:saveDbPreferred
+    if ($pn -and ($names -contains $pn)) { $names = @($pn) + @($names | Where-Object { $_ -ne $pn }) }
+    $out = @()
+    foreach ($n in $names) {
+        foreach ($d in $script:saveDbMirrorDefs) { if ([string]$d.Name -eq $n) { $out += , @{ Name = [string]$d.Name; Url = [string]$d.Url } } }
+    }
+    return $out
+}
+
+function Set-SaveDbMirrorUsed ([string]$Name) { if ($script:saveDbAllMirrors -contains $Name) { $script:saveDbPreferred = $Name } }
+
+function Start-SaveDbMirrorProbe {
+    if ($null -ne $script:saveDbProbeState) { return }
+    if (((Get-Date) - $script:saveDbLastProbeStart).TotalSeconds -lt 120) { return }
+    $script:saveDbLastProbeStart = Get-Date
+    $procs = @()
+    foreach ($d in $script:saveDbMirrorDefs) {
+        try {
+            $n = [string]$d.Name
+            $tmp = Join-Path $env:TEMP ('sc_dbprobe_' + $n + '.bin')
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = 'curl.exe'
+            $psi.Arguments = '-L -s -S -f -r 0-262143 --connect-timeout 4 --max-time 8 -A "Mozilla/5.0" -o "{0}" "{1}"' -f $tmp, [string]$d.Url
+            $psi.UseShellExecute = $false
+            $psi.CreateNoWindow = $true
+            $pr = New-Object System.Diagnostics.Process
+            $pr.StartInfo = $psi
+            if ($pr.Start()) { $procs += @{ Name = $n; Proc = $pr; Path = $tmp } }
+        } catch {}
+    }
+    if ($procs.Count -eq 0) { return }
+    $script:saveDbProbeState = @{ Procs = $procs; Started = (Get-Date) }
+}
+
+# Забирает результат замера, когда все процессы завершились (или вышло время). Дешёвый вызов, UI не блокирует.
+function Update-SaveDbMirrorProbe {
+    $st = $script:saveDbProbeState
+    if ($null -eq $st) { return }
+    $allDone = $true
+    foreach ($e in $st.Procs) { try { if (-not $e.Proc.HasExited) { $allDone = $false } } catch {} }
+    if (-not $allDone -and ((Get-Date) - $st.Started).TotalSeconds -lt 11) { return }
+    $script:saveDbProbeState = $null
+
+    $scores = @()
+    foreach ($e in $st.Procs) {
+        $ms = 99999
+        try {
+            if (-not $e.Proc.HasExited) {
+                try { $e.Proc.Kill() } catch {}
+                try { $e.Proc.WaitForExit(500) | Out-Null } catch {}
+            } else {
+                $ec = [int]$e.Proc.ExitCode
+                $sz = 0
+                if (Test-Path -LiteralPath $e.Path) { $sz = (Get-Item -LiteralPath $e.Path).Length }
+                if ($ec -eq 0 -and $sz -ge 65536) { $ms = [int](($e.Proc.ExitTime - $e.Proc.StartTime).TotalMilliseconds) }
+            }
+        } catch {}
+        try { $e.Proc.Dispose() } catch {}
+        try { Remove-Item -LiteralPath $e.Path -Force -ErrorAction SilentlyContinue } catch {}
+        $scores += [PSCustomObject]@{ Name = [string]$e.Name; Ms = $ms }
+    }
+    try { Write-AppLog 'SaveDb' ('mirror probe: ' + (($scores | ForEach-Object { $_.Name + '=' + $(if ($_.Ms -ge 99999) { 'fail' } else { [string]$_.Ms + ' ms' }) }) -join ', ')) } catch {}
+    # Ни одно зеркало не ответило (скорее всего, нет сети) - прежний порядок и время замера не трогаем.
+    if (@($scores | Where-Object { $_.Ms -lt 99999 }).Count -eq 0) { return }
+
+    $ranked = @($scores | Sort-Object @{ Expression = { $_.Ms } }, @{ Expression = { [array]::IndexOf($script:saveDbAllMirrors, $_.Name) } })
+    $names = @($ranked | ForEach-Object { $_.Name })
+    # Чтобы порядок не прыгал из-за небольшой разницы: действующее первое зеркало остаётся, если оно не
+    # медленнее лучшего более чем на 30% (+50 мс).
+    $cur = (@(Get-SaveDbMirrorNames))[0]
+    $curScore = $scores | Where-Object { $_.Name -eq $cur } | Select-Object -First 1
+    if ($null -ne $curScore -and $curScore.Ms -lt 99999 -and $names[0] -ne $cur -and $curScore.Ms -le ($ranked[0].Ms * 1.3 + 50)) {
+        $names = @($cur) + @($names | Where-Object { $_ -ne $cur })
+    }
+    $global:saveDbMirrorOrder = ($names -join ',')
+    $global:saveDbProbeUtc = [DateTime]::UtcNow.ToString('o')
+    $script:saveDbPreferred = [string]$names[0]
+    try { Save-Configuration } catch {}
+}
+
+# Запускает замер при старте, если прошлый был больше 6 часов назад (или его ещё не было).
+function Start-SaveDbMirrorProbeIfDue {
+    $due = $true
+    try {
+        $t = [datetime]::MinValue
+        if ([datetime]::TryParse([string]$global:saveDbProbeUtc, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind, [ref]$t)) {
+            if (([datetime]::UtcNow - $t.ToUniversalTime()).TotalHours -lt 6) { $due = $false }
+        }
+    } catch {}
+    if ($due) { Start-SaveDbMirrorProbe }
+}
+
 # Скачивает свежий манифест Ludusavi, разбирает его и подменяет кэш. Синхронная: вызывать из фонового потока.
 # Status: updated | uptodate | failed. Если манифест не менялся (ETag) — файл не скачивается.
 function Update-SaveDatabase {
-    param([switch]$Force)
-    $res = @{ Status = 'failed'; Count = 0; Error = '' }
+    param([switch]$Force, $State = $null, $Mirrors = $null)
+    $res = @{ Status = 'failed'; Count = 0; Error = ''; Mirror = '' }
     $yamlTmp = ''; $slimTmp = ''
     $mtx = $null; $gotMtx = $false
+    $lg = $null
     try {
+        # Журнал: пишем прямо в SteamCommander_diagnostics.log (функция работает в отдельном потоке, Write-AppLog там недоступен).
+        $logP = Join-Path ([string]$global:appDataDir) 'SteamCommander_diagnostics.log'
+        $lg = { param($m) try { [System.IO.File]::AppendAllText($logP, ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss.fff') + ' [' + $PID + '] [SaveDb] ' + $m + [Environment]::NewLine), (New-Object System.Text.UTF8Encoding($false))) } catch {} }
         # Защита от параллельного обновления (повторный запуск потока, вторая копия программы)
         $mtx = New-Object System.Threading.Mutex($false, 'Local\SteamCommander_SaveDbUpdate')
         try { $gotMtx = $mtx.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $gotMtx = $true }
-        if (-not $gotMtx) { $res.Error = 'already running'; return $res }
+        if (-not $gotMtx) { $res.Error = 'already running'; & $lg 'skip: already running (mutex held)'; return $res }
         if (-not (Initialize-SaveEngine)) { $res.Error = 'engine'; return $res }
         try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
         $root = Get-SaveStoreRoot
@@ -61765,35 +62293,80 @@ function Update-SaveDatabase {
         $yamlTmp = Join-Path $root ('manifest_download_' + $uid + '.tmp')
         $slimTmp = Join-Path $root ('manifest_slim_' + $uid + '.txt.tmp')
         $meta = Read-SaveDbMeta
-        $req = [System.Net.HttpWebRequest]::Create($script:saveManifestUrl)
-        $req.UserAgent = 'SteamCommander'
-        $req.Timeout = 30000
-        $req.ReadWriteTimeout = 60000
-        $req.AutomaticDecompression = ([System.Net.DecompressionMethods]::GZip -bor [System.Net.DecompressionMethods]::Deflate)
-        if ((-not $Force) -and $meta.ContainsKey('etag') -and ($meta['etag'].Length -gt 0) -and [System.IO.File]::Exists($cachePath)) {
-            $req.Headers['If-None-Match'] = [string]$meta['etag']
-        }
-        $resp = $null
-        try {
-            $resp = $req.GetResponse()
-        } catch [System.Net.WebException] {
-            $er = $_.Exception.Response
-            if ($null -ne $er -and ([int]$er.StatusCode) -eq 304) {
-                try { $er.Close() } catch {}
-                $res.Status = 'uptodate'
-                $res.Count = [int][SCSaveDb]::Count
-                return $res
-            }
-            throw
-        }
+        # Зеркала приходят от основной программы в порядке скорости (замер при запуске). Без списка - только GitHub raw.
+        $list = @($Mirrors | Where-Object { $null -ne $_ })
+        if ($list.Count -eq 0) { $list = @(@{ Name = 'github'; Url = [string]$script:saveManifestUrl }) }
+        $usedName = ''
         $etag = ''
-        try {
-            try { $etag = [string]$resp.Headers['ETag'] } catch {}
-            $inS = $resp.GetResponseStream()
-            $outS = [System.IO.File]::Create($yamlTmp)
-            try { $inS.CopyTo($outS, 65536) } finally { $outS.Dispose(); $inS.Dispose() }
-        } finally { $resp.Close() }
+        $downloaded = $false
+        $lastErr = ''
+        for ($ui = 0; ($ui -lt $list.Count) -and (-not $downloaded); $ui++) {
+            $url = [string]$list[$ui].Url
+            $mname = [string]$list[$ui].Name
+            $isLast = ($ui -eq ($list.Count - 1))
+            $sentEtag = $false
+            $resp = $null
+            try {
+                & $lg ('download start [' + $mname + ']: ' + $url)
+                $req = [System.Net.HttpWebRequest]::Create($url)
+                $req.UserAgent = 'SteamCommander'
+                $req.Timeout = 20000
+                $req.ReadWriteTimeout = 20000
+                $req.AutomaticDecompression = ([System.Net.DecompressionMethods]::GZip -bor [System.Net.DecompressionMethods]::Deflate)
+                if ((-not $Force) -and $meta.ContainsKey('etag') -and ($meta['etag'].Length -gt 0) -and $meta.ContainsKey('etagsrc') -and ([string]$meta['etagsrc'] -eq $mname) -and [System.IO.File]::Exists($cachePath)) {
+                    $req.Headers['If-None-Match'] = [string]$meta['etag']
+                    $sentEtag = $true
+                }
+                try {
+                    $resp = $req.GetResponse()
+                } catch [System.Net.WebException] {
+                    $er = $_.Exception.Response
+                    if ($sentEtag -and $null -ne $er -and ([int]$er.StatusCode) -eq 304) {
+                        try { $er.Close() } catch {}
+                        $res.Status = 'uptodate'
+                        $res.Count = [int][SCSaveDb]::Count
+                        $res.Mirror = $mname
+                        & $lg ('not modified (304) [' + $mname + ']: database is up to date')
+                        return $res
+                    }
+                    throw
+                }
+                try { $etag = [string]$resp.Headers['ETag'] } catch {}
+                & $lg ('response ok: status=' + [int]$resp.StatusCode + ' length=' + $resp.ContentLength + ' encoding=' + $resp.ContentEncoding)
+                $inS = $resp.GetResponseStream()
+                $outS = [System.IO.File]::Create($yamlTmp)
+                $got = [long]0
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                try {
+                    $buf = New-Object byte[] 65536
+                    while ($true) {
+                        $n = $inS.Read($buf, 0, $buf.Length)
+                        if ($n -le 0) { break }
+                        $outS.Write($buf, 0, $n)
+                        $got += $n
+                        if ($null -ne $State) { $State['Bytes'] = $got }
+                        if ($sw.Elapsed.TotalSeconds -gt 150) { throw 'download timeout (150 s)' }
+                        # Медленное зеркало (не последнее) бросаем быстро: через 20 с, если средняя скорость ниже ~150 КБ/с.
+                        if ((-not $isLast) -and $sw.Elapsed.TotalSeconds -gt 20 -and (($got / $sw.Elapsed.TotalSeconds) -lt 153600)) { throw 'too slow' }
+                    }
+                } finally { $outS.Dispose(); $inS.Dispose() }
+                & $lg ('download ok [' + $mname + ']: ' + $got + ' bytes in ' + [math]::Round($sw.Elapsed.TotalSeconds, 1) + ' s')
+                $usedName = $mname
+                $res.Mirror = $mname
+                $downloaded = $true
+            } catch {
+                $lastErr = [string]$_.Exception.Message
+                & $lg ('download failed [' + $mname + ']: ' + $lastErr)
+                $etag = ''
+                try { if ($yamlTmp -and [System.IO.File]::Exists($yamlTmp)) { [System.IO.File]::Delete($yamlTmp) } } catch {}
+            } finally {
+                try { if ($null -ne $resp) { $resp.Close() } } catch {}
+            }
+        }
+        if (-not $downloaded) { throw $lastErr }
+        $swp = [System.Diagnostics.Stopwatch]::StartNew()
         $slim = [SCSaveDb]::ParseYaml($yamlTmp)
+        & $lg ('parse done: games=' + [int][SCSaveDb]::LastParsed + ' in ' + [math]::Round($swp.Elapsed.TotalSeconds, 1) + ' s')
         if ([int][SCSaveDb]::LastParsed -lt 5000) { throw 'manifest looks invalid' }
         [System.IO.File]::WriteAllText($slimTmp, $slim, (New-Object System.Text.UTF8Encoding($false)))
         if ([System.IO.File]::Exists($cachePath)) { [System.IO.File]::Delete($cachePath) }
@@ -61801,13 +62374,15 @@ function Update-SaveDatabase {
         $n = [int][SCSaveDb]::LoadFile($cachePath)
         if ($n -le 0) { throw 'cache load failed' }
         $script:saveDbSource = 'downloaded'
-        $metaLines = @('etag=' + $etag, 'updated=' + [datetime]::UtcNow.ToString('o'), 'count=' + $n)
+        $metaLines = @('etag=' + $etag, 'etagsrc=' + $usedName, 'updated=' + [datetime]::UtcNow.ToString('o'), 'count=' + $n)
         [System.IO.File]::WriteAllLines($metaPath, $metaLines, (New-Object System.Text.UTF8Encoding($false)))
         $res.Status = 'updated'
         $res.Count = $n
+        & $lg ('updated: ' + $n + ' games')
     } catch {
         $res.Status = 'failed'
         $res.Error = [string]$_.Exception.Message
+        if ($null -ne $lg) { & $lg ('failed: ' + $res.Error) }
     } finally {
         try { if ($yamlTmp -and [System.IO.File]::Exists($yamlTmp)) { [System.IO.File]::Delete($yamlTmp) } } catch {}
         try { if ($slimTmp -and [System.IO.File]::Exists($slimTmp)) { [System.IO.File]::Delete($slimTmp) } } catch {}
@@ -67060,7 +67635,7 @@ function Set-SaveDbSourceDownloaded { $script:saveDbSource = 'downloaded' }
 # Тип SCSaveDb (Add-Type) общий для всего процесса — после Update-SaveDatabase основная часть программы
 # уже работает с новой базой. Initialize-SaveEngine в потоке — заглушка (движок готов в основном потоке).
 $script:saveUpdWorker = {
-    param($State, $AppDataDir, $Url, $FnStore, $FnMeta, $FnUpdate)
+    param($State, $AppDataDir, $Url, $FnStore, $FnMeta, $FnUpdate, $Mirrors)
     try {
         $global:appDataDir = $AppDataDir
         $script:saveManifestUrl = $Url
@@ -67070,7 +67645,7 @@ $script:saveUpdWorker = {
         . ([scriptblock]::Create('function Get-SaveStoreRoot {' + $FnStore + '}'))
         . ([scriptblock]::Create('function Read-SaveDbMeta {' + $FnMeta + '}'))
         . ([scriptblock]::Create('function Update-SaveDatabase {' + $FnUpdate + '}'))
-        $State.Result = (Update-SaveDatabase)
+        $State.Result = (Update-SaveDatabase -State $State -Mirrors $Mirrors)
     } catch {
         $State.Result = @{ Status = 'failed'; Count = 0; Error = [string]$_.Exception.Message }
     } finally {
@@ -67286,7 +67861,27 @@ function Add-SaveSettingsControls ($owner, $container) {
     $ctx.Timer = $timer
     $timer.Add_Tick({
         $run = $ctx.Run
-        if ($null -eq $run -or -not [bool]$run.State.Done) { return }
+        if ($null -eq $run) { return }
+        if (-not [bool]$run.State.Done) {
+            try {
+                # Прогресс загрузки (МБ) и страховка: если поток завис и не отвечает 4 минуты - сбрасываем состояние кнопки.
+                $bb = $run.State['Bytes']
+                if ($null -ne $bb -and [long]$bb -gt 0) {
+                    $lblInfo.Text = ((T 'sav_updating') + ' ' + ([math]::Round([long]$bb / 1048576.0, 1)).ToString('0.0', [System.Globalization.CultureInfo]::InvariantCulture) + ' MB')
+                }
+                if ($null -ne $ctx.Started -and ((Get-Date) - [datetime]$ctx.Started).TotalSeconds -gt 240) {
+                    $timer.Stop()
+                    try { [void]$run.Ps.BeginStop($null, $null) } catch {}
+                    $ctx.Run = $null
+                    $ctx.Busy = $false
+                    $btnUpd.Enabled = $true
+                    $lblInfo.Text = (T 'sav_upd_fail' @('timeout'))
+                    $lblInfo.ForeColor = $redColor
+                    Write-AppLog 'SaveDb' 'ui: update thread did not finish in 240 s, abandoned'
+                }
+            } catch {}
+            return
+        }
         $timer.Stop()
         $res = $run.State.Result
         try { [void]$run.Ps.EndInvoke($run.Handle) } catch {}
@@ -67297,16 +67892,26 @@ function Add-SaveSettingsControls ($owner, $container) {
         $btnUpd.Enabled = $true
         $status = 'failed'; $cnt = 0; $err = ''
         if ($null -ne $res) { $status = [string]$res.Status; $cnt = [int]$res.Count; $err = [string]$res.Error }
+        Write-AppLog 'SaveDb' ('ui: update finished, status=' + $status + ' count=' + $cnt + ' error=' + $err)
         if ($status -eq 'updated' -or $status -eq 'uptodate') {
             if ($status -eq 'updated') { Set-SaveDbSourceDownloaded }
             $key = if ($status -eq 'updated') { 'sav_upd_done' } else { 'sav_upd_same' }
             $lblInfo.Text = (T $key @($cnt))
+            $mn = ''
+            try { $mn = [string]$res.Mirror } catch {}
+            if ($mn) {
+                Set-SaveDbMirrorUsed $mn
+                $lblInfo.Text = ($lblInfo.Text + '  ·  ' + $mn)
+                # Пришлось уйти с первого зеркала - перемеряем скорость зеркал.
+                if ($mn -ne [string]$ctx.First) { try { Start-SaveDbMirrorProbe } catch {} }
+            }
             $lblInfo.ForeColor = $steamUi.Green
             $tip.SetToolTip($lblInfo, (& $ctx.BuildInfo))
         } else {
             $lblInfo.Text = (T 'sav_upd_fail' @($err))
             $lblInfo.ForeColor = $redColor
             $tip.SetToolTip($lblInfo, [string]$lblInfo.Text)
+            try { Start-SaveDbMirrorProbe } catch {}
         }
     }.GetNewClosure())
 
@@ -67331,9 +67936,15 @@ function Add-SaveSettingsControls ($owner, $container) {
             [void]$ps.AddArgument($fnStoreText)
             [void]$ps.AddArgument($fnMetaText)
             [void]$ps.AddArgument($fnUpdateText)
+            $mirrorList = @(Get-SaveDbMirrors)
+            $ctx.First = [string]$mirrorList[0].Name
+            Write-AppLog 'SaveDb' ('ui: mirrors order: ' + ((@($mirrorList | ForEach-Object { $_.Name })) -join ', '))
+            [void]$ps.AddArgument($mirrorList)
             $handle = $ps.BeginInvoke()
             $ctx.Run = [PSCustomObject]@{ Ps = $ps; Rs = $rs; Handle = $handle; State = $state }
             $ctx.Busy = $true
+            $ctx.Started = Get-Date
+            Write-AppLog 'SaveDb' 'ui: update started'
             try { $savFocusSink.Focus() } catch {}
             $btnUpd.Enabled = $false
             $lblInfo.Text = (T 'sav_updating')
@@ -67439,18 +68050,20 @@ function Add-EmulatorsManagerControls ($owner, $container) {
 
     # Горизонтальной прокрутки быть не должно: последняя колонка занимает ровно остаток
     # ширины (с учётом вертикальной полосы, если она есть), а нативная горизонтальная полоса прячется.
-    # Пользователь не может менять ширину колонок (перетаскиванием границы заголовка
-    # или двойным кликом по ней); ширину выставляет только код ($fitEmuColumns).
+    # Ширину колонок пользователь меняет мышью (SCColumnResizer); штатное изменение заголовка выключено.
     $widthGuard = @{ Busy = $false }
     $lv.Add_ColumnWidthChanging({
         param($s, $e)
-        if (-not $widthGuard.Busy) {
+        if (-not $widthGuard.Busy -and -not [SCColumnResizer]::Applying) {
             $e.Cancel = $true
             try { $e.NewWidth = [int]$s.Columns[$e.ColumnIndex].Width } catch {}
         }
     }.GetNewClosure())
 
     $fitEmuColumns = {
+        if ($widthGuard.Fitting) { return }
+        $widthGuard.Fitting = $true
+        try {
         $widthGuard.Busy = $true
         try {
             try {
@@ -67458,17 +68071,18 @@ function Add-EmulatorsManagerControls ($owner, $container) {
                 $used = 0
                 for ($ci = 0; $ci -lt ($lv.Columns.Count - 1); $ci++) { $used += [int]$lv.Columns[$ci].Width }
                 $avail = [int]$lv.ClientSize.Width - $used
-                if ($avail -lt 60) { $avail = 60 }
+                if ($avail -lt 50) { $avail = 50 }
                 $last = $lv.Columns[$lv.Columns.Count - 1]
                 if ([int]$last.Width -ne $avail) { $last.Width = $avail }
             } catch {}
         } finally { $widthGuard.Busy = $false }
         try { [Win32ScrollBarHelper]::HideHorizontal($lv.Handle) } catch {}
         try { [Win32ScrollBarHelper]::LockHeaderSizing($lv.Handle) } catch {}
+        try { [SCColumnResizer]::Attach($lv, 'emulators', $lv.Columns.Count - 1, [string]$global:columnWidths); [SCColumnResizer]::Fill($lv, $lv.Columns.Count - 1) } catch {}
+        } finally { $widthGuard.Fitting = $false }
     }.GetNewClosure()
     $lv.Add_Resize({ & $fitEmuColumns }.GetNewClosure())
     $lv.Add_HandleCreated({ & $fitEmuColumns }.GetNewClosure())
-    $lv.Add_ColumnWidthChanged({ & $fitEmuColumns }.GetNewClosure())
 
     # Сортировка по клику на заголовок колонки (Название/Файл/Расширения/Аргументы):
     # повторный клик по той же колонке переключает направление (по возрастанию /
@@ -69494,31 +70108,35 @@ function Show-ProgramSettingsDialog {
     # Растягиваем последнюю колонку («Размер») до фактической ширины списка:
     # ClientSize сам уменьшается, если появляется вертикальная полоса
     # прокрутки (много бэкапов), так что зазор не возникает и в этом случае.
-    # Пользователь не может менять ширину колонок вручную; ширину выставляет только код.
+    # Ширину колонок пользователь меняет мышью (SCColumnResizer); «Размер» добирает остаток.
     $backupsWidthGuard = @{ Busy = $false }
     $lvBackups.Add_ColumnWidthChanging({
         param($s, $e)
-        if (-not $backupsWidthGuard.Busy) {
+        if (-not $backupsWidthGuard.Busy -and -not [SCColumnResizer]::Applying) {
             $e.Cancel = $true
             try { $e.NewWidth = [int]$s.Columns[$e.ColumnIndex].Width } catch {}
         }
     }.GetNewClosure())
 
-    $lvBackups.Add_HandleCreated({ try { [Win32ScrollBarHelper]::LockHeaderSizing($lvBackups.Handle) } catch {} }.GetNewClosure())
-    if ($lvBackups.IsHandleCreated) { try { [Win32ScrollBarHelper]::LockHeaderSizing($lvBackups.Handle) } catch {} }
+    $lvBackups.Add_HandleCreated({ try { [Win32ScrollBarHelper]::LockHeaderSizing($lvBackups.Handle); [SCColumnResizer]::Attach($lvBackups, 'backups', 2, [string]$global:columnWidths) } catch {} }.GetNewClosure())
+    if ($lvBackups.IsHandleCreated) { try { [Win32ScrollBarHelper]::LockHeaderSizing($lvBackups.Handle); [SCColumnResizer]::Attach($lvBackups, 'backups', 2, [string]$global:columnWidths) } catch {} }
 
     $resizeBackupsLastColumn = {
+        if ($backupsWidthGuard.Busy) { return }
         $backupsWidthGuard.Busy = $true
         try {
             try {
                 if ($lvBackups.Columns.Count -lt 3) { return }
-                $minWidth = 70
+                $minWidth = 50
                 $avail = $lvBackups.ClientSize.Width - $lvBackups.Columns[0].Width - $lvBackups.Columns[1].Width
                 if ($avail -lt $minWidth) { $avail = $minWidth }
                 if ($lvBackups.Columns[2].Width -ne $avail) { $lvBackups.Columns[2].Width = $avail }
             } catch {}
+            try { [SCColumnResizer]::Attach($lvBackups, 'backups', 2, [string]$global:columnWidths); [SCColumnResizer]::Fill($lvBackups, $lvBackups.Columns.Count - 1) } catch {}
         } finally { $backupsWidthGuard.Busy = $false }
     }.GetNewClosure()
+    # Последняя колонка добирает остаток и при изменении размера списка.
+    $lvBackups.Add_Resize({ try { & $resizeBackupsLastColumn } catch {} }.GetNewClosure())
 
     # Строка статуса для сообщений о создании/восстановлении резервных
     # копий («Готово к восстановлению», «Создано копий: N» и т.п.).
@@ -72758,7 +73376,7 @@ function Get-EpicLauncherSource ($SteamShortcuts) {
 # процесс игры не виден, окно открывается позади. Поэтому в ярлык вместо игры пишется
 # маленький exe в %APPDATA%\Steam Commander\launcher: он открывает ссылку, ждёт процесс
 # из папки игры, выводит его окно вперёд и живёт, пока игра запущена.
-$script:scLauncherVersion = '53'
+$script:scLauncherVersion = '57'
 $script:scLauncherSource = @'
 using System;
 using System.Collections.Generic;
@@ -74728,13 +75346,13 @@ namespace SCLauncherNS
             protected void PaintBtnGlyph(Control b, string text, int btnIdx, PaintEventArgs e)
             {
                 int gk = padKind == 0 ? 1 : padKind;   // без геймпада показываем значки Xbox, как в нижней панели Steam
-                int d = 22;
+                int d = ScUi.S(22);
                 text = text.ToUpper();
                 TextFormatFlags tf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
-                Size ts = TextRenderer.MeasureText(e.Graphics, text, b.Font, new Size(300, 30), tf);
-                int x0 = (b.Width - (d + 8 + ts.Width)) / 2;
+                Size ts = TextRenderer.MeasureText(e.Graphics, text, b.Font, new Size(ScUi.S(300), ScUi.S(30)), tf);
+                int x0 = (b.Width - (d + ScUi.S(8) + ts.Width)) / 2;
                 DrawPadGlyph(e.Graphics, gk, btnIdx, x0, (b.Height - d) / 2, d);
-                TextRenderer.DrawText(e.Graphics, text, b.Font, new Rectangle(x0 + d + 8, 0, ts.Width + 6, b.Height), Color.White,
+                TextRenderer.DrawText(e.Graphics, text, b.Font, new Rectangle(x0 + d + ScUi.S(8), 0, ts.Width + ScUi.S(6), b.Height), Color.White,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | tf);
             }
 
@@ -74839,7 +75457,7 @@ namespace SCLauncherNS
                 string[] hint = new string[] { "\u0418\u0433\u0440\u0430 \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0441\u044f \u0430\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438 \u043f\u043e\u0441\u043b\u0435 \u0440\u0430\u0441\u043f\u0430\u043a\u043e\u0432\u043a\u0438.", "The game will start automatically when unpacking is finished.", "\u89e3\u538b\u5b8c\u6210\u540e\u6e38\u620f\u5c06\u81ea\u52a8\u542f\u52a8\u3002", "El juego se iniciar\u00e1 autom\u00e1ticamente al terminar.", "O jogo ser\u00e1 iniciado automaticamente ap\u00f3s a extra\u00e7\u00e3o.", "Das Spiel startet automatisch nach dem Entpacken." };
                 string[] cancel = new string[] { "\u041e\u0442\u043c\u0435\u043d\u0430", "Cancel", "\u53d6\u6d88", "Cancelar", "Cancelar", "Abbrechen" };
 
-                Text = "Steam Commander";
+                Text = ScCard.Title;
                 FormBorderStyle = FormBorderStyle.None;
                 MaximizeBox = false;
                 MinimizeBox = false;
@@ -74853,42 +75471,40 @@ namespace SCLauncherNS
                 string fam = "Segoe UI";
                 string famBold = "Segoe UI Semibold";
                 try { foreach (FontFamily ff in FontFamily.Families) { if (ff.Name == "Motiva Sans") { fam = "Motiva Sans"; famBold = "Motiva Sans"; break; } } } catch { }
-                Font = new Font(fam, 10f);
-                try { Icon sc0 = SCIcon.Get(); Icon = (sc0 != null) ? sc0 : Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+                Font = new Font(fam, ScUi.P(10f));
+                ScCard.SetWindowIcon(this);
 
-                int titleH = 31;
-                int barY = titleH + 78;
-                int pctY = barY + 24;
-                int hintY = pctY + 34;
-                ClientSize = new Size(560, hintY + 32 + 18);
+                int titleH = ScUi.S(48);
+                int barY = titleH + ScUi.S(78);
+                int pctY = barY + ScUi.S(24);
+                int hintY = pctY + ScUi.S(34);
+                ClientSize = new Size(ScUi.S(560), hintY + ScUi.S(32) + ScUi.S(18));
 
                 // Заголовок окна в стиле Steam: тёмная полоса, значок, название, красный крестик при наведении.
                 SteamPanel pnlTitle = new SteamPanel();
-                pnlTitle.SetBounds(1, 1, 558, titleH);
+                pnlTitle.SetBounds(1, 1, ScUi.S(558), titleH);
                 pnlTitle.BackColor = BackColor;
-                Font titleFont = new Font(fam, 9f);
                 pnlTitle.Paint += delegate (object s, PaintEventArgs e)
                 {
-                    try { using (Icon ic16 = new Icon(Icon, 16, 16)) e.Graphics.DrawIcon(ic16, new Rectangle(10, 8, 16, 16)); } catch { }
-                    TextRenderer.DrawText(e.Graphics, Text, titleFont, new Rectangle(34, 0, 400, titleH), Color.FromArgb(220, 222, 223),
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                    ScCard.DrawSmall(e.Graphics, Icon, new Rectangle(ScUi.S(12), ScUi.S(8), ScUi.S(32), ScUi.S(32)));
+                    ScCard.DrawTitle(e.Graphics, Text, new Rectangle(ScUi.S(52), 0, ScUi.S(456), titleH));
                 };
                 pnlTitle.MouseDown += delegate (object s, MouseEventArgs e)
                 {
                     if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessageW(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }
                 };
                 SteamPanel pnlClose = new SteamPanel();
-                pnlClose.SetBounds(558 - 46, 0, 46, titleH);
+                pnlClose.SetBounds(ScUi.S(558) - ScUi.S(46), 0, ScUi.S(46), titleH);
                 pnlClose.BackColor = BackColor;
                 pnlClose.Paint += delegate (object s, PaintEventArgs e)
                 {
                     if (closeHover) { using (SolidBrush hb = new SolidBrush(Color.FromArgb(196, 43, 28))) e.Graphics.FillRectangle(hb, 0, 0, pnlClose.Width, pnlClose.Height); }
                     e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    using (Pen xp = new Pen(Color.FromArgb(220, 222, 223), 1.3f))
+                    using (Pen xp = new Pen(Color.FromArgb(220, 222, 223), ScUi.P(1.3f)))
                     {
                         float cx = pnlClose.Width / 2f, cy = pnlClose.Height / 2f;
-                        e.Graphics.DrawLine(xp, cx - 5, cy - 5, cx + 5, cy + 5);
-                        e.Graphics.DrawLine(xp, cx - 5, cy + 5, cx + 5, cy - 5);
+                        e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy - ScUi.P(5f), cx + ScUi.P(5f), cy + ScUi.P(5f));
+                        e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy + ScUi.P(5f), cx + ScUi.P(5f), cy - ScUi.P(5f));
                     }
                 };
                 pnlClose.MouseEnter += delegate (object s, EventArgs e) { closeHover = true; pnlClose.Invalidate(); };
@@ -74899,46 +75515,46 @@ namespace SCLauncherNS
 
                 lblHead = new Label();
                 lblHead.Text = head[li];
-                lblHead.Font = new Font(famBold, 13f, famBold == "Segoe UI Semibold" ? FontStyle.Regular : FontStyle.Bold);
+                lblHead.Font = new Font(famBold, ScUi.P(13f), famBold == "Segoe UI Semibold" ? FontStyle.Regular : FontStyle.Bold);
                 lblHead.ForeColor = Color.FromArgb(255, 255, 255);
                 lblHead.AutoSize = false;
-                lblHead.SetBounds(20, titleH + 16, 520, 26);
+                lblHead.SetBounds(ScUi.S(20), titleH + ScUi.S(16), ScUi.S(520), ScUi.S(26));
                 Controls.Add(lblHead);
 
                 lblName = new Label();
                 lblName.Text = archiveName;
-                lblName.Font = new Font(fam, 9.5f);
+                lblName.Font = new Font(fam, ScUi.P(9.5f));
                 lblName.ForeColor = Color.FromArgb(139, 146, 152);
                 lblName.AutoEllipsis = true;
                 lblName.AutoSize = false;
-                lblName.SetBounds(20, titleH + 46, 520, 20);
+                lblName.SetBounds(ScUi.S(20), titleH + ScUi.S(46), ScUi.S(520), ScUi.S(20));
                 Controls.Add(lblName);
 
                 bar = new BarPanel();
-                bar.SetBounds(20, barY, 520, 14);
+                bar.SetBounds(ScUi.S(20), barY, ScUi.S(520), ScUi.S(14));
                 Controls.Add(bar);
 
                 lblPct = new Label();
                 lblPct.Text = "";
-                lblPct.Font = new Font(fam, 9.5f);
+                lblPct.Font = new Font(fam, ScUi.P(9.5f));
                 lblPct.ForeColor = Color.FromArgb(220, 222, 223);
                 lblPct.AutoSize = false;
-                lblPct.SetBounds(20, pctY, 520, 20);
+                lblPct.SetBounds(ScUi.S(20), pctY, ScUi.S(520), ScUi.S(20));
                 Controls.Add(lblPct);
 
                 lblHint = new Label();
                 lblHint.Text = hint[li];
-                lblHint.Font = new Font(fam, 9f);
+                lblHint.Font = new Font(fam, ScUi.P(9f));
                 lblHint.ForeColor = Color.FromArgb(139, 146, 152);
                 lblHint.AutoSize = false;
                 lblHint.TextAlign = ContentAlignment.MiddleLeft;
-                lblHint.SetBounds(20, hintY, 400, 32);
+                lblHint.SetBounds(ScUi.S(20), hintY, ScUi.S(400), ScUi.S(32));
                 Controls.Add(lblHint);
 
                 // «Отмена» - серая прямоугольная кнопка, как в окне выбора файла (PickForm).
-                Font btnPlainFont = new Font(fam, 9.5f);
+                Font btnPlainFont = new Font(fam, ScUi.P(9.5f));
                 btn = new SteamPanel();
-                btn.SetBounds(440, hintY, 100, 32);
+                btn.SetBounds(ScUi.S(440), hintY, ScUi.S(100), ScUi.S(32));
                 btn.BackColor = BackColor;
                 btn.Cursor = Cursors.Hand;
                 btn.Paint += delegate (object s, PaintEventArgs e)
@@ -74953,9 +75569,9 @@ namespace SCLauncherNS
                 Controls.Add(btn);
 
                 // «Отмена» со значком кнопки геймпада: показывается, когда последним был ввод с геймпада (Xbox - B, PlayStation / DInput - Круг).
-                Font btnGlyphFont = new Font(fam, 9.5f, FontStyle.Bold);
+                Font btnGlyphFont = new Font(fam, ScUi.P(9.5f), FontStyle.Bold);
                 btnG = MakeGlyphItem(cancel[li], btnGlyphFont, 1, cancel[li], delegate () { Program.StopRequested = true; });
-                btnG.SetBounds(420, hintY, 120, 32);
+                btnG.SetBounds(ScUi.S(420), hintY, ScUi.S(120), ScUi.S(32));
                 btnG.Visible = false;
                 Controls.Add(btnG);
 
@@ -75354,6 +75970,323 @@ namespace SCLauncherNS
             }
         }
 
+        // ---- Название и значок игры из карточки Steam (shortcuts.vdf) для окон запуска ----
+        // Ярлык ищется по SteamGameId (запуск из Steam), иначе по совпадению параметров SCLauncher.exe.
+        // Не нашлось - окна остаются с названием и значком Steam Commander.
+        // Масштаб окон запуска = ползунок Steam «Масштаб интерфейса»
+        // (config\config.vdf, Accessibility/DesktopUIScale, 0.5..2.0).
+        // В Big Picture (переменные SteamTenfoot / SteamGamepadUI) - по высоте экрана: 1080p = 1.5.
+        static class ScUi
+        {
+            public static readonly float K = Read();
+            public static int S(int v) { return (int)Math.Round(v * K); }
+            public static float P(float v) { return v * K; }
+
+            static float Read()
+            {
+                float k = 1f;
+                try
+                {
+                    if (Environment.GetEnvironmentVariable("SteamTenfoot") == "1" || Environment.GetEnvironmentVariable("SteamGamepadUI") == "1")
+                        return Math.Max(1f, Screen.PrimaryScreen.Bounds.Height / 720f);
+
+                    string steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+                    if (!string.IsNullOrEmpty(steam))
+                    {
+                        string vdf = Path.Combine(steam.Replace('/', '\\'), "config\\config.vdf");
+                        if (File.Exists(vdf))
+                        {
+                            var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(vdf), "\"DesktopUIScale\"\\s+\"([0-9.]+)\"");
+                            float v;
+                            if (m.Success && float.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v))
+                                k = Math.Max(0.5f, Math.Min(2f, v));
+                        }
+                    }
+                    // Окно выбора файла (около 450 точек по высоте) должно помещаться на экране.
+                    k = Math.Min(k, Screen.PrimaryScreen.WorkingArea.Height / 480f);
+                }
+                catch { }
+                return k;
+            }
+        }
+
+        static class ScCard
+        {
+            public static string[] Args = new string[0];
+            static bool loaded;
+            static readonly object sync = new object();
+            static string name = "";
+            static Icon big;
+            static Bitmap small;
+
+            [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "PrivateExtractIconsW")]
+            static extern uint PrivateExtractIcons(string file, int index, int cx, int cy, IntPtr[] icons, uint[] ids, uint count, uint flags);
+            [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+            static extern IntPtr CommandLineToArgvW(string cmd, out int count);
+            [DllImport("kernel32.dll")]
+            static extern IntPtr LocalFree(IntPtr p);
+
+            public static string Title { get { Load(); return name.Length > 0 ? name : "Steam Commander"; } }
+
+            public static void SetWindowIcon(Form f)
+            {
+                Load();
+                try
+                {
+                    Icon ic = big != null ? big : SCIcon.Get();
+                    f.Icon = (ic != null) ? ic : Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                }
+                catch { }
+            }
+
+            // Значок 32x32 в своей полосе заголовка окна.
+            public static void DrawSmall(Graphics g, Icon fallback, Rectangle rc)
+            {
+                try
+                {
+                    if (small != null) { g.DrawImage(small, rc); return; }
+                    using (Icon icS = new Icon(fallback, rc.Width, rc.Height)) g.DrawIcon(icS, rc);
+                }
+                catch { }
+            }
+
+            // Название игры шрифтом Steam (Motiva Sans): установленным в системе или из папки Steam.
+            // Рисуем через GDI+: шрифт, загруженный из файла, TextRenderer (GDI) не видит.
+            static System.Drawing.Text.PrivateFontCollection fonts; // живёт, пока используется шрифт
+            static Font titleFont;
+
+            static Font TitleFont()
+            {
+                if (titleFont != null) return titleFont;
+                FontFamily fam = null;
+                try { foreach (FontFamily ff in FontFamily.Families) { if (ff.Name == "Motiva Sans") { fam = ff; break; } } } catch { }
+                if (fam == null)
+                {
+                    try
+                    {
+                        string steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+                        if (!string.IsNullOrEmpty(steam))
+                        {
+                            steam = steam.Replace('/', '\\');
+                            foreach (string sub in new string[] { "clientui", "resource", "steamui", "public" })
+                            {
+                                string dir = Path.Combine(steam, sub);
+                                if (!Directory.Exists(dir)) continue;
+                                List<string> found = new List<string>(Directory.GetFiles(dir, "Motiva*.ttf", SearchOption.AllDirectories));
+                                if (found.Count == 0) continue;
+                                string pick = found[0];
+                                foreach (string weight in new string[] { "Regular", "Medium" })
+                                    foreach (string f in found)
+                                        if (Path.GetFileNameWithoutExtension(f).EndsWith(weight, StringComparison.OrdinalIgnoreCase)) pick = f;
+                                fonts = new System.Drawing.Text.PrivateFontCollection();
+                                fonts.AddFontFile(pick);
+                                if (fonts.Families.Length > 0) { fam = fonts.Families[0]; Log("title font: " + pick); break; }
+                            }
+                        }
+                    }
+                    catch (Exception ex) { Log("title font: " + ex.Message); }
+                }
+                if (fam != null)
+                {
+                    FontStyle st = fam.IsStyleAvailable(FontStyle.Regular) ? FontStyle.Regular : FontStyle.Bold;
+                    titleFont = new Font(fam, ScUi.P(14f), st);
+                }
+                else
+                {
+                    Log("title font: Motiva Sans not found");
+                    titleFont = new Font("Segoe UI", ScUi.P(14f));
+                }
+                return titleFont;
+            }
+
+            public static void DrawTitle(Graphics g, string text, Rectangle rc)
+            {
+                using (SolidBrush br = new SolidBrush(Color.White))
+                using (StringFormat sf = new StringFormat(StringFormatFlags.NoWrap))
+                {
+                    sf.LineAlignment = StringAlignment.Center;
+                    sf.Trimming = StringTrimming.EllipsisCharacter;
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                    g.DrawString(text, TitleFont(), br, rc, sf);
+                }
+            }
+
+            static void Load()
+            {
+                lock (sync)
+                {
+                    if (loaded) return;
+                    loaded = true;
+                    try { Find(); } catch (Exception ex) { Log("card: " + ex.Message); }
+                }
+            }
+
+            static void Find()
+            {
+                string steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+                if (string.IsNullOrEmpty(steam)) return;
+                string userdata = Path.Combine(steam.Replace('/', '\\'), "userdata");
+                if (!Directory.Exists(userdata)) return;
+
+                uint appId = 0;
+                ulong gameId;
+                if (ulong.TryParse(Environment.GetEnvironmentVariable("SteamGameId") ?? "", out gameId)) appId = (uint)(gameId >> 32);
+
+                Dictionary<string, string> found = null;
+                string foundUser = null;
+                bool exact = false;
+                foreach (string user in Directory.GetDirectories(userdata))
+                {
+                    string vdf = Path.Combine(user, "config\\shortcuts.vdf");
+                    if (!File.Exists(vdf)) continue;
+                    try
+                    {
+                        foreach (Dictionary<string, string> e in Read(vdf))
+                        {
+                            uint id;
+                            if (appId != 0 && uint.TryParse(Get(e, "appid"), out id) && id == appId) { found = e; foundUser = user; exact = true; break; }
+                            if (found == null && SameArgs(e)) { found = e; foundUser = user; }
+                        }
+                    }
+                    catch (Exception ex) { Log("card vdf: " + ex.Message); }
+                    if (exact) break;
+                }
+                if (found == null) return;
+                name = Get(found, "AppName").Trim();
+                LoadIcon(found, foundUser);
+            }
+
+            static string Get(Dictionary<string, string> e, string key)
+            {
+                string v;
+                return e.TryGetValue(key, out v) ? v : "";
+            }
+
+            // Запуск не из Steam: ярлык того же SCLauncher.exe с теми же параметрами.
+            static bool SameArgs(Dictionary<string, string> e)
+            {
+                if (Args.Length == 0 || Get(e, "Exe").IndexOf("SCLauncher.exe", StringComparison.OrdinalIgnoreCase) < 0) return false;
+                int n;
+                IntPtr argv = CommandLineToArgvW("x " + Get(e, "LaunchOptions"), out n);
+                if (argv == IntPtr.Zero) return false;
+                try
+                {
+                    if (n - 1 != Args.Length) return false;
+                    for (int i = 1; i < n; i++)
+                    {
+                        string a = Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv, i * IntPtr.Size));
+                        if (!string.Equals(a, Args[i - 1], StringComparison.OrdinalIgnoreCase)) return false;
+                    }
+                    return true;
+                }
+                finally { LocalFree(argv); }
+            }
+
+            // Бинарный VDF: корень "shortcuts" -> записи -> поля (0 - объект, 1 - строка, 2 - int32, 8 - конец).
+            static List<Dictionary<string, string>> Read(string path)
+            {
+                byte[] b = File.ReadAllBytes(path);
+                List<Dictionary<string, string>> list = new List<Dictionary<string, string>>();
+                Dictionary<string, string> cur = null;
+                int pos = 0, depth = 0;
+                while (pos < b.Length)
+                {
+                    byte type = b[pos++];
+                    if (type == 8)
+                    {
+                        if (depth == 2 && cur != null) { list.Add(cur); cur = null; }
+                        depth--;
+                        if (depth <= 0) break;
+                        continue;
+                    }
+                    string key = Str(b, ref pos);
+                    if (type == 0)
+                    {
+                        depth++;
+                        if (depth == 2) cur = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    }
+                    else if (type == 1)
+                    {
+                        string v = Str(b, ref pos);
+                        if (depth == 2 && cur != null) cur[key] = v;
+                    }
+                    else if (type == 2 && pos + 4 <= b.Length)
+                    {
+                        if (depth == 2 && cur != null) cur[key] = BitConverter.ToUInt32(b, pos).ToString();
+                        pos += 4;
+                    }
+                    else break;
+                }
+                return list;
+            }
+
+            static string Str(byte[] b, ref int pos)
+            {
+                int start = pos;
+                while (pos < b.Length && b[pos] != 0) pos++;
+                string s = Encoding.UTF8.GetString(b, start, pos - start);
+                pos++;
+                return s;
+            }
+
+            // Поле icon, затем config\grid\<appid>_icon.*, затем значок exe игры (--exe).
+            static void LoadIcon(Dictionary<string, string> e, string userDir)
+            {
+                List<string> files = new List<string>();
+                files.Add(Get(e, "icon").Trim().Trim('"'));
+                foreach (string ext in new string[] { ".ico", ".png", ".jpg", ".jpeg" })
+                    files.Add(Path.Combine(userDir, "config\\grid\\" + Get(e, "appid") + "_icon" + ext));
+                for (int i = 0; i < Args.Length - 1; i++)
+                    if (string.Equals(Args[i], "--exe", StringComparison.OrdinalIgnoreCase)) files.Add(Args[i + 1]);
+
+                foreach (string f in files)
+                {
+                    try
+                    {
+                        if (f.Length == 0 || !File.Exists(f)) continue;
+                        string ext = Path.GetExtension(f).ToLowerInvariant();
+                        Bitmap b32, b16;
+                        if (ext == ".ico" || ext == ".exe" || ext == ".dll")
+                        {
+                            b32 = Extract(f, 32);
+                            b16 = Extract(f, ScUi.S(32));
+                        }
+                        else
+                        {
+                            using (Image img = Image.FromFile(f)) { b32 = Scale(img, 32); b16 = Scale(img, ScUi.S(32)); }
+                        }
+                        if (b32 == null || b16 == null) continue;
+                        big = Icon.FromHandle(b32.GetHicon());
+                        small = b16;
+                        return;
+                    }
+                    catch (Exception ex) { Log("card icon: " + ex.Message); }
+                }
+            }
+
+            static Bitmap Extract(string file, int size)
+            {
+                IntPtr[] h = new IntPtr[1];
+                uint[] id = new uint[1];
+                uint n = PrivateExtractIcons(file, 0, size, size, h, id, 1, 0);
+                if (n == 0 || n == uint.MaxValue || h[0] == IntPtr.Zero) return null;
+                using (Icon ic = Icon.FromHandle(h[0])) return ic.ToBitmap();
+            }
+
+            static Bitmap Scale(Image img, int size)
+            {
+                Bitmap bmp = new Bitmap(size, size);
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    float k = Math.Min((float)size / img.Width, (float)size / img.Height);
+                    float w = img.Width * k, ht = img.Height * k;
+                    g.DrawImage(img, (size - w) / 2f, (size - ht) / 2f, w, ht);
+                }
+                return bmp;
+            }
+        }
+
         // Список без системной полосы прокрутки: у неё в Windows 11 меняется вид (тонкая без курсора, с кнопками при наведении).
         // Полосу рисует SteamScroll. UserPaint у ListBox не включаем: из-за него список пустеет.
         class SteamList : ListBox
@@ -75405,7 +76338,7 @@ namespace SCLauncherNS
                 thumbY = 0;
                 if (max > 0)
                 {
-                    thumbH = Math.Max(30, (int)((long)Height * rows / n));
+                    thumbH = Math.Max(ScUi.S(30), (int)((long)Height * rows / n));
                     thumbY = (int)((long)(Height - thumbH) * Math.Min(lb.TopIndex, max) / max);
                 }
             }
@@ -75420,7 +76353,7 @@ namespace SCLauncherNS
                 using (SolidBrush tb = new SolidBrush(c))
                 using (System.Drawing.Drawing2D.GraphicsPath gp = new System.Drawing.Drawing2D.GraphicsPath())
                 {
-                    float x = 2f, w = Width - 4f, r = w;
+                    float x = ScUi.P(2f), w = Width - ScUi.P(4f), r = w;
                     gp.AddArc(x, ty, r, r, 180, 90);
                     gp.AddArc(x + w - r, ty, r, r, 270, 90);
                     gp.AddArc(x + w - r, ty + th - r, r, r, 0, 90);
@@ -75600,12 +76533,12 @@ namespace SCLauncherNS
                     {
                         int dash = seg.IndexOf('\u2014');
                         if (dash >= 0) txt = seg.Substring(dash);
-                        DrawPadGlyph(g, padKind, i - 1, x, 2, 16);
-                        x += 16 + 5;
+                        DrawPadGlyph(g, padKind, i - 1, x, ScUi.S(2), ScUi.S(16));
+                        x += ScUi.S(16) + ScUi.S(5);
                     }
-                    Size ts = TextRenderer.MeasureText(g, txt, hf, new Size(1000, 20), tf);
-                    TextRenderer.DrawText(g, txt, hf, new Rectangle(x, 0, ts.Width + 4, 20), hc, tf);
-                    x += ts.Width + 18;
+                    Size ts = TextRenderer.MeasureText(g, txt, hf, new Size(ScUi.S(1000), ScUi.S(20)), tf);
+                    TextRenderer.DrawText(g, txt, hf, new Rectangle(x, 0, ts.Width + ScUi.S(4), ScUi.S(20)), hc, tf);
+                    x += ts.Width + ScUi.S(18);
                 }
             }
 
@@ -75650,7 +76583,7 @@ namespace SCLauncherNS
                 string[] remHint = new string[] { "   Space / X \u2014 \u0437\u0430\u043f\u043e\u043c\u043d\u0438\u0442\u044c", "   Space / X \u2014 remember", "   Space / X \u2014 \u8bb0\u4f4f", "   Space / X \u2014 recordar", "   Space / X \u2014 lembrar", "   Space / X \u2014 merken" };
                 string[] cancelText = new string[] { "\u041e\u0442\u043c\u0435\u043d\u0430", "Cancel", "\u53d6\u6d88", "Cancelar", "Cancelar", "Abbrechen" };
 
-                Text = "Steam Commander";
+                Text = ScCard.Title;
                 FormBorderStyle = FormBorderStyle.None;
                 MaximizeBox = false;
                 MinimizeBox = false;
@@ -75664,45 +76597,43 @@ namespace SCLauncherNS
                 string fam = "Segoe UI";
                 string famBold = "Segoe UI Semibold";
                 try { foreach (FontFamily ff in FontFamily.Families) { if (ff.Name == "Motiva Sans") { fam = "Motiva Sans"; famBold = "Motiva Sans"; break; } } } catch { }
-                Font = new Font(fam, 10f);
-                try { Icon sc0 = SCIcon.Get(); Icon = (sc0 != null) ? sc0 : Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+                Font = new Font(fam, ScUi.P(10f));
+                ScCard.SetWindowIcon(this);
 
-                int rowH = 34;
-                int titleH = 31;
+                int rowH = ScUi.S(34);
+                int titleH = ScUi.S(48);
                 int rows = 8; // фиксированная высота списка: размер окна не зависит от числа файлов
                 int listH = rows * rowH;
-                int listY = titleH + 56;
-                int hintY = listY + listH + 10;
-                int btnY = listY + listH + 14;   // строки подсказок под списком нет
-                ClientSize = new Size(560, btnY + 32 + 18);
+                int listY = titleH + ScUi.S(56);
+                int hintY = listY + listH + ScUi.S(10);
+                int btnY = listY + listH + ScUi.S(14);   // строки подсказок под списком нет
+                ClientSize = new Size(ScUi.S(560), btnY + ScUi.S(32) + ScUi.S(18));
 
                 // Заголовок окна в стиле Steam: тёмная полоса, значок, название, красный крестик при наведении.
                 SteamPanel pnlTitle = new SteamPanel();
-                pnlTitle.SetBounds(1, 1, 558, titleH);
+                pnlTitle.SetBounds(1, 1, ScUi.S(558), titleH);
                 pnlTitle.BackColor = BackColor;
-                Font titleFont = new Font(fam, 9f);
                 pnlTitle.Paint += delegate (object s, PaintEventArgs e)
                 {
-                    try { using (Icon ic16 = new Icon(Icon, 16, 16)) e.Graphics.DrawIcon(ic16, new Rectangle(10, 8, 16, 16)); } catch { }
-                    TextRenderer.DrawText(e.Graphics, Text, titleFont, new Rectangle(34, 0, 400, titleH), Color.FromArgb(220, 222, 223),
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                    ScCard.DrawSmall(e.Graphics, Icon, new Rectangle(ScUi.S(12), ScUi.S(8), ScUi.S(32), ScUi.S(32)));
+                    ScCard.DrawTitle(e.Graphics, Text, new Rectangle(ScUi.S(52), 0, ScUi.S(456), titleH));
                 };
                 pnlTitle.MouseDown += delegate (object s, MouseEventArgs e)
                 {
                     if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessageW(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }
                 };
                 SteamPanel pnlClose = new SteamPanel();
-                pnlClose.SetBounds(558 - 46, 0, 46, titleH);
+                pnlClose.SetBounds(ScUi.S(558) - ScUi.S(46), 0, ScUi.S(46), titleH);
                 pnlClose.BackColor = BackColor;
                 pnlClose.Paint += delegate (object s, PaintEventArgs e)
                 {
                     if (closeHover) { using (SolidBrush hb = new SolidBrush(Color.FromArgb(196, 43, 28))) e.Graphics.FillRectangle(hb, 0, 0, pnlClose.Width, pnlClose.Height); }
                     e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    using (Pen xp = new Pen(Color.FromArgb(220, 222, 223), 1.3f))
+                    using (Pen xp = new Pen(Color.FromArgb(220, 222, 223), ScUi.P(1.3f)))
                     {
                         float cx = pnlClose.Width / 2f, cy = pnlClose.Height / 2f;
-                        e.Graphics.DrawLine(xp, cx - 5, cy - 5, cx + 5, cy + 5);
-                        e.Graphics.DrawLine(xp, cx - 5, cy + 5, cx + 5, cy - 5);
+                        e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy - ScUi.P(5f), cx + ScUi.P(5f), cy + ScUi.P(5f));
+                        e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy + ScUi.P(5f), cx + ScUi.P(5f), cy - ScUi.P(5f));
                     }
                 };
                 pnlClose.MouseEnter += delegate (object s, EventArgs e) { closeHover = true; pnlClose.Invalidate(); };
@@ -75713,10 +76644,10 @@ namespace SCLauncherNS
 
                 Label lblHead = new Label();
                 lblHead.Text = title[li];
-                lblHead.Font = new Font(famBold, 13f, famBold == "Segoe UI Semibold" ? FontStyle.Regular : FontStyle.Bold);
+                lblHead.Font = new Font(famBold, ScUi.P(13f), famBold == "Segoe UI Semibold" ? FontStyle.Regular : FontStyle.Bold);
                 lblHead.ForeColor = Color.FromArgb(255, 255, 255);
                 lblHead.AutoSize = false;
-                lblHead.SetBounds(20, titleH + 16, 520, 26);
+                lblHead.SetBounds(ScUi.S(20), titleH + ScUi.S(16), ScUi.S(520), ScUi.S(26));
                 Controls.Add(lblHead);
 
                 lb = new SteamList();
@@ -75727,7 +76658,7 @@ namespace SCLauncherNS
                 lb.BackColor = Color.FromArgb(35, 38, 46);
                 lb.ForeColor = Color.FromArgb(220, 222, 223);
                 bool needSb = items.Count > rows;
-                lb.SetBounds(20, listY, needSb ? 510 : 520, listH);
+                lb.SetBounds(ScUi.S(20), listY, needSb ? ScUi.S(510) : ScUi.S(520), listH);
                 foreach (RomPicker.Item it in items) lb.Items.Add(it.Text);
                 lb.DrawItem += delegate (object s, DrawItemEventArgs e)
                 {
@@ -75737,7 +76668,7 @@ namespace SCLauncherNS
                     // Как в Steam: строка под мышью светлая (текст тёмный), выбранная щелчком/клавишами/геймпадом - серая (текст светлый).
                     Color bgc = hov ? Color.FromArgb(220, 222, 223) : (sel ? Color.FromArgb(61, 68, 80) : Color.FromArgb(35, 38, 46));
                     using (SolidBrush bg = new SolidBrush(bgc)) e.Graphics.FillRectangle(bg, e.Bounds);
-                    Rectangle r = new Rectangle(e.Bounds.X + 14, e.Bounds.Y, e.Bounds.Width - 22, e.Bounds.Height);
+                    Rectangle r = new Rectangle(e.Bounds.X + ScUi.S(14), e.Bounds.Y, e.Bounds.Width - ScUi.S(22), e.Bounds.Height);
                     TextRenderer.DrawText(e.Graphics, lb.Items[e.Index].ToString(), lb.Font, r, hov ? Color.FromArgb(14, 20, 27) : (sel ? Color.FromArgb(255, 255, 255) : Color.FromArgb(220, 222, 223)),
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 };
@@ -75762,7 +76693,7 @@ namespace SCLauncherNS
                 lb.SelectedIndexChanged += delegate (object s, EventArgs e) { if (sb != null) sb.Invalidate(); };
                 Controls.Add(lb);
                 sb = new SteamScroll(lb);
-                sb.SetBounds(530, listY, 10, listH);
+                sb.SetBounds(ScUi.S(530), listY, ScUi.S(10), listH);
                 sb.Visible = needSb;
                 Controls.Add(sb);
 
@@ -75770,12 +76701,12 @@ namespace SCLauncherNS
                 lblHint.Text = hint[li] + (showRem ? remHint[li] : "");
                 hintSegs = lblHint.Text.Split(new string[] { "   " }, StringSplitOptions.RemoveEmptyEntries);
                 lblHint.ForeColor = Color.FromArgb(139, 146, 152);
-                lblHint.Font = new Font(fam, 9f);
+                lblHint.Font = new Font(fam, ScUi.P(9f));
                 lblHint.AutoSize = false;
-                lblHint.SetBounds(20, hintY, 520, 20);
+                lblHint.SetBounds(ScUi.S(20), hintY, ScUi.S(520), ScUi.S(20));
                 // Те же подсказки со значками геймпада (показываются, когда окном управляют геймпадом).
                 pnlPadHint = new SteamPanel();
-                pnlPadHint.SetBounds(20, hintY, 520, 20);
+                pnlPadHint.SetBounds(ScUi.S(20), hintY, ScUi.S(520), ScUi.S(20));
                 pnlPadHint.BackColor = BackColor;
                 pnlPadHint.Visible = false;
                 pnlPadHint.Paint += delegate (object s, PaintEventArgs e) { PaintPadHint(e.Graphics); };
@@ -75783,36 +76714,36 @@ namespace SCLauncherNS
                 // Галочка «Запомнить выбор» (слева от кнопок): при следующем запуске окно не показывается, запускается выбранный файл.
                 remember = preRem;
                 pnlRem = new SteamPanel();
-                pnlRem.SetBounds(20, btnY + 2, 280, 28);
+                pnlRem.SetBounds(ScUi.S(20), btnY + ScUi.S(2), ScUi.S(280), ScUi.S(28));
                 pnlRem.BackColor = BackColor;
                 pnlRem.Cursor = Cursors.Hand;
                 pnlRem.Visible = showRem;
-                Font remFont = new Font(fam, 9.5f, FontStyle.Bold);
-                Font remPlainFont = new Font(fam, 9.5f);
+                Font remFont = new Font(fam, ScUi.P(9.5f), FontStyle.Bold);
+                Font remPlainFont = new Font(fam, ScUi.P(9.5f));
                 pnlRem.Paint += delegate (object s, PaintEventArgs e)
                 {
                     e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    Rectangle bx = new Rectangle(0, 6, 16, 16);
+                    Rectangle bx = new Rectangle(0, ScUi.S(6), ScUi.S(16), ScUi.S(16));
                     Color fillC = remember ? Color.FromArgb(46, 124, 222) : Color.FromArgb(35, 38, 46);
                     Color brdC = remHover ? Color.FromArgb(139, 146, 152) : (remember ? Color.FromArgb(58, 155, 237) : Color.FromArgb(61, 68, 80));
                     using (SolidBrush fb = new SolidBrush(fillC)) e.Graphics.FillRectangle(fb, bx);
                     using (Pen bp = new Pen(brdC)) e.Graphics.DrawRectangle(bp, bx.X, bx.Y, bx.Width - 1, bx.Height - 1);
                     if (remember)
                     {
-                        using (Pen cp = new Pen(Color.White, 2f))
+                        using (Pen cp = new Pen(Color.White, ScUi.P(2f)))
                         {
-                            e.Graphics.DrawLines(cp, new PointF[] { new PointF(3.5f, 14f), new PointF(6.8f, 17.2f), new PointF(12.5f, 10f) });
+                            e.Graphics.DrawLines(cp, new PointF[] { new PointF(ScUi.P(3.5f), ScUi.P(14f)), new PointF(ScUi.P(6.8f), ScUi.P(17.2f)), new PointF(ScUi.P(12.5f), ScUi.P(10f)) });
                         }
                     }
                     if (padKind == 0)
                     {
                         // Без геймпада: обычная подпись рядом с галочкой.
-                        TextRenderer.DrawText(e.Graphics, remText[li], remPlainFont, new Rectangle(27, 0, 253, 28), Color.FromArgb(220, 222, 223),
+                        TextRenderer.DrawText(e.Graphics, remText[li], remPlainFont, new Rectangle(ScUi.S(27), 0, ScUi.S(253), ScUi.S(28)), Color.FromArgb(220, 222, 223),
                             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                         return;
                     }
-                    DrawPadGlyph(e.Graphics, padKind, 2, 26, 3, 22);
-                    TextRenderer.DrawText(e.Graphics, remText[li].ToUpper(), remFont, new Rectangle(56, 0, 224, 28), Color.White,
+                    DrawPadGlyph(e.Graphics, padKind, 2, ScUi.S(26), ScUi.S(3), ScUi.S(22));
+                    TextRenderer.DrawText(e.Graphics, remText[li].ToUpper(), remFont, new Rectangle(ScUi.S(56), 0, ScUi.S(224), ScUi.S(28)), Color.White,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 };
                 pnlRem.MouseEnter += delegate (object s, EventArgs e) { remHover = true; pnlRem.Invalidate(); };
@@ -75821,22 +76752,22 @@ namespace SCLauncherNS
                 Controls.Add(pnlRem);
 
                 // «Запуск» и «Отмена» - как в нижней панели Steam: только значок кнопки и текст, без прямоугольника.
-                Font btnFont = new Font(fam, 9.5f, FontStyle.Bold);
+                Font btnFont = new Font(fam, ScUi.P(9.5f), FontStyle.Bold);
                 btnOk = MakeGlyphItem(okText[li], btnFont, 0, okText[li], delegate () { Accept(); });
-                btnOk.SetBounds(300, btnY, 120, 32);
+                btnOk.SetBounds(ScUi.S(300), btnY, ScUi.S(120), ScUi.S(32));
                 okStr = okText[li];
                 Controls.Add(btnOk);
 
                 btnCancel = MakeGlyphItem(cancelText[li], btnFont, 1, cancelText[li], delegate () { Close(); });
-                btnCancel.SetBounds(420, btnY, 120, 32);
+                btnCancel.SetBounds(ScUi.S(420), btnY, ScUi.S(120), ScUi.S(32));
                 cancelStr = cancelText[li];
                 Controls.Add(btnCancel);
                 btnOk.Visible = false; btnCancel.Visible = false;
 
                 // Без геймпада - обычные прямоугольные кнопки: «Запуск» синяя, «Отмена» серая.
-                Font btnPlainFont = new Font(fam, 9.5f);
+                Font btnPlainFont = new Font(fam, ScUi.P(9.5f));
                 btnOkC = new SteamPanel();
-                btnOkC.SetBounds(330, btnY, 100, 32);
+                btnOkC.SetBounds(ScUi.S(330), btnY, ScUi.S(100), ScUi.S(32));
                 btnOkC.BackColor = BackColor;
                 btnOkC.Cursor = Cursors.Hand;
                 btnOkC.Paint += delegate (object s, PaintEventArgs e)
@@ -75851,7 +76782,7 @@ namespace SCLauncherNS
                 Controls.Add(btnOkC);
 
                 btnCancelC = new SteamPanel();
-                btnCancelC.SetBounds(440, btnY, 100, 32);
+                btnCancelC.SetBounds(ScUi.S(440), btnY, ScUi.S(100), ScUi.S(32));
                 btnCancelC.BackColor = BackColor;
                 btnCancelC.Cursor = Cursors.Hand;
                 btnCancelC.Paint += delegate (object s, PaintEventArgs e)
@@ -75944,7 +76875,7 @@ namespace SCLauncherNS
 
             public MsgForm(string head, string text, string okText)
             {
-                Text = "Steam Commander";
+                Text = ScCard.Title;
                 FormBorderStyle = FormBorderStyle.None;
                 MaximizeBox = false;
                 MinimizeBox = false;
@@ -75958,44 +76889,42 @@ namespace SCLauncherNS
                 string fam = "Segoe UI";
                 string famBold = "Segoe UI Semibold";
                 try { foreach (FontFamily ff in FontFamily.Families) { if (ff.Name == "Motiva Sans") { fam = "Motiva Sans"; famBold = "Motiva Sans"; break; } } } catch { }
-                Font = new Font(fam, 10f);
-                try { Icon sc0 = SCIcon.Get(); Icon = (sc0 != null) ? sc0 : Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+                Font = new Font(fam, ScUi.P(10f));
+                ScCard.SetWindowIcon(this);
 
-                int titleH = 31;
-                Font txtFont = new Font(fam, 9.5f);
-                Size ts = TextRenderer.MeasureText(text, txtFont, new Size(520, 2000), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
-                int textH = Math.Max(22, Math.Min(260, ts.Height + 4));
-                int textY = titleH + 52;
-                int btnY = textY + textH + 22;
-                ClientSize = new Size(560, btnY + 32 + 18);
+                int titleH = ScUi.S(48);
+                Font txtFont = new Font(fam, ScUi.P(9.5f));
+                Size ts = TextRenderer.MeasureText(text, txtFont, new Size(ScUi.S(520), ScUi.S(2000)), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+                int textH = Math.Max(ScUi.S(22), Math.Min(ScUi.S(260), ts.Height + ScUi.S(4)));
+                int textY = titleH + ScUi.S(52);
+                int btnY = textY + textH + ScUi.S(22);
+                ClientSize = new Size(ScUi.S(560), btnY + ScUi.S(32) + ScUi.S(18));
 
                 // Заголовок окна в стиле Steam: тёмная полоса, значок, название, красный крестик при наведении.
                 SteamPanel pnlTitle = new SteamPanel();
-                pnlTitle.SetBounds(1, 1, 558, titleH);
+                pnlTitle.SetBounds(1, 1, ScUi.S(558), titleH);
                 pnlTitle.BackColor = BackColor;
-                Font titleFont = new Font(fam, 9f);
                 pnlTitle.Paint += delegate (object s, PaintEventArgs e)
                 {
-                    try { using (Icon ic16 = new Icon(Icon, 16, 16)) e.Graphics.DrawIcon(ic16, new Rectangle(10, 8, 16, 16)); } catch { }
-                    TextRenderer.DrawText(e.Graphics, Text, titleFont, new Rectangle(34, 0, 400, titleH), Color.FromArgb(220, 222, 223),
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                    ScCard.DrawSmall(e.Graphics, Icon, new Rectangle(ScUi.S(12), ScUi.S(8), ScUi.S(32), ScUi.S(32)));
+                    ScCard.DrawTitle(e.Graphics, Text, new Rectangle(ScUi.S(52), 0, ScUi.S(456), titleH));
                 };
                 pnlTitle.MouseDown += delegate (object s, MouseEventArgs e)
                 {
                     if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessageW(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }
                 };
                 SteamPanel pnlClose = new SteamPanel();
-                pnlClose.SetBounds(558 - 46, 0, 46, titleH);
+                pnlClose.SetBounds(ScUi.S(558) - ScUi.S(46), 0, ScUi.S(46), titleH);
                 pnlClose.BackColor = BackColor;
                 pnlClose.Paint += delegate (object s, PaintEventArgs e)
                 {
                     if (closeHover) { using (SolidBrush hb = new SolidBrush(Color.FromArgb(196, 43, 28))) e.Graphics.FillRectangle(hb, 0, 0, pnlClose.Width, pnlClose.Height); }
                     e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    using (Pen xp = new Pen(Color.FromArgb(220, 222, 223), 1.3f))
+                    using (Pen xp = new Pen(Color.FromArgb(220, 222, 223), ScUi.P(1.3f)))
                     {
                         float cx = pnlClose.Width / 2f, cy = pnlClose.Height / 2f;
-                        e.Graphics.DrawLine(xp, cx - 5, cy - 5, cx + 5, cy + 5);
-                        e.Graphics.DrawLine(xp, cx - 5, cy + 5, cx + 5, cy - 5);
+                        e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy - ScUi.P(5f), cx + ScUi.P(5f), cy + ScUi.P(5f));
+                        e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy + ScUi.P(5f), cx + ScUi.P(5f), cy - ScUi.P(5f));
                     }
                 };
                 pnlClose.MouseEnter += delegate (object s, EventArgs e) { closeHover = true; pnlClose.Invalidate(); };
@@ -76006,11 +76935,11 @@ namespace SCLauncherNS
 
                 Label lblHead = new Label();
                 lblHead.Text = head;
-                lblHead.Font = new Font(famBold, 13f, famBold == "Segoe UI Semibold" ? FontStyle.Regular : FontStyle.Bold);
+                lblHead.Font = new Font(famBold, ScUi.P(13f), famBold == "Segoe UI Semibold" ? FontStyle.Regular : FontStyle.Bold);
                 lblHead.ForeColor = Color.FromArgb(255, 255, 255);
                 lblHead.AutoSize = false;
                 lblHead.UseMnemonic = false;
-                lblHead.SetBounds(20, titleH + 16, 520, 26);
+                lblHead.SetBounds(ScUi.S(20), titleH + ScUi.S(16), ScUi.S(520), ScUi.S(26));
                 Controls.Add(lblHead);
 
                 Label lblText = new Label();
@@ -76019,13 +76948,13 @@ namespace SCLauncherNS
                 lblText.ForeColor = Color.FromArgb(220, 222, 223);
                 lblText.AutoSize = false;
                 lblText.UseMnemonic = false;
-                lblText.SetBounds(20, textY, 520, textH);
+                lblText.SetBounds(ScUi.S(20), textY, ScUi.S(520), textH);
                 Controls.Add(lblText);
 
                 // «ОК» - синяя кнопка, как «Подтвердить» в диалогах Steam.
-                Font btnPlainFont = new Font(fam, 9.5f);
+                Font btnPlainFont = new Font(fam, ScUi.P(9.5f));
                 SteamPanel btnOk = new SteamPanel();
-                btnOk.SetBounds(440, btnY, 100, 32);
+                btnOk.SetBounds(ScUi.S(440), btnY, ScUi.S(100), ScUi.S(32));
                 btnOk.BackColor = BackColor;
                 btnOk.Cursor = Cursors.Hand;
                 btnOk.Paint += delegate (object s, PaintEventArgs e)
@@ -76649,7 +77578,7 @@ namespace SCLauncherNS
             th.SetApartmentState(ApartmentState.STA);
             th.Start();
             th.Join();
-            if (!shown) RomMessageBox(IntPtr.Zero, text, "Steam Commander", 0x10 | 0x10000 | 0x40000);
+            if (!shown) RomMessageBox(IntPtr.Zero, text, ScCard.Title, 0x10 | 0x10000 | 0x40000);
         }
 
         // Сообщение об ошибке запуска ROM из архива (только для обычных эмуляторов; RetroArch, как и раньше, пишет в лог).
@@ -76859,6 +77788,7 @@ namespace SCLauncherNS
 
         public static int Main(string[] args)
         {
+                ScCard.Args = args;
             try
             {
                 selfPid = Process.GetCurrentProcess().Id;
@@ -81532,17 +82462,30 @@ function Get-OpenVRAppIdsForProfile ([string]$root) {
 }
 
 # Лицензионные (установленные) игры Steam с поддержкой VR. У них нет поля OpenVR, Steam сам решает по метаданным игры,
-# поэтому статус читается из appcache\appinfo.vdf (appinfo -> common -> openvrsupport). Только чтение: записать его нельзя.
+# поэтому статус читается из appcache\appinfo\appinfo_NN.vdf (новый Steam) или appcache\appinfo.vdf (старый) (appinfo -> common -> openvrsupport). Только чтение: записать его нельзя.
 # Результат кэшируется на 10 минут и сбрасывается при изменении appinfo.vdf.
 $script:licVrCache = $null
 function Get-LicensedVrAppIds {
     $res = New-Object System.Collections.Generic.List[string]
     try {
         $steamRoot = Get-ConfiguredSteamInstallPath
-        if ([string]::IsNullOrWhiteSpace($steamRoot)) { return $res.ToArray() }
+        if ([string]::IsNullOrWhiteSpace($steamRoot)) { try { Write-LauncherLog 'licensedVr: путь установки Steam пуст' } catch {}; return $res.ToArray() }
         $path = [System.IO.Path]::Combine([string]$steamRoot, 'appcache', 'appinfo.vdf')
-        if (-not [System.IO.File]::Exists($path)) { return $res.ToArray() }
-        $stamp = [System.IO.File]::GetLastWriteTimeUtc($path).Ticks
+        # Новый Steam хранит appinfo в папке appcache\appinfo\appinfo_00.vdf ... appinfo_ff.vdf (шарды); старый - одним файлом appinfo.vdf.
+        $shardDir = [System.IO.Path]::Combine([string]$steamRoot, 'appcache', 'appinfo')
+        $shardFiles = @()
+        try { if ([System.IO.Directory]::Exists($shardDir)) { $shardFiles = @([System.IO.Directory]::GetFiles($shardDir, 'appinfo_*.vdf')) } } catch {}
+        $useShards = ($shardFiles.Count -gt 0)
+        if (-not $useShards -and -not [System.IO.File]::Exists($path)) {
+            try {
+                Write-LauncherLog ('licensedVr: нет файла ' + $path)
+            } catch {}
+            return $res.ToArray()
+        }
+        if ($useShards) {
+            $stamp = [long]0
+            foreach ($sf in $shardFiles) { $t = [System.IO.File]::GetLastWriteTimeUtc($sf).Ticks; if ($t -gt $stamp) { $stamp = $t } }
+        } else { $stamp = [System.IO.File]::GetLastWriteTimeUtc($path).Ticks }
         $c = $script:licVrCache
         if ($null -ne $c -and [long]$c.Stamp -eq [long]$stamp -and (([DateTime]::UtcNow - $c.At).TotalMinutes -lt 10)) { return $c.Ids }
         # Кого читать: appid установленных игр по именам appmanifest_<id>.acf (содержимое манифестов не открывается).
@@ -81554,7 +82497,7 @@ function Get-LicensedVrAppIds {
                 if ($m.Success) { [void]$want.Add([uint32]$m.Groups[1].Value) }
             }
         }
-        if ($want.Count -eq 0) { return $res.ToArray() }
+        if ($want.Count -eq 0) { try { Write-LauncherLog ('licensedVr: нет appmanifest в папках: ' + (@(Get-SteamLibraryFolders) -join '; ')) } catch {}; return $res.ToArray() }
         if (-not ('SteamAppInfoVr' -as [type])) {
             Add-Type -TypeDefinition @'
 using System;
@@ -81566,6 +82509,7 @@ public static class SteamAppInfoVr
 {
     public static string LastInfo = "";
     public static string LastError = "";
+    public static uint Magic = 0;
 
     sealed class Rd { public byte[] D; public int P; public string[] St; }
 
@@ -81582,6 +82526,7 @@ public static class SteamAppInfoVr
         {
             uint magic = br.ReadUInt32();
             if ((magic >> 8) != 0x075644u) { LastError = "magic 0x" + magic.ToString("X8"); return res.ToArray(); }
+            Magic = magic;
             int ver = (int)(magic & 0xFF);
             if (ver < 39) { LastError = "version " + ver; return res.ToArray(); }
             br.ReadUInt32(); // universe
@@ -81616,14 +82561,141 @@ public static class SteamAppInfoVr
                     seen++;
                     fs.Position += hdr;
                     byte[] d = br.ReadBytes((int)(size - (uint)hdr));
-                    try { if (HasOpenVr(d, strings)) res.Add(appid); }
+                    bool hit = false;
+                    try { hit = HasOpenVr(d, strings); }
                     catch (Exception ex) { fail++; if (LastError.Length == 0) LastError = ex.Message; }
+                    // Если разбор дерева не нашёл поле (формат appinfo.vdf мог измениться) или упал - ищем поле по байтам записи.
+                    if (!hit)
+                    {
+                        try { hit = RawHasOpenVr(d, strings); } catch { }
+                    }
+                    if (hit) res.Add(appid);
                 }
                 fs.Position = next;
             }
         }
-        LastInfo = "appinfo: wanted=" + want.Count + " found=" + seen + " parseFail=" + fail + " vr=" + res.Count;
+        LastInfo = "appinfo: magic=0x" + Magic.ToString("X8") + " wanted=" + want.Count + " found=" + seen + " parseFail=" + fail + " vr=" + res.Count;
         return res.ToArray();
+    }
+
+    // Новый формат Steam (2026): папка appcache\appinfo\ с файлами appinfo_NN.vdf. Заголовок 44 байта: magic, universe, номер шарда, число шардов,
+    // число записей, размер таблицы записей, число строк, размер таблицы строк, размер данных, 8 байт хэша. Далее таблица записей
+    // (по 80 байт: appid, смещение, размер), таблица строк и данные. Блок игры: 20 байт sha1 + двоичное дерево с ключами-индексами строк.
+    public static uint[] ReadVrAppIdsShards(string dir, uint[] wanted)
+    {
+        var res = new List<uint>();
+        LastInfo = ""; LastError = "";
+        var want = new HashSet<uint>(wanted);
+        int files = 0, seen = 0, fail = 0, total = 0;
+        foreach (string path in Directory.GetFiles(dir, "appinfo_*.vdf"))
+        {
+            try
+            {
+                byte[] b;
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16))
+                {
+                    b = new byte[fs.Length];
+                    int n = 0;
+                    while (n < b.Length) { int r = fs.Read(b, n, b.Length - n); if (r <= 0) break; n += r; }
+                }
+                if (b.Length < 44) continue;
+                uint magic = BitConverter.ToUInt32(b, 0);
+                if ((magic >> 8) != 0x075644u) { if (LastError.Length == 0) LastError = "magic 0x" + magic.ToString("X8") + " в " + Path.GetFileName(path); continue; }
+                Magic = magic;
+                files++;
+                int cnt = (int)BitConverter.ToUInt32(b, 16);
+                int rt = (int)BitConverter.ToUInt32(b, 20);
+                int sc = (int)BitConverter.ToUInt32(b, 24);
+                int sb = (int)BitConverter.ToUInt32(b, 28);
+                if (cnt <= 0) continue;
+                int rs = rt / cnt;
+                if (rs < 12) { if (LastError.Length == 0) LastError = "размер записи " + rs; continue; }
+                int rec0 = 44, st = rec0 + rt;
+                long data = (long)st + sb;
+                if (data > b.Length) { if (LastError.Length == 0) LastError = "размер таблиц в " + Path.GetFileName(path); continue; }
+                var strings = new string[sc];
+                int p = st;
+                for (int i = 0; i < sc; i++)
+                {
+                    int s0 = p;
+                    while (p < b.Length && b[p] != 0) p++;
+                    strings[i] = Encoding.UTF8.GetString(b, s0, p - s0);
+                    p++;
+                }
+                total += cnt;
+                for (int i = 0; i < cnt; i++)
+                {
+                    int o = rec0 + i * rs;
+                    uint appid = BitConverter.ToUInt32(b, o);
+                    uint off = BitConverter.ToUInt32(b, o + 4);
+                    uint size = BitConverter.ToUInt32(b, o + 8);
+                    if (!want.Contains(appid) || size <= 20) continue;
+                    long start = data + off;
+                    if (start + size > b.Length) continue;
+                    seen++;
+                    byte[] d = new byte[size - 20];
+                    Buffer.BlockCopy(b, (int)start + 20, d, 0, (int)size - 20);
+                    bool hit = false;
+                    try { hit = HasOpenVr(d, strings); }
+                    catch (Exception ex) { fail++; if (LastError.Length == 0) LastError = ex.Message; }
+                    if (!hit) { try { hit = RawHasOpenVr(d, strings); } catch { } }
+                    if (hit) res.Add(appid);
+                }
+            }
+            catch (Exception ex) { fail++; if (LastError.Length == 0) LastError = Path.GetFileName(path) + ": " + ex.Message; }
+        }
+        LastInfo = "appinfo shards: magic=0x" + Magic.ToString("X8") + " files=" + files + " apps=" + total + " wanted=" + want.Count + " found=" + seen + " parseFail=" + fail + " vr=" + res.Count;
+        return res.ToArray();
+    }
+
+    // Поиск поля openvrsupport без разбора вложенности: по индексу ключа в таблице строк (v41+) или по имени ключа (старые версии).
+    // Значение: int32 != 0 или строка, не равная "0" / "false".
+    static bool RawHasOpenVr(byte[] d, string[] st)
+    {
+        if (st != null)
+        {
+            int idx = -1;
+            for (int i = 0; i < st.Length; i++)
+            {
+                if (string.Equals(st[i], "openvrsupport", StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
+            }
+            if (idx < 0) return false;
+            byte[] ib = BitConverter.GetBytes((uint)idx);
+            for (int p = 0; p + 9 <= d.Length; p++)
+            {
+                if (d[p + 1] != ib[0] || d[p + 2] != ib[1] || d[p + 3] != ib[2] || d[p + 4] != ib[3]) continue;
+                if (d[p] == 2)
+                {
+                    if (BitConverter.ToInt32(d, p + 5) != 0) return true;
+                }
+                else if (d[p] == 1)
+                {
+                    int s = p + 5, e = s;
+                    while (e < d.Length && d[e] != 0) e++;
+                    string v = Encoding.UTF8.GetString(d, s, e - s).Trim();
+                    if (v.Length > 0 && v != "0" && !string.Equals(v, "false", StringComparison.OrdinalIgnoreCase)) return true;
+                }
+            }
+            return false;
+        }
+        byte[] nb = Encoding.UTF8.GetBytes("openvrsupport");
+        for (int p = 1; p + nb.Length + 1 < d.Length; p++)
+        {
+            if (d[p - 1] != 1 && d[p - 1] != 2) continue;
+            bool same = true;
+            for (int j = 0; j < nb.Length; j++) { if ((d[p + j] | 0x20) != (nb[j] | 0x20)) { same = false; break; } }
+            if (!same || d[p + nb.Length] != 0) continue;
+            int q = p + nb.Length + 1;
+            if (d[p - 1] == 2) { if (q + 4 <= d.Length && BitConverter.ToInt32(d, q) != 0) return true; }
+            else
+            {
+                int e = q;
+                while (e < d.Length && d[e] != 0) e++;
+                string v = Encoding.UTF8.GetString(d, q, e - q).Trim();
+                if (v.Length > 0 && v != "0" && !string.Equals(v, "false", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+        }
+        return false;
     }
 
     static bool HasOpenVr(byte[] d, string[] st)
@@ -81695,10 +82767,14 @@ public static class SteamAppInfoVr
 }
 '@
         }
-        $ids = [SteamAppInfoVr]::ReadVrAppIds($path, $want.ToArray())
+        if ($useShards) { $ids = [SteamAppInfoVr]::ReadVrAppIdsShards($shardDir, $want.ToArray()) }
+        else { $ids = [SteamAppInfoVr]::ReadVrAppIds($path, $want.ToArray()) }
         foreach ($x in $ids) { [void]$res.Add([string][uint32]$x) }
-        try { Write-LauncherLog ('licensedVr: ' + [SteamAppInfoVr]::LastInfo + $(if ([SteamAppInfoVr]::LastError) { ' error=' + [SteamAppInfoVr]::LastError } else { '' })) } catch {}
-        $script:licVrCache = [PSCustomObject]@{ Stamp = $stamp; At = [DateTime]::UtcNow; Ids = $res.ToArray() }
+        if ([SteamAppInfoVr]::LastError -or $res.Count -eq 0) { try { Write-LauncherLog ('licensedVr: ' + [SteamAppInfoVr]::LastInfo + $(if ([SteamAppInfoVr]::LastError) { ' error=' + [SteamAppInfoVr]::LastError } else { '' })) } catch {} }
+        # Пустой результат при ошибке чтения не кэшируем: метка VR вернётся при следующем обновлении списка без ожидания 10 минут.
+        if ($res.Count -gt 0 -or [string]::IsNullOrEmpty([SteamAppInfoVr]::LastError)) {
+            $script:licVrCache = [PSCustomObject]@{ Stamp = $stamp; At = [DateTime]::UtcNow; Ids = $res.ToArray() }
+        }
     } catch {
         try { Write-LauncherLog ('licensedVr: ' + $_.Exception.Message) } catch {}
     }
@@ -84808,7 +85884,7 @@ function Show-SteamLibraryBrowser {
                     if (-not $map[$vrId].Contains($vrKey)) { [void]$map[$vrId].Add($vrKey) }
                 }
             }
-        } catch {}
+        } catch { try { Write-LauncherLog ('collections: ошибка блока VR: ' + $_.Exception.Message) } catch {} }
         try { Apply-PendingCollOverlay $map $list $nameMap } catch {}
         $script:libCollMap = $map
         $script:libCollList = $list.ToArray()
@@ -89305,7 +90381,7 @@ function Show-SteamLibraryBrowser {
             $itDel.BackColor = [System.Drawing.Color]::FromArgb(22, 28, 36)
             $itDel.ForeColor = $steamUi.Text
             # Корзина: белая, при удержании Shift красная (удаление вместе с папкой игры) - как кнопка «Удалить из библиотеки» окна.
-            Register-TrashMenuItem $itDel
+            Register-TrashMenuItem $itDel $(if ($targets.Count -gt 1) { (T 'lib_ctx_remove_disk_sel' @($targets.Count)) } else { (T 'lib_ctx_remove_disk') })
             $itDel.Tag = [PSCustomObject]@{ Targets = @($targets) }
             $itDel.Add_Click({
                 param($s2, $e2)
@@ -90397,8 +91473,12 @@ function Show-SteamLibraryBrowser {
                     $xcx = $xs.Width / 2.0
                     $xcy = $xs.Height / 2.0
                     $xd = 3.6
+                    # Сглаженные линии GDI+ ложатся на ~0,5 px правее и ниже: сдвигаем на -0,5 px, чтобы крестик стоял по центру кнопки (как плюс рядом).
+                    $xg.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::None
+                    $xg.TranslateTransform(-0.5, -0.5)
                     $xg.DrawLine($xp, ($xcx - $xd), ($xcy - $xd), ($xcx + $xd), ($xcy + $xd))
                     $xg.DrawLine($xp, ($xcx + $xd), ($xcy - $xd), ($xcx - $xd), ($xcy + $xd))
+                    $xg.ResetTransform()
                     $xp.Dispose()
                 } catch {}
             })
@@ -90462,7 +91542,11 @@ function Show-SteamLibraryBrowser {
                         $pcy = [int][Math]::Floor($xs.Height / 2.0)
                         $pcol = $(if ($xs.Tag -eq 'hot') { [System.Drawing.Color]::FromArgb(76, 196, 104) } else { [System.Drawing.Color]::FromArgb(52, 168, 83) })
                         $pb = New-Object System.Drawing.SolidBrush($pcol)
+                        # Сглаженный круг GDI+ ложится на ~0,5 px правее и ниже заданного: сдвигаем на -0,5 px (как в меню у «Создать коллекцию…»), иначе плюс уезжает от центра круга.
+                        $xg.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::None
+                        $xg.TranslateTransform(-0.5, -0.5)
                         $xg.FillEllipse($pb, ($pcx - 6), ($pcy - 6), 12, 12)
+                        $xg.ResetTransform()
                         $pb.Dispose()
                         $xg.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::None
                         $wb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
@@ -104625,6 +105709,36 @@ function Show-FavoritesMenu ([string]$Panel, $Anchor) {
         # Раскладка меню держит пункты уже клиентской области (справа остаётся полоса ~14 px), и подсветка не доходила до края поля.
         # Дорисовываем подсветку выделенного пункта от его правого края до правого края меню (под ползунком прокрутки она, как и раньше, не рисуется).
         $script:favLastSel = $null
+        # Windows перерисовывает при смене выделения только прямоугольники самих пунктов, а правая полоса (куда дорисовывается подсветка)
+        # в них не входит: она обновлялась отдельным отложенным проходом и запаздывала. Теперь любая перерисовка пункта расширяется
+        # на всю ширину меню и выполняется тем же проходом, что и сам пункт.
+        try {
+            if (-not ('SCFavRowInvalidate' -as [type])) {
+                Add-Type -ReferencedAssemblies @('System.Drawing','System.Windows.Forms') -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+public static class SCFavRowInvalidate
+{
+    public static void Attach(ToolStripDropDown dd)
+    {
+        bool busy = false;
+        dd.Invalidated += delegate(object s, InvalidateEventArgs e)
+        {
+            if (busy) return;
+            Rectangle r = e.InvalidRect;
+            int w = dd.ClientSize.Width;
+            if (r.Width <= 0 || r.Width >= w) return;
+            busy = true;
+            try { dd.Invalidate(new Rectangle(0, r.Y, w, r.Height)); }
+            finally { busy = false; }
+        };
+    }
+}
+'@
+            }
+            [SCFavRowInvalidate]::Attach($m)
+        } catch {}
         $m.Add_Paint({
             param($s2, $e2)
             try {
@@ -104642,7 +105756,7 @@ function Show-FavoritesMenu ([string]$Panel, $Anchor) {
                     }
                 }
                 # Полоса справа не входит в область перерисовки пункта: при смене выделения перерисовываем меню целиком один раз.
-                if (-not [object]::ReferenceEquals($sel, $script:favLastSel)) { $script:favLastSel = $sel; $s2.Invalidate() }
+                $script:favLastSel = $sel
             } catch {}
         })
         Enable-MenuFitInWindow $m $Anchor 18 0
@@ -106101,6 +107215,29 @@ function Invoke-MainApplyAll {
     }
 }
 
+# Счётчики на кнопках главного окна ставятся из Paint каждой кнопки, а кнопки перерисовываются по одной в том порядке, в каком Windows
+# до них доходит (Invalidate без Update), поэтому после выбора игр числа появлялись вразнобой: сначала у одних кнопок, через мгновение у других.
+# Теперь, когда счётчики или состояние кнопок поменялись, все кнопки со счётчиками перерисовываются подряд одним проходом (Invalidate + Update),
+# и значки ставятся одновременно. Если ничего не менялось, проход пропускается (функцию вызывают при каждой отметке).
+$script:mainBadgeSigPrev = ''
+function Sync-MainCountBadges {
+    try {
+        $mgN = 0; try { if ($null -ne $script:mainMergeGroupActive) { $mgN = [int]$script:mainMergeGroupActive.Count } } catch {}
+        $spN = 0; try { if ($null -ne $script:mainSplitGroupActive) { $spN = [int]$script:mainSplitGroupActive.Count } } catch {}
+        $btnsB = @($btnMainFrames, $btnMainColl, $btnMoveGame, $btnMainLibs, $btnMainSaves, $btnMainAddGames, $btnMainRemoveLib, $btnMainRomsMode, $btnMainWrappersMode)
+        $stB = New-Object System.Text.StringBuilder
+        foreach ($bb in $btnsB) {
+            try { [void]$stB.Append($(if ($null -ne $bb -and -not $bb.IsDisposed -and $bb.Enabled) { '1' } else { '0' })).Append($(if ($null -ne $bb -and -not $bb.IsDisposed -and $bb.Visible) { '1' } else { '0' })) } catch { [void]$stB.Append('00') }
+        }
+        $sigB = ([string][int]$script:mainFramesSelCount + '|' + [string][int]$script:mainAddableCount + '|' + [string]$mgN + '|' + [string]$spN + '|' + [string][int]$script:removeLibCount + '|' + [string][int]$script:mainModeSelCount + '|' + [string]$script:mainLibsMode + '|' + [string]$script:mainSavesMode + '|' + $stB.ToString())
+        if ($sigB -eq [string]$script:mainBadgeSigPrev) { return }
+        $script:mainBadgeSigPrev = $sigB
+        foreach ($bb in $btnsB) {
+            try { if ($null -ne $bb -and -not $bb.IsDisposed -and $bb.Visible -and $bb.IsHandleCreated) { $bb.Invalidate(); $bb.Update() } } catch {}
+        }
+    } catch {}
+}
+
 function Update-MainLibraryButtonState {
     # Режим действия (апскейлеры / сохранения / коллекции) поменялся - перерисовываем списки, иначе неактивные галочки
     # остаются серыми (или активные - нет) до первого щелчка по панели.
@@ -106466,6 +107603,7 @@ function Update-MainLibraryButtonState {
         try { if (-not $framesShown -and [bool]$btnApplyFrames.Visible) { $btnApplyFrames.Visible = $false } } catch {}
         try { if (-not $removeBtnShown -and [bool]$btnRemoveFromSteam.Visible) { $btnRemoveFromSteam.Visible = $false } } catch {}
         try { if ((& $btnSigOf) -ne $btnSigBefore) { $btnAddToSteam.Invalidate(); $btnSteamLibrary.Invalidate(); $btnSwapEmuMain.Invalidate(); $btnRestartSteam.Invalidate(); $btnApplyColl.Invalidate(); $btnApplyFrames.Invalidate(); $btnRemoveFromSteam.Invalidate() } } catch {}
+        try { Sync-MainCountBadges } catch {}
     } catch {
         try { $btnApplyLibs.Visible = $false; $btnApplySaves.Visible = $false; $btnApplyFrames.Visible = $false; $btnRemoveFromSteam.Visible = $false } catch {}
         try { if ($null -ne $btnMainRemoveLib) { $btnMainRemoveLib.Visible = (-not [bool]$script:romsModeEnabled -and -not [bool]$script:wrappersModeEnabled) } } catch {}
@@ -107105,9 +108243,15 @@ function Test-TrashShiftHeld {
 $script:trashMenuItem = $null
 $script:trashMenuShift = $false
 $script:trashMenuTimer = $null
-function Register-TrashMenuItem ($Item) {
+$script:trashMenuTextN = ''
+$script:trashMenuTextS = ''
+function Register-TrashMenuItem ($Item, [string]$TextShift = '') {
     try {
         $sh = Test-TrashShiftHeld
+        # Текст пункта тоже меняется при Shift ("Удалить с компьютера"): обычный запоминаем, как он есть сейчас.
+        $script:trashMenuTextN = [string]$Item.Text
+        $script:trashMenuTextS = $TextShift
+        if ($sh -and $TextShift) { $Item.Text = $TextShift }
         $ic = Get-PanelCtxMenuIcon $(if ($sh) { 'trashred' } else { 'trash' })
         if ($null -ne $ic) { $Item.Image = $ic; $Item.ImageScaling = [System.Windows.Forms.ToolStripItemImageScaling]::SizeToFit }
         # Одновременно открыто одно контекстное меню, поэтому следим за последним созданным пунктом-корзиной.
@@ -107125,6 +108269,7 @@ function Register-TrashMenuItem ($Item) {
                     $sh2 = Test-TrashShiftHeld
                     if ($sh2 -eq [bool]$script:trashMenuShift) { return }
                     $script:trashMenuShift = $sh2
+                    if ($script:trashMenuTextS) { try { $it.Text = $(if ($sh2) { [string]$script:trashMenuTextS } else { [string]$script:trashMenuTextN }) } catch {} }
                     $ic2 = Get-PanelCtxMenuIcon $(if ($sh2) { 'trashred' } else { 'trash' })
                     if ($null -ne $ic2) { $it.Image = $ic2; try { $ow.Invalidate() } catch {} }
                 } catch {}
@@ -107163,7 +108308,7 @@ function New-PanelCtxMenu {
 
 # Пункт меню: серый, если недоступен. Действие и его данные лежат в Tag, а клик обрабатывает один общий диспетчер
 # (без GetNewClosure: замыкание теряло бы функции и переменные скрипта).
-function Add-PanelCtxItem ($Menu, [string]$Text, [bool]$Enabled, [string]$Action, $Data = $null, [bool]$Bold = $false) {
+function Add-PanelCtxItem ($Menu, [string]$Text, [bool]$Enabled, [string]$Action, $Data = $null, [bool]$Bold = $false, [string]$TextShift = '') {
     $mi = New-Object System.Windows.Forms.ToolStripMenuItem($Text)
     $mi.BackColor = [System.Drawing.Color]::FromArgb(22, 28, 36)
     $mi.Enabled = $Enabled
@@ -107189,7 +108334,7 @@ function Add-PanelCtxItem ($Menu, [string]$Text, [bool]$Enabled, [string]$Action
     }
     if ($iconKind) { Set-PanelCtxItemIcon $mi $iconKind }
     # Корзина «Удалить из библиотеки»: белая, а при удержании Shift красная (удаление с диска).
-    if ($Action -eq 'rmlib') { Register-TrashMenuItem $mi }
+    if ($Action -eq 'rmlib') { Register-TrashMenuItem $mi $TextShift }
     $mi.Add_Click({ param($s2, $e2) try { Invoke-PanelCtxAction $s2.Tag } catch { try { Write-LauncherLog ('panelCtx: ' + $_.Exception.Message) } catch {} } })
     [void]$Menu.Items.Add($mi)
 }
@@ -107208,9 +108353,9 @@ function Add-PanelCtxRemoveLibItem ($Menu, [string]$Name, [string]$Source, [stri
     }
     [void]$Menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
     if ($Multi) {
-        Add-PanelCtxItem $Menu (T 'lib_ctx_remove_lib_sel' @($Count)) $true 'rmlib' $null
+        Add-PanelCtxItem $Menu (T 'lib_ctx_remove_lib_sel' @($Count)) $true 'rmlib' $null $false (T 'lib_ctx_remove_disk_sel' @($Count))
     } else {
-        Add-PanelCtxItem $Menu (T 'lib_ctx_remove_lib') $true 'rmlib' ([PSCustomObject]@{ Name = $Name; Source = $Source; Path = $Path; Entry = $Entry })
+        Add-PanelCtxItem $Menu (T 'lib_ctx_remove_lib') $true 'rmlib' ([PSCustomObject]@{ Name = $Name; Source = $Source; Path = $Path; Entry = $Entry }) $false (T 'lib_ctx_remove_disk')
     }
 }
 
@@ -110130,6 +111275,8 @@ $form.Add_Shown({
         Start-SteamCdnMirrorProbeIfDue
         Write-SgdbTimingLog ('STARTUP Start-SteamCdnMirrorProbeIfDue: ' + $swCdn.ElapsedMilliseconds + ' ms')
     } catch {}
+    # То же для базы путей сохранений (манифест Ludusavi): какое зеркало быстрее, GitHub raw или jsDelivr.
+    try { Start-SaveDbMirrorProbeIfDue } catch {}
     # Открываем библиотеку сразу, как нажатием «Библиотека/Импорт»: пока она строится, видна заставка, файловые панели не показываются.
     Write-StartupMark 'form.Shown: end of handler'
     # Первый простой интерфейса после показа: если он наступает поздно, UI занят работой в фоне (прогрев, сканирование и т.п.).
