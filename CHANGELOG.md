@@ -6,6 +6,31 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.5.0] - 2026-12-21
+
+### Added
+* **Game name, icon and font of Steam in the launcher windows.** The file menu, the unpacking window and the message window of `SCLauncher.exe` show the name and icon of the game from its Steam shortcut instead of *Steam Commander*. The name is drawn in Motiva Sans (installed or taken from the Steam folder), white and larger, with a 32 px icon. If the shortcut is not found, the old title stays.
+* **Launcher windows follow the Steam interface scale.** Window, fonts, buttons, icons and margins use *Interface scale* of Steam (`DesktopUIScale`, 0.5 to 2.0), limited so the window fits the screen height.
+* **Larger launcher windows in Big Picture.** In Big Picture the scale depends on the screen height: 1.5 at 1080p, 3 at 4K.
+* **Column widths in the settings can be changed with the mouse.** The tables of emulators, wrappers, frames and library backups resize the two neighbouring columns together, without a white gap in the header. The widths are saved in `config.ini` and restored.
+* **Faster mirrors for the database of save paths.** The Ludusavi manifest is taken from jsDelivr, its Gcore mirror or GitHub, in the order of a speed test run at start (not more often than every 6 hours). A failed or slow mirror is replaced by the next one. The settings show the downloaded megabytes and the mirror used, and the diagnostics log records the update.
+* **Delete from computer in the context menu.** While Shift is held, the *Remove from library* item changes its text to *Delete from computer*.
+
+### Changed
+* **The frames window opens with *No transparency* when a game has no frames.** Ordinary covers are shown so one can be made into a frame with *Area*. The choice of an own file opens only if the game has no covers at all. Covers that could not be checked are no longer counted as frames.
+* **The dialog of the *Icon* slot opens in the folder of the game exe.**
+* **`SCLauncher.exe` version is 57.** The launcher is rebuilt at the start of the program.
+
+### Fixed
+* **VR games were not marked with the new Steam `appinfo` format.** The data split into `appcache\appinfo\appinfo_*.vdf` files is read, and an empty result after a read error is not cached.
+* **The database update could stay busy for ever.** The *Update* button is released after 4 minutes without an answer.
+* **The shortcut icon was lost in Steam after a change of the exe** (another emulator, a merge of games), though the card still showed it.
+* **The highlight of the favourites menu lagged at the right edge.**
+* **Counters on the buttons of the main window appeared one after another.** They are now redrawn together.
+* **The cross and the plus on the round buttons of the collection menus were off centre.**
+
+---
+
 ## [2.4.9] - 2026-12-20
 
 ### Added
