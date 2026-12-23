@@ -6,6 +6,34 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.5.1] - 2026-12-23
+
+### Added
+* **Launcher windows in the style of Steam.** The file menu of `SCLauncher.exe` looks like the Steam dialog *Select launch option*: the same colours, fonts, switch, check box, list tiles, scroll bar and *Cancel* button. The unpacking and message windows use the style of the Steam *Launching game* window.
+* **Big Picture mode of the launcher windows.** The file menu repeats the Steam launch menu (10 lines with scrolling, the wheel and the gamepad), with the *Select* and *Back* hints, *Always use this option* at the bottom left and the *Don't ask again / Always ask* submenu on the right. The unpacking and error windows have their Big Picture look too.
+* **Gamepad prompts as in Steam.** The button icons are taken from the Steam client and follow the last used input: XInput (coloured buttons), PlayStation, DInput (white buttons), keyboard or mouse.
+* **Steam sounds in Big Picture** for moving, selecting, cancelling, the check box and the game start.
+* **Live clock in the top bar of Big Picture.**
+* **RB / R1 at start shows the file menu again**, like Shift.
+* **Games from Microsoft Store.** The Xbox tab also shows UWP games installed to `WindowsApps`. A game without a poster gets a cover from SteamGridDB or, failing that, from the square picture of the Store.
+* **New Epic Games Launcher.** Installed games of the new launcher (`com.epicgames.eglv2`) are read.
+* **Cover from the launcher tile.** The choice of the vertical cover has the *From library* variant with the launcher badge.
+
+### Changed
+* **Sharp interface with Windows scaling.** The main window is stretched with GDI scaling; captions, buttons, check boxes and column headers in all windows stay sharp.
+* **Big Picture windows follow the Steam *Interface scale* slider** and the Windows scaling, and open on the monitor where Steam is.
+* **Launcher windows open in the centre of the Steam window** outside Big Picture.
+* **The file menu is grouped with Steam on the taskbar** and is minimized together with all windows.
+* **`SCLauncher.exe` has the same version as the program.** The separate number (57) is no longer used.
+
+### Fixed
+* **The D-pad did not move left and right** on DInput gamepads that report it as X / Y axes.
+* **The cover language buttons lost a letter** with Windows scaling.
+* **Blurred versions in the upscaler lists** with Windows scaling.
+* **No message after a failed start of a ROM from an archive**, including RetroArch.
+
+---
+
 ## [2.5.0] - 2026-12-21
 
 ### Added
