@@ -51,6 +51,16 @@ public static class SCSingleInstanceNative
     }
 } catch {}
 
+# Чёткое растягивание при масштабе Windows (GDI scaling): разметка остаётся прежней, текст и линии GDI рисуются в родном
+# разрешении, полоса по краю окна на 150-250% становится заметно слабее. Задаётся до создания первого окна (и заставки).
+# -5 = DPI_AWARENESS_CONTEXT_UNAWARE_GDISCALED (Windows 10 1809+); на старых системах вызов ничего не меняет.
+try {
+    Add-Type -Namespace SC -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);' -ErrorAction Stop
+    [void][SC.Dpi]::SetProcessDpiAwarenessContext([IntPtr](-5))
+} catch {}
+# Надписи, кнопки и галочки всех окон рисуются через GDI: только такой текст остаётся чётким при масштабе Windows.
+try { [System.Windows.Forms.Application]::SetCompatibleTextRenderingDefault($false) } catch {}
+
 # ---------------------------------------------------------------------------
 # Загрузочный экран. Показывается сразу после запуска, пока скрипт собирает окна, компилирует типы и читает
 # библиотеки. Живёт в отдельном потоке со своим циклом сообщений (анимация не зависает, даже когда основной
@@ -6841,7 +6851,9 @@ Set-SplashProgress 0.52
 # Единая версия приложения — используется в заголовке главного окна, в
 # подписи внизу окна настроек и в User-Agent HTTP-запросов. Меняйте только
 # здесь при выпуске новой версии.
-$global:appVersion = "2.5.0"
+# ВАЖНО: НЕ МЕНЯТЬ номер версии без прямой просьбы автора! Это относится к любым правкам,
+# в том числе к правкам, которые делает ИИ-помощник.
+$global:appVersion = "2.5.1"
 $global:appTitle = "Steam Commander"
 # Ссылки на исходный код и поддержку автора (окно «Поддержать» в настройках). Меняйте только здесь.
 $global:appRepoUrl = "https://github.com/Hetfield1985/Steam-Commander"
@@ -7593,6 +7605,7 @@ lib_btn_romlink = 'Объединить в одну игру / разделит�
         preview_meta_date = 'Загружено'
         custom_label = 'Своя'
         custom_label_exe = 'Из EXE'
+        custom_label_lib = 'Из библиотеки'
         custom_label_tip = 'Добавленная вручную из файла'
         icon_exe_tip = 'Взять иконку из EXE в лучшем качестве'
         icon_exe_pick = 'Выберите EXE, из которого взять иконку'
@@ -8693,6 +8706,7 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         preview_meta_date = 'Uploaded'
         custom_label = 'Yours'
         custom_label_exe = 'From EXE'
+        custom_label_lib = 'From library'
         custom_label_tip = 'Added manually from a file'
         icon_exe_tip = 'Take the icon from the EXE in best quality'
         icon_exe_pick = 'Choose the EXE to take the icon from'
@@ -9580,6 +9594,7 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         custom_tile = '添加自定义'
         custom_label = '自定义'
         custom_label_exe = '来自 EXE'
+        custom_label_lib = '来自库'
         custom_label_tip = '手动从文件添加'
         icon_exe_tip = '以最佳画质从 EXE 获取图标'
         icon_exe_pick = '选择要提取图标的 EXE'
@@ -10644,6 +10659,7 @@ frames_underlay = '底图'
         custom_tile = 'Añadir la tuya'
         custom_label = 'Propia'
         custom_label_exe = 'Desde EXE'
+        custom_label_lib = 'De la biblioteca'
         custom_label_tip = 'Añadida manualmente desde un archivo'
         icon_exe_tip = 'Obtener el icono del EXE con la mejor calidad'
         icon_exe_pick = 'Elige el EXE del que tomar el icono'
@@ -11708,6 +11724,7 @@ frames_underlay = 'Fondo de muestra'
         custom_tile = 'Adicionar a sua'
         custom_label = 'Sua'
         custom_label_exe = 'Do EXE'
+        custom_label_lib = 'Da biblioteca'
         custom_label_tip = 'Adicionada manualmente a partir de um arquivo'
         icon_exe_tip = 'Obter o ícone do EXE na melhor qualidade'
         icon_exe_pick = 'Escolha o EXE do qual obter o ícone'
@@ -12772,6 +12789,7 @@ frames_underlay = 'Fundo de amostra'
         custom_tile = 'Eigenes hinzufügen'
         custom_label = 'Eigenes'
         custom_label_exe = 'Aus EXE'
+        custom_label_lib = 'Aus der Bibliothek'
         custom_label_tip = 'Manuell aus einer Datei hinzugefügt'
         icon_exe_tip = 'Symbol aus der EXE in bester Qualität übernehmen'
         icon_exe_pick = 'Wähle die EXE, aus der das Symbol übernommen werden soll'
@@ -19381,6 +19399,7 @@ $picStatusBadge.Visible = $false
 $form.Controls.Add($picStatusBadge)
 
 $labelHeader = New-Object System.Windows.Forms.Label
+$labelHeader.UseCompatibleTextRendering = $false
 $labelHeader.Text = $global:mainHintText
 # Статусная строка живёт прямо над общим прогресс-баром ($progressBarFolder),
 # а не в шапке окна — сюда же выводятся текстовые статусы пакетного
@@ -19442,6 +19461,7 @@ function Set-MainStatusWithBadge ([string]$text, $confident = $null) {
 
 function New-MainPanelHeader($title, $path, $x, $width) {
     $titleLabel = New-Object System.Windows.Forms.Label
+    $titleLabel.UseCompatibleTextRendering = $false
     $titleLabel.Text = $title
     $titleLabel.Location = New-Object System.Drawing.Point($x, 15)
     $titleLabel.Size = New-Object System.Drawing.Size(([int]$width - 50), 24)
@@ -20595,6 +20615,7 @@ $form.Controls.Add($listBoxC)
 # но по центру — крупный текст. Показывается вместо списка, когда папку ещё
 # нужно выбрать; панель при этом никуда не исчезает, просто пустая.
 $lblEmptyC = New-Object System.Windows.Forms.Label
+$lblEmptyC.UseCompatibleTextRendering = $false
 $lblEmptyC.Location = $listBoxC.Location
 $lblEmptyC.Size = $listBoxC.Size
 $lblEmptyC.BorderStyle = [System.Windows.Forms.BorderStyle]::None
@@ -20714,6 +20735,7 @@ $form.Controls.Add($listBoxD)
 
 # Заглушка-подсказка поверх правой панели — тот же приём, что и слева.
 $lblEmptyD = New-Object System.Windows.Forms.Label
+$lblEmptyD.UseCompatibleTextRendering = $false
 $lblEmptyD.Location = $listBoxD.Location
 $lblEmptyD.Size = $listBoxD.Size
 $lblEmptyD.BorderStyle = [System.Windows.Forms.BorderStyle]::None
@@ -21009,6 +21031,7 @@ function New-SortHeaderRow ($x, $y, $source) {
     $labels = @{}
     foreach ($col in $script:sortColumns) {
         $lbl = New-Object System.Windows.Forms.Label
+        $lbl.UseCompatibleTextRendering = $false
         $lbl.Location = New-Object System.Drawing.Point(0, 0)
         $lbl.Size = New-Object System.Drawing.Size([int]$col.Width, 22)
         $lbl.Text = (T $col.TextKey)
@@ -50537,8 +50560,8 @@ function tile(it){
   var row=el('div','row'); card.appendChild(row);
   var l=el('div','l'), c=el('div','c'), r=el('div','r');
   row.appendChild(l); row.appendChild(c); row.appendChild(r);
-  if(it.own&&!it.exe){ var fb=el('span','b'); fb.style.display='flex'; fb.style.alignItems='center'; fb.style.justifyContent='center'; fb.innerHTML=FOLDER; bindTip(fb,T.own); l.appendChild(fb); }
-  if(it.exe){ var xb=el('span','exeb'); xb.innerHTML=EXEI; bindTip(xb,T.exe||'EXE'); l.appendChild(xb); }
+  if(it.own&&(!it.exe||it.tag)){ var fb=el('span','b'); fb.style.display='flex'; fb.style.alignItems='center'; fb.style.justifyContent='center'; if(it.ico){ var li=el('img'); li.src=it.ico; li.width=20; li.height=20; fb.appendChild(li); }else{ fb.innerHTML=FOLDER; } bindTip(fb,it.tag||T.own); l.appendChild(fb); }
+  if(it.exe&&!it.tag){ var xb=el('span','exeb'); xb.innerHTML=EXEI; bindTip(xb,T.exe||'EXE'); l.appendChild(xb); }
   if(it.anim){ var a=el('span','b'); a.innerHTML=ANIM; bindTip(a,T.anim); l.appendChild(a); }
   if(it.note){ var n=el('span','b n'); n.innerHTML=NOTE; bindTip(n,it.note); l.appendChild(n); }
   var eye=el('button','eye'); eye.innerHTML=EYE; bindTip(eye,T.eye);
@@ -51294,6 +51317,19 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
                     foreach ($cf in @(Get-CustomCoverFiles ([string]$customStore.Dir) ([string]$customStore.Slot))) {
                         $ot = & $mkOwn ([string]$cf)
                         if ($null -ne $ot) { [void]$ownList.Add($ot) }
+                    }
+                    if ([string]$customStore.LibCover) {
+                        $lt = & $mkExe ([string]$customStore.LibCover)
+                        if ($null -ne $lt) { $lt | Add-Member -NotePropertyName tag -NotePropertyValue ([string](T 'custom_label_lib')) -Force
+                            try {
+                                $lib = Get-EmbeddedLauncherIconBitmap ([string]$customStore.LibLauncher) 20
+                                if ($null -ne $lib) {
+                                    $lms = New-Object System.IO.MemoryStream
+                                    try { $lib.Save($lms, [System.Drawing.Imaging.ImageFormat]::Png); $lt | Add-Member -NotePropertyName ico -NotePropertyValue ('data:image/png;base64,' + [Convert]::ToBase64String($lms.ToArray())) -Force }
+                                    finally { $lms.Dispose(); $lib.Dispose() }
+                                }
+                            } catch {}
+                            [void]$ownList.Insert(0, $lt) }
                     }
                     # Иконки из EXE идут после своих файлов, перед вариантами SteamGridDB.
                     try {
@@ -52893,7 +52929,7 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
                 $ownBadge.SizeMode=[System.Windows.Forms.PictureBoxSizeMode]::Normal
                 $ownBadge.BackColor=[System.Drawing.Color]::FromArgb(13,20,28)
                 $ownBmp=$null
-                try { $ownBmp=Get-LocalSourceIconBitmap } catch {}
+                try { $ownBmp=$(if ($labelKey -eq 'custom_label_lib') { Get-EmbeddedLauncherIconBitmap ([string]$customStore.LibLauncher) 20 } else { Get-LocalSourceIconBitmap }) } catch {}
                 if ($null -ne $ownBmp) {
                     $ownBadge.Image=$ownBmp
                     $ownBadge.Size=New-Object System.Drawing.Size($ownBmp.Width,$ownBmp.Height)
@@ -52906,7 +52942,7 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
                 $ownBadge.BringToFront()
                 try {
                     if ($null -ne $dialogState.Tip) {
-                        $dialogState.Tip.SetToolTip($ownBadge,(T 'custom_label_tip'))
+                        $dialogState.Tip.SetToolTip($ownBadge,(T $(if ($labelKey -eq 'custom_label_lib') { 'custom_label_lib' } else { 'custom_label_tip' })))
                     }
                 } catch {}
             }
@@ -53058,6 +53094,8 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
         $flow.Controls.Add($pickCard)
         [void]$allCards.Add($pickCard)
         $dialogState.SgdbCount=[int]$allCards.Count
+
+        if([string]$customStore.LibCover){ [void](& $addCustomCard ([string]$customStore.LibCover) $false 'custom_label_lib') }
 
         # Иконки EXE игры в лучшем качестве — автоматически, первыми среди своих плиток
         # (без крестика: это не добавленный вручную файл). Одинаковые иконки не дублируются.
@@ -58697,7 +58735,7 @@ function Set-EditorCoverLanguageButtons($panel, [object[]]$codes, [string]$activ
             $b.Size = New-Object System.Drawing.Size(40,24)
             $b.Margin = New-Object System.Windows.Forms.Padding(2,2,2,2)
             $b.Padding = New-Object System.Windows.Forms.Padding(0)
-            $b.Text = [string]$inf.Short
+            $b.Text = ''
             $b.FlatStyle = 'Flat'
             $b.Font = New-Object System.Drawing.Font('Segoe UI Semibold',8.5)
             $b.Cursor = [System.Windows.Forms.Cursors]::Hand
@@ -58710,6 +58748,9 @@ function Set-EditorCoverLanguageButtons($panel, [object[]]$codes, [string]$activ
             } else {
                 $b.BackColor=$steamUi.Panel; $b.ForeColor=$steamUi.Muted; $b.FlatAppearance.BorderColor=$steamUi.Border
             }
+            # Подпись рисуется без внутренних полей: в узкой кнопке обычная переносила вторую букву (вместо «ZH» было видно «Z»).
+            $b.Tag | Add-Member -NotePropertyName Short -NotePropertyValue ([string]$inf.Short)
+            $b.Add_Paint({ param($s, $e) [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string]$s.Tag.Short, $s.Font, $s.ClientRectangle, $s.ForeColor, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding') })
             [void]$panel.Controls.Add($b)
         }
         $panel.Visible = (@($codes).Count -gt 0)
@@ -67287,7 +67328,8 @@ function Add-UpscalerLibraryControls ($owner, $container) {
                 try {
                     $sf.Trimming = [System.Drawing.StringTrimming]::EllipsisCharacter
                     $sf.FormatFlags = [System.Drawing.StringFormatFlags]::NoWrap
-                    $e.Graphics.DrawString($text, $sender.Font, $textBrush, $textRect, $sf)
+                    $tr = [System.Drawing.Rectangle]::Round($textRect); $tr.X += 2; $tr.Width -= 2
+                    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $text, $sender.Font, $tr, $textBrush.Color, [System.Windows.Forms.TextFormatFlags]'SingleLine, VerticalCenter, EndEllipsis, NoPadding, NoPrefix')
                 } finally { $sf.Dispose() }
             } finally { $bgBrush.Dispose(); $textBrush.Dispose() }
         }.GetNewClosure())
@@ -71849,6 +71891,23 @@ function Prepare-EditorSgdbAlternativesUnified($slot, [string]$title, [string]$s
     } catch { return $false }
 }
 
+# Обложка с плитки вкладки лаунчера для этой карточки: JPEG-копия во временной папке или ''.
+function Get-EditorLibraryTileCover ($State) {
+    try {
+        $nm = [string]$State.LauncherName
+        if (-not $nm) { return '' }
+        $cp = Get-LauncherCoverCachePath $nm
+        if (-not (Test-Path -LiteralPath $cp -PathType Leaf)) { return '' }
+        $out = Join-Path $global:tempCovers 'lib_tile_cover.jpg'
+        $ms = New-Object System.IO.MemoryStream(, [System.IO.File]::ReadAllBytes($cp))
+        try {
+            $img = [System.Drawing.Image]::FromStream($ms)
+            try { $img.Save($out, [System.Drawing.Imaging.ImageFormat]::Jpeg) } finally { $img.Dispose() }
+        } finally { $ms.Dispose() }
+        return $out
+    } catch { return '' }
+}
+
 function Show-EditorAlternativeCover($slot, [string]$title) {
     try {
         $items = @($slot.SgdbItems)
@@ -71897,6 +71956,8 @@ function Show-EditorAlternativeCover($slot, [string]$title) {
                 }
                 if ([string]::IsNullOrWhiteSpace($keySrc) -or $keySrc -eq '|') { $keySrc = 'card|' + [guid]::NewGuid().ToString('N') }
                 $customStore = @{ Dir = (Get-CustomCoverStoreDir (Get-GameCoverKey $keySrc)); Slot = $slotId; AutoExes = @() }
+                # Вертикальная: предлагаем и обложку с плитки библиотеки.
+                if ($slotId -eq '1') { $customStore.LibCover = Get-EditorLibraryTileCover $esx; $customStore.LibLauncher = [string]$esx.LauncherId }
                 # Для иконки автоматически предлагаем иконку(и) EXE этой игры.
                 if ($slotId -eq '5') {
                     $exeList = @()
@@ -73322,6 +73383,79 @@ function New-LauncherSourceObject ($Id, $Name, $Letter, $ColorRgb, $ExeCandidate
     }
 }
 
+# ---------- Новый Epic Games Launcher (0.131+): %LOCALAPPDATA%\com.epicgames.eglv2 ----------
+# installations.jsonl - журнал: по строке на каждое изменение установки, действует последняя строка
+# каждого installationId. Названия и картинки - в cache\prod\catalog-cache.json.
+function Get-EpicNewRoot { return (Join-Path ([string]$env:LOCALAPPDATA) 'com.epicgames.eglv2') }
+
+# JavaScriptSerializer: у ConvertFrom-Json в Windows PowerShell 5.1 предел около 2 МБ.
+function Read-EpicJsonFile ([string]$Path) {
+    Add-Type -AssemblyName System.Web.Extensions
+    $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+    $ser.MaxJsonLength = [int]::MaxValue
+    $ser.RecursionLimit = 200
+    return $ser.DeserializeObject([System.IO.File]::ReadAllText($Path))
+}
+
+# Элементы каталога нового лаунчера: itemId -> элемент (title, keyImages, categories, mainGameItem).
+function Get-EpicNewCatalogItems {
+    $map = @{}
+    try {
+        $f = Join-Path (Get-EpicNewRoot) 'cache\prod\catalog-cache.json'
+        if (Test-Path -LiteralPath $f -PathType Leaf) {
+            $j = Read-EpicJsonFile $f
+            foreach ($v in @($j['items'].Values)) {
+                try { $it = $v['item']; if ($it['id']) { $map[[string]$it['id']] = $it } } catch {}
+            }
+        }
+    } catch { Write-LauncherLog ('epic new catalog error: ' + $_.Exception.Message) }
+    return $map
+}
+
+function Add-EpicNewLauncherGames ($Games, $Seen, $SteamShortcuts) {
+    try {
+        $file = Join-Path (Get-EpicNewRoot) 'installations.jsonl'
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return }
+        # Лаунчер может держать файл открытым на запись.
+        $fs = New-Object System.IO.FileStream($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]'ReadWrite, Delete')
+        try { $text = (New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8)).ReadToEnd() } finally { $fs.Dispose() }
+        $last = [ordered]@{}
+        foreach ($line in ($text -split "`n")) {
+            if (-not $line.Trim()) { continue }
+            try { $j = $line | ConvertFrom-Json } catch { continue }
+            if ($j.installationId) { $last[[string]$j.installationId] = $j }
+        }
+        $catalog = Get-EpicNewCatalogItems
+        foreach ($m in @($last.Values)) {
+            try {
+                if (-not $m.complete -or $m.removed -or $m.deleted -or $m.isFab -or $m.preload -or $m.parentInstallationId) { continue }
+                $dir = ([string]$m.dir).Replace('/', '\').TrimEnd('\')
+                if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+                $name = ''
+                $it = $catalog[[string]$m.itemId]
+                if ($null -ne $it) {
+                    # DLC и движок - не игры.
+                    if ($it['mainGameItem']) { continue }
+                    $cats = @($it['categories'] | ForEach-Object { if ($_) { ([string]$_['path']).ToLowerInvariant() } })
+                    if (($cats -contains 'addons') -or ($cats -contains 'digitalextras') -or ($cats -contains 'engines')) { continue }
+                    $name = [string]$it['title']
+                }
+                if (-not $name) { $name = Split-Path -Leaf $dir }
+                $exe = ''
+                if ([string]$m.launchExecutable) {
+                    $exeTry = Join-Path $dir (([string]$m.launchExecutable).Replace('/', '\').TrimStart('\'))
+                    if (Test-Path -LiteralPath $exeTry -PathType Leaf) { $exe = $exeTry }
+                }
+                $dupKey = (Get-NormalizedGamePathKey $dir)
+                if ($Seen.ContainsKey($dupKey)) { continue }
+                $Seen[$dupKey] = $true
+                [void]$Games.Add((New-LauncherGameEntry 'epic' 'Epic Games' ([string]$m.artifactId) $name $dir $exe $SteamShortcuts ([string]$m.itemId) ([string]$m.namespace)))
+            } catch { Write-LauncherLog ('Epic new install: ' + $_.Exception.Message) }
+        }
+        Write-LauncherLog ('epic new launcher: records=' + $last.Count + ' games=' + $Games.Count)
+    } catch { Write-LauncherLog ('epic new launcher error: ' + $_.Exception.Message) }
+}
+
 function Get-EpicLauncherSource ($SteamShortcuts) {
     $exes = New-Object System.Collections.Generic.List[string]
     foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
@@ -73341,6 +73475,8 @@ function Get-EpicLauncherSource ($SteamShortcuts) {
 
     $games = New-Object System.Collections.Generic.List[object]
     $seen = @{}
+    # Сначала записи нового лаунчера, затем старые манифесты (повторы отсеиваются по папке).
+    Add-EpicNewLauncherGames $games $seen $SteamShortcuts
     $manifestDir = Join-Path ([string]$env:ProgramData) 'Epic\EpicGamesLauncher\Data\Manifests'
     if (Test-Path -LiteralPath $manifestDir -PathType Container) {
         foreach ($f in @(Get-ChildItem -LiteralPath $manifestDir -Filter '*.item' -File -ErrorAction SilentlyContinue)) {
@@ -73376,7 +73512,10 @@ function Get-EpicLauncherSource ($SteamShortcuts) {
 # процесс игры не виден, окно открывается позади. Поэтому в ярлык вместо игры пишется
 # маленький exe в %APPDATA%\Steam Commander\launcher: он открывает ссылку, ждёт процесс
 # из папки игры, выводит его окно вперёд и живёт, пока игра запущена.
-$script:scLauncherVersion = '57'
+# Версия SCLauncher.exe всегда равна версии программы ($global:appVersion): отдельно не повышать.
+# Exe пересобирается при смене версии. Саму версию без прямой просьбы автора НЕ МЕНЯТЬ:
+# после правок кода лаунчера удалите старый SCLauncher.exe, чтобы он собрался заново.
+$script:scLauncherVersion = $global:appVersion
 $script:scLauncherSource = @'
 using System;
 using System.Collections.Generic;
@@ -74502,6 +74641,16 @@ namespace SCLauncherNS
                 }
             }
             catch (Exception ex) { Log("manifests read failed: " + ex.Message); }
+            try
+            {
+                string jl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "com.epicgames.eglv2\\installations.jsonl");
+                foreach (Match m in Regex.Matches(File.ReadAllText(jl), @"""dir""\s*:\s*""((?:[^""\\]|\\.)*)"""))
+                {
+                    string v = m.Groups[1].Value.Replace("\\\\", "\\").Replace("/", "\\").TrimEnd('\\');
+                    if (v.Length > 3) dirs.Add(v + "\\");
+                }
+            }
+            catch (Exception ex) { Log("installations read failed: " + ex.Message); }
             return dirs;
         }
 
@@ -74872,8 +75021,8 @@ namespace SCLauncherNS
             protected override void OnPaint(PaintEventArgs e)
             {
                 Graphics g = e.Graphics;
-                using (SolidBrush track = new SolidBrush(Color.FromArgb(35, 38, 46)))
-                using (SolidBrush fill = new SolidBrush(Color.FromArgb(102, 192, 244)))
+                using (SolidBrush track = new SolidBrush(Color.FromArgb(48, 53, 63)))
+                using (SolidBrush fill = new SolidBrush(Color.FromArgb(26, 159, 255)))
                 {
                     g.FillRectangle(track, 0, 0, Width, Height);
                     if (Value >= 0)
@@ -74893,14 +75042,872 @@ namespace SCLauncherNS
         }
 
         // Общая основа окон лончера с управлением геймпадом: опрос XInput, DirectInput (winmm) и HID (Raw Input: DualSense, DualShock),
-        // определение, какой ввод был последним (клавиатура/мышь, Xbox, PlayStation/DInput), значки кнопок геймпада.
+        // определение, какой ввод был последним (клавиатура/мышь, Xbox, PlayStation, обычный DInput), значки кнопок геймпада.
         // Используют окно выбора файла (PickForm) и окно распаковки (ExtractForm).
+        // Big Picture: общий вид окон распаковки и ошибки - затемнённый экран, всё по центру.
+        // Big Picture: звуки интерфейса Steam, прямо из установленного Steam (steamui\sounds). Нет файла - тишина.
+        static class BigSound
+        {
+            [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
+            static extern bool PlaySound(string file, IntPtr module, uint flags);
+            public const string Move = "deck_ui_misc_10.wav", Launch = "deck_ui_hide_modal.wav", Back = "deck_ui_hide_modal.wav";
+            static string dir;
+
+            // wait - дождаться конца звука (когда окно закрывается и программа может сразу выйти).
+            public static void Play(string name, bool wait)
+            {
+                try
+                {
+                    if (dir == null)
+                    {
+                        string steam = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+                        dir = string.IsNullOrEmpty(steam) ? "" : System.IO.Path.Combine(steam.Replace('/', '\\'), @"steamui\sounds");
+                    }
+                    if (dir.Length == 0) return;
+                    string file = System.IO.Path.Combine(dir, name);
+                    // SND_FILENAME | SND_NODEFAULT, без ожидания ещё SND_ASYNC.
+                    if (System.IO.File.Exists(file)) PlaySound(file, IntPtr.Zero, 0x00020002u | (wait ? 0u : 1u));
+                }
+                catch { }
+            }
+        }
+
+        static class BigLook
+        {
+            public static bool Active { get { return Environment.GetEnvironmentVariable("SteamTenfoot") == "1" || Environment.GetEnvironmentVariable("SteamGamepadUI") == "1"; } }
+            public static float K { get { Rectangle r = Area; return Math.Min(r.Height / 1080f, r.Width / 1920f) * ui; } }
+            static float ui = 1f;   // ползунок «Масштаб интерфейса» Big Picture относительно авторазмера Steam
+
+            // config.vdf, UI/display/Current: ScaleFactor - выбранный масштаб, AutoScaleFactor - тот, что Steam ставит сам.
+            static float ReadUiScale()
+            {
+                try
+                {
+                    string steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+                    if (string.IsNullOrEmpty(steam)) return 1f;
+                    string text = System.IO.File.ReadAllText(System.IO.Path.Combine(steam.Replace('/', '\\'), @"config\config.vdf"));
+                    foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, "\"Current\"\\s*\\{([^{}]*)\\}"))
+                    {
+                        float cur = VdfNumber(m.Groups[1].Value, "ScaleFactor"), auto = VdfNumber(m.Groups[1].Value, "AutoScaleFactor");
+                        if (cur > 0 && auto > 0) return Math.Max(0.5f, Math.Min(2.5f, cur / auto));
+                    }
+                }
+                catch { }
+                return 1f;
+            }
+
+            static float VdfNumber(string block, string key)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(block, "\"" + key + "\"\\s+\"([0-9.]+)\"");
+                float v;
+                return m.Success && float.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : 0f;
+            }
+            public static int P(float v) { return (int)Math.Round(v * K); }
+
+            static Rectangle area;
+            // Монитор, на котором открыт Big Picture (определяется в Init). Пока не определён - основной.
+            public static Rectangle Area { get { return area.IsEmpty ? Screen.PrimaryScreen.Bounds : area; } }
+
+            [DllImport("user32.dll")]
+            static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+            [DllImport("shcore.dll")]
+            static extern int SetProcessDpiAwareness(int value);
+            [DllImport("user32.dll")]
+            static extern bool SetProcessDPIAware();
+            [DllImport("user32.dll")]
+            static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")]
+            static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+
+            delegate bool WinProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")]
+            static extern bool EnumWindows(WinProc cb, IntPtr l);
+            [DllImport("user32.dll")]
+            static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")]
+            static extern bool IsIconic(IntPtr h);
+            [StructLayout(LayoutKind.Sequential)]
+            struct WinRect { public int Left, Top, Right, Bottom; }
+            [DllImport("user32.dll")]
+            static extern bool GetWindowRect(IntPtr h, out WinRect r);
+
+            static Rectangle steamWin;   // окно Steam в обычном режиме; пусто - свёрнуто или не найдено
+
+            // Окно Steam: то, что впереди, иначе самое большое из видимых.
+            static Rectangle FindSteamWindow()
+            {
+                System.Collections.Generic.List<uint> pids = new System.Collections.Generic.List<uint>();
+                foreach (string n in new string[] { "steam", "steamwebhelper" })
+                    foreach (Process p in Process.GetProcessesByName(n)) using (p) pids.Add((uint)p.Id);
+                IntPtr front = GetForegroundWindow();
+                Rectangle best = Rectangle.Empty;
+                long bestSize = 0;
+                EnumWindows(delegate (IntPtr h, IntPtr l)
+                {
+                    uint pid;
+                    GetWindowThreadProcessId(h, out pid);
+                    WinRect r;
+                    if (!pids.Contains(pid) || !IsWindowVisible(h) || IsIconic(h) || !GetWindowRect(h, out r)) return true;
+                    int w = r.Right - r.Left, ht = r.Bottom - r.Top;
+                    if (w < 600 || ht < 400) return true;   // всплывающие уведомления и меню не в счёт
+                    long size = h == front ? long.MaxValue : (long)w * ht;
+                    if (size > bestSize) { bestSize = size; best = new Rectangle(r.Left, r.Top, w, ht); }
+                    return true;
+                }, IntPtr.Zero);
+                return best;
+            }
+
+            // Обычный режим: окно лаунчера встаёт по центру окна Steam, не выходя за край его монитора.
+            public static void Place(Form f)
+            {
+                if (Active || steamWin.IsEmpty) return;
+                Rectangle wa = Screen.FromRectangle(steamWin).WorkingArea;
+                int x = steamWin.X + (steamWin.Width - f.Width) / 2, y = steamWin.Y + (steamWin.Height - f.Height) / 2;
+                f.Location = new Point(Math.Max(wa.Left, Math.Min(x, wa.Right - f.Width)), Math.Max(wa.Top, Math.Min(y, wa.Bottom - f.Height)));
+            }
+
+            // Вызывается в самом начале, до любых обращений к экрану и окнам.
+            public static void Init()
+            {
+                if (!Active)
+                {
+                    try
+                    {
+                        steamWin = FindSteamWindow();
+                        if (!steamWin.IsEmpty) area = Screen.FromRectangle(steamWin).Bounds;
+                    }
+                    catch { }
+                    return;
+                }
+                ui = ReadUiScale();
+                // Масштаб Windows учитываем сами: иначе система растягивает окно (мутно) и отдаёт не те размеры экрана.
+                bool ok = false;
+                try { ok = SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { }   // Windows 10 1703+, отдельно для каждого монитора
+                if (!ok) { try { ok = SetProcessDpiAwareness(2) == 0; } catch { } }     // Windows 8.1
+                if (!ok) { try { SetProcessDPIAware(); } catch { } }
+                try
+                {
+                    // Игру запускают из Big Picture, поэтому обычно впереди окно Steam; иначе ищем его по процессам.
+                    IntPtr h = GetForegroundWindow();
+                    uint pid;
+                    GetWindowThreadProcessId(h, out pid);
+                    string name = "";
+                    try { using (Process p = Process.GetProcessById((int)pid)) name = p.ProcessName.ToLowerInvariant(); } catch { }
+                    if (name != "steam" && name != "steamwebhelper")
+                    {
+                        h = IntPtr.Zero;
+                        foreach (Process p in Process.GetProcessesByName("steamwebhelper"))
+                            using (p) { if (h == IntPtr.Zero) h = p.MainWindowHandle; }
+                    }
+                    if (h != IntPtr.Zero) area = Screen.FromHandle(h).Bounds;
+                }
+                catch { }
+            }
+
+            // Фон: снимок экрана, размытый уменьшением и сильно затемнённый. null - не получилось.
+            public static Bitmap Dim(Rectangle scr)
+            {
+                try
+                {
+                    using (Bitmap shot = new Bitmap(scr.Width, scr.Height))
+                    {
+                        using (Graphics g = Graphics.FromImage(shot)) g.CopyFromScreen(scr.Location, Point.Empty, scr.Size);
+                        using (Bitmap small = new Bitmap(shot, Math.Max(1, scr.Width / 8), Math.Max(1, scr.Height / 8)))
+                        {
+                            Bitmap back = new Bitmap(scr.Width, scr.Height);
+                            using (Graphics g = Graphics.FromImage(back))
+                            {
+                                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                                g.DrawImage(small, new Rectangle(0, 0, scr.Width, scr.Height));
+                                using (SolidBrush dim = new SolidBrush(Color.FromArgb(215, 0, 0, 0))) g.FillRectangle(dim, 0, 0, scr.Width, scr.Height);
+                            }
+                            if (Active) { GrabMenuHint(shot, back, K); KeepSteamBars(shot, back, K); }
+                            return back;
+                        }
+                    }
+                }
+                catch { return null; }
+            }
+
+            // Подсказка «МЕНЮ» внизу слева, как в Steam. Слово берётся со снимка экрана (шрифт и язык как у Steam),
+            // а значок лончер рисует сам по виду ввода, чтобы он менялся на лету.
+            public static Bitmap MenuText;                 // только слово, на прозрачном фоне
+            public static int MenuLeft, MenuGap, MenuTop, MenuCy;
+
+            static void GrabMenuHint(Bitmap shot, Bitmap back, float k)
+            {
+                if (MenuText != null) { MenuText.Dispose(); MenuText = null; }
+                Rectangle r = Rectangle.FromLTRB((int)(30 * k), shot.Height - (int)(52 * k), (int)(215 * k), shot.Height - (int)(4 * k));
+                if (r.Left < 0 || r.Top < 0 || r.Right + (int)(20 * k) >= shot.Width || r.Bottom >= shot.Height) return;
+                // Вокруг подсказки должна быть тёмная полоса; иначе на снимке не Steam, и переносить нечего.
+                for (int x = r.Left; x < r.Right; x += 4)
+                    if (Lum(shot.GetPixel(x, r.Top)) > 60 || Lum(shot.GetPixel(x, r.Bottom)) > 60) return;
+                // Значок - первая группа светлых столбцов, слово - всё после первого широкого просвета.
+                int iconLeft = -1, iconRight = -1, textLeft = -1, textRight = -1, minGap = Math.Max(4, (int)(7 * k));
+                for (int x = r.Left; x < r.Right; x++)
+                {
+                    bool lit = false;
+                    for (int y = r.Top; y < r.Bottom && !lit; y++) lit = Lum(shot.GetPixel(x, y)) > 140;
+                    if (!lit) continue;
+                    if (iconLeft < 0) iconLeft = iconRight = x;
+                    else if (textLeft < 0 && x - iconRight <= minGap) iconRight = x;
+                    else { if (textLeft < 0) textLeft = x; textRight = x; }
+                }
+                if (textLeft < 0) return;
+                int left = Math.Max(r.Left, textLeft - 2), right = Math.Min(r.Right, textRight + 3);
+                Bitmap word = new Bitmap(right - left, r.Height);
+                int first = int.MaxValue, last = -1;
+                for (int y = 0; y < r.Height; y++)
+                    for (int x = 0; x < word.Width; x++)
+                    {
+                        Color c = shot.GetPixel(left + x, r.Top + y);
+                        float a = Math.Max(0f, Math.Min(1f, (Lum(c) - 30) / 210f));
+                        word.SetPixel(x, y, Color.FromArgb((int)(255 * a), 255, 255, 255));
+                        if (a > 0.6f) { first = Math.Min(first, y); last = Math.Max(last, y); }
+                    }
+                if (last < 0) { word.Dispose(); return; }
+                MenuText = word;
+                MenuLeft = iconLeft; MenuGap = textLeft - iconRight - 1 - (textLeft - left);
+                MenuTop = r.Top; MenuCy = r.Top + (first + last + 1) / 2;
+                // Размытый след подсказки закрываем цветом самой полосы.
+                Color bar = back.GetPixel(r.Right + (int)(20 * k), shot.Height - (int)(28 * k));
+                using (Graphics g = Graphics.FromImage(back))
+                using (SolidBrush b = new SolidBrush(bar)) g.FillRectangle(b, r);
+            }
+
+            // Полосы Big Picture (по 56 точек при 1080p), как в окне выбора запуска Steam: сверху чёрная
+            // с белыми значками (без лупы - её в этом режиме нет), снизу сплошная, без размытых кнопок.
+            // На снимке обычно страница игры (под значками арт), поэтому значки вырезаются из фона.
+            static Bitmap header;   // последняя удачно снятая верхняя полоса - на случай снимка без значков
+
+            static void KeepSteamBars(Bitmap shot, Bitmap back, float k)
+            {
+                int h = (int)Math.Round(56 * k);
+                if (h < 8 || h * 2 >= shot.Height || shot.Width < (int)(600 * k)) return;
+                for (int x = 0; x < shot.Width; x += 8)
+                    if (Lum(shot.GetPixel(x, shot.Height - 2)) > 40) return;   // внизу не полоса Steam
+                Bitmap fresh = GrabHeader(shot, h, k);
+                if (fresh != null) { if (header != null) header.Dispose(); header = fresh; headerClock = grabbedClock; headerTime = TimeText(); }
+                using (Graphics g = Graphics.FromImage(back))
+                {
+                    g.FillRectangle(Brushes.Black, 0, 0, shot.Width, h);
+                    ClockAt = Rectangle.Empty;
+                    if (header != null && header.Width <= shot.Width)
+                    {
+                        g.DrawImageUnscaled(header, shot.Width - header.Width, 0);
+                        if (!headerClock.IsEmpty) { ClockAt = headerClock; ClockAt.Offset(shot.Width - header.Width, 0); }
+                    }
+                    using (SolidBrush b = new SolidBrush(shot.GetPixel(shot.Width - 4, shot.Height - 4)))
+                        g.FillRectangle(b, 0, shot.Height - h, shot.Width, h);
+                }
+            }
+
+            // Значки, часы и аватар из правого верхнего угла на чёрном фоне. null - значков на снимке нет.
+            // Со снимка берутся только белые пятна высотой со значок, стоящие в одном ряду с аватаром:
+            // значки Steam белые, а всё остальное под ними - арт игры, в полосу он не попадает.
+            static Bitmap GrabHeader(Bitmap shot, int h, float k)
+            {
+                int w = (int)(520 * k), x0 = shot.Width - w;
+                int avL = w - (int)Math.Round(73 * k), avR = w - (int)Math.Round(21 * k);
+                int avT = (int)Math.Round(5 * k), avB = (int)Math.Round(52 * k);
+                int bandT = (int)Math.Round(11 * k), bandB = (int)Math.Round(45 * k);
+                bool[,] white = new bool[avL, h], seen = new bool[avL, h], keep = new bool[avL, h];
+                for (int x = 0; x < avL; x++)
+                    for (int y = 0; y < h; y++)
+                    {
+                        Color c = shot.GetPixel(x0 + x, y);
+                        int min = Math.Min(c.R, Math.Min(c.G, c.B)), max = Math.Max(c.R, Math.Max(c.G, c.B));
+                        white[x, y] = min >= 215 && max - min <= 20;
+                    }
+                // Связные белые пятна. Выходящее за ряд значков или слишком крупное - это арт.
+                var parts = new List<KeyValuePair<Rectangle, List<Point>>>();
+                for (int sx = 0; sx < avL; sx++)
+                    for (int sy = 0; sy < h; sy++)
+                    {
+                        if (!white[sx, sy] || seen[sx, sy]) continue;
+                        var pts = new List<Point>();
+                        var todo = new Stack<Point>();
+                        todo.Push(new Point(sx, sy)); seen[sx, sy] = true;
+                        int l = sx, r = sx, t = sy, btm = sy;
+                        while (todo.Count > 0)
+                        {
+                            Point q = todo.Pop(); pts.Add(q);
+                            l = Math.Min(l, q.X); r = Math.Max(r, q.X); t = Math.Min(t, q.Y); btm = Math.Max(btm, q.Y);
+                            for (int dx = -1; dx <= 1; dx++)
+                                for (int dy = -1; dy <= 1; dy++)
+                                {
+                                    int nx = q.X + dx, ny = q.Y + dy;
+                                    if (nx < 0 || ny < 0 || nx >= avL || ny >= h || seen[nx, ny] || !white[nx, ny]) continue;
+                                    seen[nx, ny] = true; todo.Push(new Point(nx, ny));
+                                }
+                        }
+                        if (t < bandT || btm > bandB || r - l > 34 * k || pts.Count < 4) continue;
+                        parts.Add(new KeyValuePair<Rectangle, List<Point>>(Rectangle.FromLTRB(l, t, r + 1, btm + 1), pts));
+                    }
+                // Идём от аватара влево, пока просветы не больше, чем между значками Steam.
+                parts.Sort(delegate (KeyValuePair<Rectangle, List<Point>> a, KeyValuePair<Rectangle, List<Point>> b) { return b.Key.Right.CompareTo(a.Key.Right); });
+                int edge = avL, found = 0;
+                foreach (var part in parts)
+                {
+                    if (edge - part.Key.Right > 42 * k) break;
+                    edge = Math.Min(edge, part.Key.Left); found++;
+                    foreach (Point q in part.Value) keep[q.X, q.Y] = true;
+                }
+                if (found == 0) return null;
+                // Часы - первая от аватара группа близко стоящих знаков.
+                Rectangle time = parts[0].Key;
+                for (int i = 1; i < found && parts[i].Key.Right >= time.Left - 12 * k; i++) time = Rectangle.Union(time, parts[i].Key);
+                grabbedClock = time.Width > 30 * k ? time : Rectangle.Empty;
+                Bitmap res = new Bitmap(w, h);
+                using (Graphics g = Graphics.FromImage(res)) g.Clear(Color.Black);
+                bool[] column = new bool[avL];
+                for (int x = 0; x < avL; x++)
+                    for (int y = 0; y < h; y++)
+                    {
+                        // Сам значок и сглаженная кромка в один пиксель вокруг него.
+                        bool near = false;
+                        for (int dx = -1; dx <= 1 && !near; dx++)
+                            for (int dy = -1; dy <= 1 && !near; dy++)
+                                near = x + dx >= 0 && y + dy >= 0 && x + dx < avL && y + dy < h && keep[x + dx, y + dy];
+                        if (!near) continue;
+                        int v = keep[x, y] ? 255 : Clamp((Lum(shot.GetPixel(x0 + x, y)) - 110) * 255f / 125f);
+                        res.SetPixel(x, y, Color.FromArgb(v, v, v));
+                        if (keep[x, y]) column[x] = true;
+                    }
+                for (int x = avL; x < avR; x++)
+                    for (int y = avT; y < avB; y++) res.SetPixel(x, y, shot.GetPixel(x0 + x, y));
+                // Лупы в этом режиме нет: стираем значок, похожий на неё.
+                int left = -1, right = -1, gap = Math.Max(4, (int)Math.Round(12 * k));
+                for (int x = 0; x <= avL; x++)
+                {
+                    if (x < avL && column[x]) { if (left < 0) left = x; right = x; continue; }
+                    if (left < 0 || (x < avL && x - right <= gap)) continue;
+                    if (IsMagnifier(res, left, right))
+                        using (Graphics g = Graphics.FromImage(res)) g.FillRectangle(Brushes.Black, left - 2, 0, right - left + 5, h);
+                    left = -1;
+                }
+                return res;
+            }
+
+            // Лупа: квадратный значок с пустым кругом слева сверху и ручкой в правом нижнем углу.
+            static bool IsMagnifier(Bitmap b, int left, int right)
+            {
+                int top = -1, bottom = -1;
+                for (int y = 0; y < b.Height; y++)
+                    for (int x = left; x <= right; x++)
+                        if (Lum(b.GetPixel(x, y)) > 140) { if (top < 0) top = y; bottom = y; break; }
+                int w = right - left + 1, h = bottom - top + 1;
+                if (top < 0 || w < 8 || Math.Abs(w - h) > w / 6 + 1) return false;
+                Func<float, float, bool> lit = delegate (float fx, float fy) { return Lum(b.GetPixel(left + (int)(fx * (w - 1)), top + (int)(fy * (h - 1)))) > 110; };
+                for (float fy = 0.3f; fy <= 0.51f; fy += 0.1f)
+                    for (float fx = 0.3f; fx <= 0.51f; fx += 0.1f)
+                        if (lit(fx, fy)) return false;
+                return (lit(0.92f, 0.92f) || lit(0.85f, 0.85f)) && !lit(0.97f, 0.03f) && !lit(0.03f, 0.97f);
+            }
+
+            static int Clamp(float v) { return v < 0 ? 0 : (v > 255 ? 255 : (int)v); }
+
+            static int Lum(Color c) { return (c.R * 299 + c.G * 587 + c.B * 114) / 1000; }
+
+            public static void Background(Graphics g, Bitmap back)
+            {
+                if (back != null) { g.DrawImageUnscaled(back, 0, 0); DrawClock(g); }
+                else g.Clear(Color.FromArgb(14, 16, 20));
+            }
+
+            // Живые часы. Пока минута та же, что на снимке, остаются пиксели самого Steam; потом время
+            // складывается из вшитых знаков Steam (от 0 до 9 и двоеточие). Они сняты при высоте цифр
+            // 16 точек (1080p), для других размеров масштабируются. 12-часовой формат с AM/PM не меняется.
+            static Rectangle grabbedClock, headerClock;
+            public static Rectangle ClockAt;
+            static string headerTime;
+
+            public static string TimeText()
+            {
+                var fmt = System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat;
+                return DateTime.Now.ToString(fmt.ShortTimePattern.Contains("H") ? "H:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            static readonly string[] builtInGlyphs = {
+                "iVBORw0KGgoAAAANSUhEUgAAAA8AAAASCAYAAACEnoQPAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAADpSURBVDhPrZMxCoQwEEVzAvEEXkQsRCxFPIA3sLSwsBIRsbax9gBiaWkpWHqfyLig+ZPAIrsDH2T+f0wiEyGEkD8IG0EQSFM5jsNBhNd15QxU13VmeBxHCE7TJIuikNu2QT9NU4Qty4KA7/swoSxL8AEehuE2aBI72iW1oih6YLXyPNdA0rIsd4auaIRd19VAUlVVkHsFZ1kGuf/DnudpIKmua8gZ4dc/rO/729j3XQP5gDiOH9i2bTBpv1WwaRrwFe/zwddznudrPY/jgH6SJDpM+vYw2raFE2lPMgxDzlzT6Wo8q8FvdAKCaV1H4hgT5gAAAABJRU5ErkJggg==",
+                "iVBORw0KGgoAAAANSUhEUgAAAAwAAAASCAYAAABvqT8MAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAABtSURBVDhPY2BgYPhPIkYV0NPT+48MrK2tsWuQk5NDUQgDWDVcuXIFXR0cYNWAD2DV0NbW9n/9+vVwQYIa0PFw02Bra4suj18D7W3AqsHZ2fl/RUUFGIMiERmsXLkSLF5UVITQQCyA2kaGBlIwAE4zxsOGAcIQAAAAAElFTkSuQmCC",
+                "iVBORw0KGgoAAAANSUhEUgAAAA4AAAASCAYAAABrXO8xAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAC6SURBVDhPvdIxCoQwEAXQnMAihUcQb2CVwkpylWAdUqdOHcgJRKwll8idsmQFcWZ017XYDx8MztOIYYyx/LDbhZQyX0UphdEG74bAGON+M4SQjTHZWgtQybqudKt1XeMnvjtNE8AEXpVz/mfovd9RSuke7PsevK1t2++w6zqAtNZ4hqJxHAEqazxDoHMOoGEYMKCw/OBjqqrCwxTinAziUlSOWzl2Z22aZoNCCOw+Zp7nZ3BZFviNv/YFL0EQdvyG0qoAAAAASUVORK5CYII=",
+                "iVBORw0KGgoAAAANSUhEUgAAAA4AAAASCAYAAABrXO8xAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAADkSURBVDhPnZItDoUwEIR7gGpOQLgCColAcAAEnhCCRiIIEklCKlGcAYnCES60ZHmv0C0/aZhkBGW+ZjZbxhiDjz4/0jSFJ0VRdAVd19Vzt1qWhYKccxJo2xaKooCmacg5qixLWjUMQ3AcR6+zexxHAhPwzVmWHdA8z+YghqXiOL4Hbdve50N3XXcAqL7v1SwFh2EgYam6rvUmZqAUru4W1G1ZFqzrSmAjUFpVkiTfwDzPT1AIcQlLB0FAQM/zfiA+MVX41HAdVVWRcxTO+7+QwTRN+v9HKU3OSm+r8H1fH+E6k4k3aIAhSm86awMAAAAASUVORK5CYII=",
+                "iVBORw0KGgoAAAANSUhEUgAAAA8AAAASCAYAAACEnoQPAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAACnSURBVDhPrZFNCgMhDIVdex+XLsTriAsX4n1ciHgGryDeyOKAwZ9pR9s+eCAv+SCJCCFUfvASDLbWliYhxFxfgWbGGIBHMMZ4AI/gO23BKSUAYoz7sNYamuu7AltwfyDn3JVtwf2Bcs7QsAX36hse4TpiE+d8aJBSvocJIVA80QVTSud8SzC2UqoYY27dq/55zbrVhgMs9t4DXPef6ivwNziE8D38yS87syjBA4OUzgAAAABJRU5ErkJggg==",
+                "iVBORw0KGgoAAAANSUhEUgAAAA0AAAASCAYAAACAa1QyAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAACxSURBVDhPrZK9DYQgGEAZgsKaEAtWYAZCQc0GFsTKmlBQsYaDWDgWF9RD/rzzLr7kNfA980UFAAD/h8DfhVL6YGSM8dM0VSqlrtdr7N/ywWgYhs1GUEdXCCF+jwKc8zPSWscLxlh8Yt/3WRSI0Se7rssijPH3KJhyfOB6qDQFQrhHhJBq8O08z1l0nLd/I+dcdh6QUu7ROI7lXRNrbboB8Aghv65rObexLEu18q0XUfoCntMadQum2YsAAAAASUVORK5CYII=",
+                "iVBORw0KGgoAAAANSUhEUgAAAA4AAAASCAYAAABrXO8xAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAADlSURBVDhPnZIxDkVAEIb3BOIILqIQcQClwg1EpVCLQqUSnSgUolSrlE41srzdtzM73nt5X/I3v/lkdhFCCPgzVgHzPAPHNE28mCQJnWVBYhAE9Dm0bQtlWULf97rL8xyLJsMwWOszERBFERKZIS7iOrSiqio68BS8pu/7EMcx6hSe5z2L3yiK4rO4rut1o/JmKY7j8CJzHvS867pbPI5Dl1mWWZKMXFGxLMst1nWty23bLInOaNF1XV1KwjC0RJM0TW9RxvyWEnU54ziiXvJy3m/d953OWBjzeCX6+ymapqHrY/HXnKwXVYVEPJ81AAAAAElFTkSuQmCC",
+                "iVBORw0KGgoAAAANSUhEUgAAAA4AAAASCAYAAABrXO8xAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAB8SURBVDhPnc8xCgAhDATA/MvCwnf4CwvLFGLtjz0O4Ui8RKMLW4VxEQCgXxb6aZxzd9B7P2AIoeec1bbWGIwxDrhrKYXB74+70qSUbFBZ20MaRLTBxdoa0kxrOqy1MjjfVUgjrMnQsCZDmveR+S5C49of0izWODxY4/CkD1Cv4xDvjRD2AAAAAElFTkSuQmCC",
+                "iVBORw0KGgoAAAANSUhEUgAAAA4AAAASCAYAAABrXO8xAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAADtSURBVDhPnZKxCYYwEIUzgJUzWLmAU4h1CitbB7AUsbaXIGItlmJh4QriQpEzJubOCD//g9fcu++8JDLGmPzTuDDPs3SpbVs3yDmnvU4FQYBBqqZpZFEUsus6Gj1gmqauANnW/VUm4zhGAYUo6Pu+e9VxHBG0bRvK77oKPc9D4Zesgc/kr6fQGobhDe77jprg3eBWp2lCdegzYFmWKLS30LaVZZkCj+MwxSRJXhC4qirTA1tcoK0vsK5r07OuqwLppVCIDoejXWAYhigA6V+u73sa6WFqYp7nNHcqiiIMai/LQnsvCSHo+u/z/OITAiNxfpB72BYAAAAASUVORK5CYII=",
+                "iVBORw0KGgoAAAANSUhEUgAAAA8AAAASCAYAAACEnoQPAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAADiSURBVDhPpZKxCYUwFEVTOYCFpbiFU1hZu4BYilikEjexEAsHELEQK8Gd8nkBY96NgvgP3CbvnpgEhRBC/RG+sG2buiMMQxQvOc9z7Dt0XefKcRxjTzVNo6SUuKyqquLycRxm2Pc97q4FGybb+L7vyNhJkuReRunMMAymY92dy23bOmIQBKwzjuMll2XJhvu+q7qu9aM9YWTKuq44f4SuwGRKmqbY00RRxE7H7vwm0zQZOcuy97LneUYkrJlbxtjQCRz5ZJ5n/dKUZVmYSMDGQhffgCcyX6Zf7omiKFDi8pf8AFVQaxKJesIHAAAAAElFTkSuQmCC",
+                "iVBORw0KGgoAAAANSUhEUgAAAAYAAAASCAYAAAB4i6/FAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAABBSURBVChTY2BgYPiPA2MI0ETC1tb2PwwUFRUhJFauXAmXAAHCOnBgDAH6Stjb28Odm5OTg5DA6UFkHSUlJfjtAADdTqGV9FOG5gAAAABJRU5ErkJggg==" };
+
+            static void DrawClock(Graphics g)
+            {
+                if (ClockAt.IsEmpty) return;
+                string now = TimeText();
+                if (now == headerTime) return;
+                var glyphs = new List<Bitmap>();
+                try
+                {
+                    foreach (char c in now)
+                    {
+                        if (c < '0' || c > ':') return;
+                        using (var ms = new System.IO.MemoryStream(Convert.FromBase64String(builtInGlyphs[c - '0'])))
+                        using (var img = new Bitmap(ms)) glyphs.Add(new Bitmap(img));
+                    }
+                    // У каждого знака по краям поле в одну точку, правый край цифр встаёт на место снятых.
+                    float f = ClockAt.Height / 16f, width = 0;
+                    foreach (Bitmap b in glyphs) width += b.Width * f;
+                    float x = ClockAt.Right + f - width;
+                    float clear = Math.Min(x, ClockAt.X - 1);
+                    var state = g.Save();
+                    g.FillRectangle(Brushes.Black, clear, ClockAt.Y - 1, ClockAt.Right + 1 - clear, ClockAt.Height + 2);
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                    foreach (Bitmap b in glyphs)
+                    {
+                        g.DrawImage(b, new RectangleF(x, ClockAt.Y - f, b.Width * f, b.Height * f));
+                        x += b.Width * f;
+                    }
+                    g.Restore(state);
+                }
+                catch { }
+                finally { foreach (Bitmap b in glyphs) b.Dispose(); }
+            }
+
+            public static Font Px(float size)
+            {
+                string fam = "Segoe UI";
+                try { foreach (FontFamily ff in FontFamily.Families) { if (ff.Name == "Motiva Sans") { fam = "Motiva Sans"; break; } } } catch { }
+                return new Font(fam, size * K, GraphicsUnit.Pixel);
+            }
+
+            public static void Text(Graphics g, string text, float size, Color color, Rectangle r, TextFormatFlags flags)
+            {
+                using (Font f = Px(size)) TextRenderer.DrawText(g, text, f, r, color, flags | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            }
+
+            // Окно на весь экран поверх всего.
+            public static void Fill(Form f)
+            {
+                f.StartPosition = FormStartPosition.Manual;
+                f.Bounds = BigLook.Area;
+                f.BackColor = Color.Black;
+            }
+        }
+
+        // Big Picture: меню выбора как у самого Steam - затемнённый экран, название по центру и список строк.
+        class BigPickForm : PadForm
+        {
+            public bool Accepted;
+            public int ChosenIndex = -1;
+            public bool Remember;
+            readonly List<string> names = new List<string>();
+            readonly bool showRem;
+            readonly string cancelText, okHint, backHint;
+            readonly float k;
+            Bitmap back;
+            int sel, top, rowW;
+            bool armed;
+            ushort lastBtn;
+            int lastDir, holdTicks;
+            Point lastMouse;
+            readonly int Visible_ = 10;   // сколько строк помещается при текущем масштабе, не больше 10
+            System.Windows.Forms.Timer tm;
+            Font titleFont, rowFont;
+
+            [DllImport("user32.dll")]
+            static extern bool SetForegroundWindow(IntPtr h);
+
+            int Count { get { return names.Count + 1; } }
+            // Меню справа, как в Steam: subSel = -1 - закрыто, 0 - «Больше не спрашивать», 1 - «Спрашивать каждый раз».
+            int subSel = -1, titleIdx;
+            readonly string[] subText;
+            int CancelIdx { get { return Count - 1; } }
+            int Shown_ { get { return Math.Min(Visible_, names.Count); } }
+            int P(float v) { return (int)Math.Round(v * k); }
+
+            protected override void OnHandleCreated(EventArgs e)
+            {
+                base.OnHandleCreated(e);
+                try { RegisterRawPads(); } catch { }
+            }
+
+            public BigPickForm(string title, List<RomPicker.Item> items, int def, string lang, bool showRem, bool preRem)
+            {
+                int li = 1;
+                switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; }
+                subText = new string[][] {
+                    new string[] { "Больше не спрашивать", "Спрашивать каждый раз" },
+                    new string[] { "Don't ask again", "Always ask" },
+                    new string[] { "不再询问", "每次询问" },
+                    new string[] { "No volver a preguntar", "Preguntar siempre" },
+                    new string[] { "Não perguntar novamente", "Perguntar sempre" },
+                    new string[] { "Nicht mehr fragen", "Jedes Mal fragen" } }[li];
+                cancelText = new string[] { "Отмена", "Cancel", "取消", "Cancelar", "Cancelar", "Abbrechen" }[li];
+                okHint = new string[] { "ВЫБРАТЬ", "SELECT", "选择", "SELECCIONAR", "SELECIONAR", "AUSWÄHLEN" }[li];
+                backHint = new string[] { "НАЗАД", "BACK", "返回", "ATRÁS", "VOLTAR", "ZURÜCK" }[li];
+                foreach (RomPicker.Item it in items) names.Add(it.Text);
+                this.showRem = showRem;
+                Remember = preRem;
+                sel = (def >= 0 && def < names.Count) ? def : 0;
+                k = BigLook.K;
+                Visible_ = Math.Max(1, Math.Min(10, (BigLook.Area.Height - P(250)) / Math.Max(1, P(69)) - 1));
+                Keep();
+
+                Rectangle scr = BigLook.Area;
+                back = BigLook.Dim(scr);
+
+                string fam = "Segoe UI";
+                try { foreach (FontFamily ff in FontFamily.Families) { if (ff.Name == "Motiva Sans") { fam = "Motiva Sans"; break; } } } catch { }
+                titleFont = new Font(fam, 26f * k, GraphicsUnit.Pixel);
+                rowFont = new Font(fam, 23f * k, GraphicsUnit.Pixel);
+                // Ширина меню как в Steam: по самой длинной строке.
+                int longest = TextRenderer.MeasureText(cancelText, rowFont, new Size(P(2000), P(69)), TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
+                                foreach (string t in names) longest = Math.Max(longest, TextRenderer.MeasureText(t, rowFont, new Size(P(2000), P(69)), TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width);
+                rowW = Math.Max(P(398), Math.Min(P(716), longest + P(62)));
+
+                Text = ScCard.Title;
+                FormBorderStyle = FormBorderStyle.None;
+                StartPosition = FormStartPosition.Manual;
+                Bounds = scr;
+                TopMost = true;
+                BackColor = Color.Black;
+                DoubleBuffered = true;
+                ScCard.SetWindowIcon(this);
+                lastMouse = Cursor.Position;
+
+                Shown += delegate (object s, EventArgs e) { try { TopMost = true; Activate(); SetForegroundWindow(Handle); } catch { } };
+                tm = new System.Windows.Forms.Timer();
+                tm.Interval = 50;
+                tm.Tick += delegate (object s, EventArgs e)
+                {
+                    if (Program.StopRequested) { tm.Stop(); Close(); return; }
+                    try { PadTick(); } catch { }
+                };
+                tm.Start();
+                FormClosed += delegate (object s, FormClosedEventArgs e) { tm.Stop(); if (back != null) back.Dispose(); back = null; };
+            }
+
+            // Прокрутка списка файлов, чтобы выбранный был виден.
+            void Keep()
+            {
+                if (sel >= names.Count) return;
+                if (sel < top) top = sel;
+                if (sel >= top + Shown_) top = sel - Shown_ + 1;
+            }
+
+            void Step(int d)
+            {
+                if (subSel >= 0) { SubStep(d > 0 ? 1 : 0); return; }
+                int was = sel;
+                sel = Math.Max(0, Math.Min(Count - 1, sel + d));
+                if (sel != was) BigSound.Play(BigSound.Move, false);
+                Keep();
+                Invalidate();
+            }
+
+            void Activate_(int i)
+            {
+                if (i == CancelIdx) { Close(); return; }
+                // Сначала меню справа (если выбор можно запомнить), запуск - уже из него.
+                if (showRem) { sel = i; subSel = 0; Invalidate(); return; }
+                Launch(i);
+            }
+
+            void Launch(int i)
+            {
+                ChosenIndex = i;
+                Accepted = true;
+                BigSound.Play(BigSound.Launch, false);
+                Close();
+            }
+
+            void SubStep(int j)
+            {
+                if (j == subSel) return;
+                subSel = j;
+                BigSound.Play(BigSound.Move, false);
+                Invalidate();
+            }
+
+            void SubAccept()
+            {
+                Remember = subSel == 0;
+                Launch(sel);
+            }
+
+            // B / Esc: из меню справа - назад к списку, из списка - закрыть окно.
+            void Back()
+            {
+                if (subSel < 0) { Close(); return; }
+                subSel = -1;
+                Invalidate();
+            }
+
+            // Как в Steam: справа от списка на постоянной высоте экрана (верх 504 px при 1080p), какая бы строка ни была выбрана.
+            Rectangle SubRect(int j)
+            {
+                Rectangle first = RowRect(top);
+                return new Rectangle(Math.Min(first.Right, ClientSize.Width - P(398)), ClientSize.Height / 2 - P(36) + j * P(68), P(398), P(68 + j));
+            }
+
+            // Отмена любым способом: прячем окно и даём звуку доиграть.
+            protected override void OnFormClosing(FormClosingEventArgs e)
+            {
+                base.OnFormClosing(e);
+                if (!e.Cancel && !Accepted && !Program.StopRequested) { Hide(); BigSound.Play(BigSound.Back, true); }
+            }
+
+            Rectangle RowRect(int i)
+            {
+                int w = rowW, h = P(69);
+                int total = (Shown_ + 1) * h + P(3);
+                int x = (ClientSize.Width - w) / 2;
+                int y = (ClientSize.Height - total) / 2 + P(5);
+                if (i == CancelIdx) return new Rectangle(x, y + Shown_ * h + P(3), w, h);
+                if (i < top || i >= top + Shown_) return Rectangle.Empty;
+                return new Rectangle(x, y + (i - top) * h, w, h);
+            }
+
+            int HitTest(Point p)
+            {
+                for (int i = 0; i < Count; i++) if (RowRect(i).Contains(p)) return i;
+                return -1;
+            }
+
+            protected override void OnMouseMove(MouseEventArgs e)
+            {
+                base.OnMouseMove(e);
+                if (Cursor.Position == lastMouse) return;
+                lastMouse = Cursor.Position;
+                if (subSel >= 0)
+                {
+                    for (int j = 0; j < 2; j++) if (SubRect(j).Contains(e.Location)) SubStep(j);
+                    return;
+                }
+                int i = HitTest(e.Location);
+                if (i >= 0 && i != sel) { sel = i; BigSound.Play(BigSound.Move, false); Invalidate(); }
+            }
+
+            protected override void OnMouseClick(MouseEventArgs e)
+            {
+                base.OnMouseClick(e);
+                if (subSel >= 0 && e.Button == MouseButtons.Left)
+                {
+                    for (int j = 0; j < 2; j++) if (SubRect(j).Contains(e.Location)) { subSel = j; SubAccept(); return; }
+                    // Щелчок мимо меню закрывает его.
+                    Back();
+                    return;
+                }
+                int i = HitTest(e.Location);
+                if (e.Button == MouseButtons.Left && i >= 0) Activate_(i);
+            }
+
+            protected override void OnMouseWheel(MouseEventArgs e)
+            {
+                base.OnMouseWheel(e);
+                if (subSel >= 0) return;
+                int max = names.Count - Shown_;
+                if (max <= 0) { Step(e.Delta > 0 ? -1 : 1); return; }
+                // Колесо двигает сам список, а выделение остаётся под курсором: тогда движение мыши ничего не откатывает.
+                top = Math.Max(0, Math.Min(max, top + (e.Delta > 0 ? -3 : 3)));
+                int i = HitTest(e.Location);
+                if (i >= 0) sel = i;
+                else if (sel < names.Count) sel = Math.Max(top, Math.Min(top + Shown_ - 1, sel));
+                lastMouse = Cursor.Position;
+                Invalidate();
+            }
+
+            protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+            {
+                PadLog("key " + keyData + " -> keyboard icons");
+                SetPadLost(false);
+                SetPadKind(0);
+                if (keyData == Keys.Up) { Step(-1); return true; }
+                if (keyData == Keys.Down) { Step(1); return true; }
+                if (keyData == Keys.Enter) { if (subSel >= 0) SubAccept(); else Activate_(sel); return true; }
+                if (keyData == Keys.Right && subSel < 0 && showRem && sel < names.Count) { Activate_(sel); return true; }
+                if (keyData == Keys.Left && subSel >= 0) { Back(); return true; }
+                if (keyData == Keys.Escape) { Back(); return true; }
+                return base.ProcessCmdKey(ref msg, keyData);
+            }
+
+            protected override void OnPadKindChanged(int kind) { Invalidate(); }
+
+            void PadTick()
+            {
+                PadMouseCheck();
+                ushort b = ReadPad();
+                // Кнопка, которой запустили игру, ещё может быть нажата: ждём, пока всё отпустят.
+                if (!armed) { if (b == 0) armed = true; lastBtn = b; return; }
+                ushort pressed = (ushort)(b & ~lastBtn);
+                lastBtn = b;
+                int dir = 0;
+                if ((b & 0x0001) != 0) dir = -1; else if ((b & 0x0002) != 0) dir = 1;
+                if (dir != 0)
+                {
+                    if (dir != lastDir) { holdTicks = 0; Step(dir); }
+                    else { holdTicks++; if (holdTicks >= 8 && (holdTicks - 8) % 3 == 0) Step(dir); }
+                }
+                else holdTicks = 0;
+                lastDir = dir;
+                // Вправо - войти в меню справа, влево - выйти, как в Steam. По диагонали не срабатывает.
+                if (dir == 0)
+                {
+                    if ((pressed & 0x0008) != 0 && subSel < 0 && showRem && sel < names.Count) Activate_(sel);
+                    else if ((pressed & 0x0004) != 0 && subSel >= 0) Back();
+                }
+                if ((pressed & 0x0100) != 0) Step(-Visible_);
+                if ((pressed & 0x0200) != 0) Step(Visible_);
+                if ((pressed & 0x1000) != 0 || (pressed & 0x0010) != 0) { if (subSel >= 0) SubAccept(); else Activate_(sel); return; }
+                if ((pressed & 0x2000) != 0 || (pressed & 0x0020) != 0) Back();
+            }
+
+            protected override void OnPaintBackground(PaintEventArgs e)
+            {
+                if (back != null) BigLook.Background(e.Graphics, back);
+                else e.Graphics.Clear(Color.FromArgb(14, 16, 20));
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                TextFormatFlags tf = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+                Rectangle first = RowRect(top);
+                // Заголовок, как в Steam, - название выделенной строки.
+                if (sel < names.Count) titleIdx = sel;
+                string head = names.Count > 0 ? names[titleIdx] : ScCard.Title;
+                TextRenderer.DrawText(g, head, titleFont, new Rectangle(P(40), first.Y - P(60), ClientSize.Width - P(80), P(48)), Color.FromArgb(220, 222, 223), tf | TextFormatFlags.HorizontalCenter);
+                for (int i = 0; i < Count; i++)
+                {
+                    Rectangle r = RowRect(i);
+                    if (r.IsEmpty) continue;
+                    bool on = i == sel;
+                    using (SolidBrush bg = new SolidBrush(on ? Color.White : Color.FromArgb(35, 38, 46))) g.FillRectangle(bg, r);
+                    Color fg = on ? Color.FromArgb(35, 38, 46) : Color.FromArgb(184, 188, 191);
+                    string text = i == CancelIdx ? cancelText : names[i];
+                    TextRenderer.DrawText(g, text, rowFont, new Rectangle(r.X + P(20), r.Y, r.Width - P(60), r.Height), fg, tf);
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    if (i < names.Count)
+                    {
+                        using (Pen cp = new Pen(Color.FromArgb(139, 146, 152), 2f * k))
+                        {
+                            float x = r.Right - P(21), y = r.Y + r.Height / 2f - P(1);
+                            g.DrawLines(cp, new PointF[] { new PointF(x, y - P(7)), new PointF(x + P(7), y), new PointF(x, y + P(7)) });
+                        }
+                    }
+                }
+                // Тонкая полоса прокрутки, когда файлы не помещаются.
+                if (names.Count > Shown_)
+                {
+                    int trackH = Shown_ * P(69), x = first.Right + P(8);
+                    using (SolidBrush tb = new SolidBrush(Color.FromArgb(35, 38, 46))) g.FillRectangle(tb, x, first.Y, P(6), trackH);
+                    using (SolidBrush th = new SolidBrush(Color.FromArgb(139, 146, 152))) g.FillRectangle(th, x, first.Y + trackH * top / names.Count, P(6), trackH * Shown_ / names.Count);
+                }
+                if (subSel >= 0)
+                {
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                    for (int j = 0; j < 2; j++)
+                    {
+                        Rectangle r = SubRect(j);
+                        using (SolidBrush bg = new SolidBrush(j == subSel ? Color.White : Color.FromArgb(35, 38, 46))) g.FillRectangle(bg, r);
+                        TextRenderer.DrawText(g, subText[j], rowFont, new Rectangle(r.X + P(20), r.Y, r.Width - P(30), r.Height), j == subSel ? Color.FromArgb(35, 38, 46) : Color.FromArgb(184, 188, 191), tf);
+                    }
+                }
+                // Нижние подсказки справа, точно поверх таких же подсказок Steam.
+                int right = ClientSize.Width - P(42.5f), cy = ClientSize.Height - P(28.5f);
+                // Закрываем размытый след подсказок на снимке экрана цветом самой полосы.
+                if (back != null)
+                {
+                    int left = right - HintMaxWidth("Esc", backHint) - P(25) - HintMaxWidth("Enter", okHint) - P(12);
+                    using (SolidBrush b = new SolidBrush(back.GetPixel(ClientSize.Width - P(10), cy)))
+                        g.FillRectangle(b, Rectangle.FromLTRB(left, cy - P(24), ClientSize.Width - P(20), cy + P(24)));
+                }
+                right = DrawBigHint(g, right, cy, padKind, 1, "Esc", backHint);
+                DrawBigHint(g, right - HintGap(padKind), cy, padKind, 0, "Enter", okHint);
+                DrawMenuHint(g, padLost ? 4 : padKind);
+            }
+        }
+
         class PadForm : Form
         {
-            // Какой ввод был последним: 0 - клавиатура/мышь, 1 - Xbox (A / B / X), 2 - PlayStation (Крест / Круг / Квадрат).
+            System.Windows.Forms.Timer clockTm;
+            string clockShown;
+
+            protected override void OnShown(EventArgs e)
+            {
+                base.OnShown(e);
+                if (!BigLook.Active || BigLook.ClockAt.IsEmpty) return;
+                clockShown = BigLook.TimeText();
+                clockTm = new System.Windows.Forms.Timer();
+                clockTm.Interval = 1000;
+                clockTm.Tick += delegate (object s, EventArgs a)
+                {
+                    string now = BigLook.TimeText();
+                    if (now == clockShown) return;
+                    clockShown = now;
+                    Rectangle r = BigLook.ClockAt;
+                    r.Inflate(r.Width / 2, 4);
+                    Invalidate(r);
+                };
+                clockTm.Start();
+                FormClosed += delegate (object s, FormClosedEventArgs a) { clockTm.Stop(); clockTm.Dispose(); };
+            }
+
+            protected override void OnLoad(EventArgs e)
+            {
+                base.OnLoad(e);
+                try { BigLook.Place(this); } catch { }
+                // Полностью непрозрачное окно на весь экран перестаёт перерисовывать Steam под ним, и после закрытия
+                // на миг видна старая минута. С альфой чуть меньше 255 окно не считается перекрывающим.
+                if (BigLook.Active) Opacity = 254.0 / 255.0;
+                // Big Picture: значки нужного вида видны сразу, до первого нажатия.
+                if (BigLook.Active) SetPadKind(StartPadKind());
+                shownTick = Environment.TickCount; shown = true;
+            }
+
+            bool shown; int shownTick;
+            static int lastPadKind = -1;   // вид ввода в предыдущем окне этого запуска, -1 - окон ещё не было
+
+            // Запустили с клавиатуры или мышью в этом запуске - клавиши, иначе при подключённом геймпаде его значки.
+            // По времени последнего ввода Windows это определить нельзя: при запуске с геймпада оно тоже свежее.
+            // Нажатие клавиши или движение мыши сразу переключает на клавиатурные подсказки.
+            static int StartPadKind()
+            {
+                if (lastPadKind == 0) return 0;
+                int kind = ConnectedPadKind();
+                if (kind == 0) return 0;
+                if (lastPadKind > 0) return lastPadKind;
+                PadLog("start: connected kind=" + kind);
+                return kind;
+            }
+
+            // Какой ввод был последним: 0 - клавиатура/мышь, 1 - Xbox / XInput (цветные A / B / X), 2 - PlayStation (Крест / Круг / Квадрат), 3 - DInput (белые A / B / X).
             protected int padKind;
             protected int xiMode;
             int prevXiNote, prevSonyNote, prevOtherNote;
+            // Геймпад отключили (или переключают XInput / DInput): Steam в это время показывает у «МЕНЮ» кнопку STEAM.
+            protected bool padLost;
+            bool padWasThere;
+            int padCheckTick;
+
+            void CheckPadPresence()
+            {
+                if (unchecked(Environment.TickCount - padCheckTick) < 500) return;
+                padCheckTick = Environment.TickCount;
+                bool there = XInputConnected() || HidPadKind() != 0;
+                if (padWasThere && !there) SetPadLost(true);
+                else if (there && padLost) { SetPadLost(false); SetPadKind(ConnectedPadKind()); }
+                padWasThere = there;
+            }
+
+            protected void SetPadLost(bool lost)
+            {
+                if (lost == padLost) return;
+                padLost = lost;
+                try { OnPadKindChanged(padKind); } catch { }
+            }
             Point lastCurPos; bool curInit;
 
             [StructLayout(LayoutKind.Sequential)]
@@ -74918,10 +75925,11 @@ namespace SCLauncherNS
                 public IntPtr Prep; public bool Skip; public bool Ok;
                 public bool HasHat; public int HatMin, HatMax;
                 public bool HasY; public int YMin, YMax;
+                public bool HasX; public int XMin, XMax;
                 public int State;
                 public string Name = ""; public int Vid, Pid; public int Logged;
             }
-            // Диагностика геймпада: ВЫКЛЮЧЕНА (PadLogOn = false). Если включить: пишется в общий журнал программы SteamCommander_diagnostics.log (папка данных программы, на уровень выше папки launcher); не больше 400 строк за запуск окна.
+            // Диагностика геймпада выключена. Если включить, пишется в общий журнал программы SteamCommander_diagnostics.log (папка данных программы, на уровень выше папки
             static bool PadLogOn = false;
             static int padLogCount;
             protected static void PadLog(string s)
@@ -74955,6 +75963,7 @@ namespace SCLauncherNS
 
             protected void RegisterRawPads()
             {
+                if (!BigLook.Active) return;   // в обычном режиме геймпад не используется, как у окон самого Steam
                 RawInputDev[] d = new RawInputDev[2];
                 d[0].UsagePage = 1; d[0].Usage = 4; d[0].Flags = 0x100 | 0x2000; d[0].Target = Handle; // джойстик, INPUTSINK | DEVNOTIFY
                 d[1].UsagePage = 1; d[1].Usage = 5; d[1].Flags = 0x100 | 0x2000; d[1].Target = Handle; // геймпад
@@ -75030,6 +76039,7 @@ namespace SCLauncherNS
                             int mx = BitConverter.ToInt32(caps, o + 44);
                             if (lo <= 0x39 && 0x39 <= hi && !dv.HasHat) { dv.HasHat = true; dv.HatMin = mn; dv.HatMax = mx; }
                             if (lo <= 0x31 && 0x31 <= hi && !dv.HasY) { dv.HasY = true; dv.YMin = mn; dv.YMax = mx; }
+                            if (lo <= 0x30 && 0x30 <= hi && !dv.HasX) { dv.HasX = true; dv.XMin = mn; dv.XMax = mx; }
                         }
                     }
                 }
@@ -75054,6 +76064,7 @@ namespace SCLauncherNS
                 int hat = b0 & 0x0F;
                 if (hat == 7 || hat == 0 || hat == 1) st |= 0x0001;
                 else if (hat >= 3 && hat <= 5) st |= 0x0002;
+                if (hat == 6) st |= 0x0004; else if (hat == 2) st |= 0x0008;
                 if ((b0 & 0x20) != 0) st |= 0x1000;   // Крест
                 if ((b0 & 0x40) != 0) st |= 0x2000;   // Круг
                 if ((b0 & 0x10) != 0) st |= 0x4000;   // Квадрат
@@ -75061,7 +76072,8 @@ namespace SCLauncherNS
                 if ((b1 & 0x02) != 0) st |= 0x0200;   // R1
                 if ((b1 & 0x10) != 0) st |= 0x0020;   // Create / Share
                 if ((b1 & 0x20) != 0) st |= 0x0010;   // Options
-                int yv = r[ly];
+                int yv = r[ly], xv = r[ly - 1];
+                if (xv < 40) st |= 0x0004; else if (xv > 216) st |= 0x0008;
                 if (yv < 64) st |= 0x0001; else if (yv > 192) st |= 0x0002;
                 return true;
             }
@@ -75116,14 +76128,20 @@ namespace SCLauncherNS
                         {
                             int idx = (int)(iv - dv.HatMin);
                             int cntPos = dv.HatMax - dv.HatMin + 1;
-                            if (cntPos >= 8) { if (idx == 7 || idx == 0 || idx == 1) st |= 0x0001; else if (idx >= 3 && idx <= 5) st |= 0x0002; }
-                            else if (cntPos == 4) { if (idx == 0) st |= 0x0001; else if (idx == 2) st |= 0x0002; }
+                            if (cntPos >= 8) { if (idx == 7 || idx == 0 || idx == 1) st |= 0x0001; else if (idx >= 3 && idx <= 5) st |= 0x0002; if (idx == 6) st |= 0x0004; else if (idx == 2) st |= 0x0008; }
+                            else if (cntPos == 4) { if (idx == 0) st |= 0x0001; else if (idx == 2) st |= 0x0002; else if (idx == 3) st |= 0x0004; else if (idx == 1) st |= 0x0008; }
                         }
                     }
                     if (dv.HasY && dv.YMin >= 0 && dv.YMax > dv.YMin && HidP_GetUsageValue(0, 1, 0, 0x31, out v, dv.Prep, rep, (uint)repSize) == 0x00110000)
                     {
                         double rel = (double)(v - (uint)dv.YMin) / (double)(dv.YMax - dv.YMin);
                         if (rel < 0.25) st |= 0x0001; else if (rel > 0.75) st |= 0x0002;
+                    }
+                    // Ось X: у части DInput-геймпадов (Retro-Bit, VID 0079) крестовина идёт осями X/Y, без «шляпки».
+                    if (dv.HasX && dv.XMin >= 0 && dv.XMax > dv.XMin && HidP_GetUsageValue(0, 1, 0, 0x30, out v, dv.Prep, rep, (uint)repSize) == 0x00110000)
+                    {
+                        double rel = (double)(v - (uint)dv.XMin) / (double)(dv.XMax - dv.XMin);
+                        if (rel < 0.2) st |= 0x0004; else if (rel > 0.8) st |= 0x0008;
                     }
                     dv.State = st;
                     dv.Ok = true;
@@ -75179,7 +76197,7 @@ namespace SCLauncherNS
                 if (rawAny)
                 {
                     NoteInput(2, rawSony, ref prevSonyNote);
-                    NoteInput(1, rawOther, ref prevOtherNote);
+                    NoteInput(3, rawOther, ref prevOtherNote);
                     return (ushort)rawBtn;
                 }
                 if (diBroken) return 0;
@@ -75208,12 +76226,14 @@ namespace SCLauncherNS
                         {
                             if (pov >= 31500 || pov <= 4500) buttons |= 0x0001;      // вверх
                             else if (pov >= 13500 && pov <= 22500) buttons |= 0x0002; // вниз
+                            if (pov == 27000) buttons |= 0x0004; else if (pov == 9000) buttons |= 0x0008; // влево / вправо
                         }
                         if (ji.dwYpos < 16000) buttons |= 0x0001; else if (ji.dwYpos > 49000) buttons |= 0x0002; // левый стик
+                        if (ji.dwXpos < 10000) buttons |= 0x0004; else if (ji.dwXpos > 55000) buttons |= 0x0008;
                     }
                 }
                 catch { diBroken = true; return 0; }
-                NoteInput(1, buttons, ref prevOtherNote);
+                NoteInput(3, buttons, ref prevOtherNote);
                 return (ushort)buttons;
             }
 
@@ -75221,9 +76241,12 @@ namespace SCLauncherNS
             // Если XInput-геймпада нет, опрашиваются геймпады DirectInput.
             protected ushort ReadPad()
             {
+                if (!BigLook.Active) return 0;
+                CheckPadPresence();
                 if (xiMode < 0) return ReadDirectInputPad();
                 int buttons = 0;
                 bool anyXi = false;
+                int xiKind = 1;
                 for (uint u = 0; u < 4; u++)
                 {
                     XiState st = new XiState();
@@ -75241,56 +76264,406 @@ namespace SCLauncherNS
                     catch { xiMode = -1; return ReadDirectInputPad(); }
                     if (r != 0) continue;
                     anyXi = true;
+                    if (st.Pad.Buttons != 0 || Math.Abs((int)st.Pad.LY) > 16000 || Math.Abs((int)st.Pad.LX) > 22000) xiKind = SlotKind((int)u);
                     buttons |= st.Pad.Buttons;
                     if (st.Pad.LY > 16000) buttons |= 0x0001; else if (st.Pad.LY < -16000) buttons |= 0x0002;
+                    if (st.Pad.LX < -22000) buttons |= 0x0004; else if (st.Pad.LX > 22000) buttons |= 0x0008;
                 }
                 if (!anyXi) return ReadDirectInputPad();
-                NoteInput(1, buttons, ref prevXiNote);
+                NoteInput(xiKind, buttons, ref prevXiNote);
                 // Рядом с XInput-геймпадом могут быть и другие (DualSense / DualShock): добавляем их состояние.
                 bool rawAny; int rawSony, rawOther;
                 buttons |= ReadRawPads(true, out rawAny, out rawSony, out rawOther);
                 NoteInput(2, rawSony, ref prevSonyNote);
-                NoteInput(1, rawOther, ref prevOtherNote);
+                NoteInput(3, rawOther, ref prevOtherNote);
                 return (ushort)buttons;
+            }
+
+            // Зажат ли RB / R1 в момент запуска (геймпадный аналог Shift). Окна ещё нет, поэтому создаётся
+            // скрытое: оно нужно для Raw Input (DualSense / DualShock). Опрос не дольше 250 мс.
+            public static bool IsRbHeld()
+            {
+                try
+                {
+                    using (PadForm f = new PadForm())
+                    {
+                        IntPtr h = f.Handle;
+                        try { f.RegisterRawPads(); } catch { }
+                        System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+                        do
+                        {
+                            Application.DoEvents();
+                            if ((f.ReadPad() & 0x0200) != 0) return true;
+                            System.Threading.Thread.Sleep(15);
+                        }
+                        while (sw.ElapsedMilliseconds < 250);
+                    }
+                }
+                catch (Exception ex) { PadLog("IsRbHeld: " + ex.Message); }
+                return false;
             }
 
             protected int RawPadCount { get { return rawPads.Count; } }
 
             // Значок кнопки геймпада в кружке. kind: 1 - Xbox (буква), 2 - PlayStation (символ).
             // btn: 0 - подтвердить (A / Крест), 1 - отмена (B / Круг), 2 - запомнить (X / Квадрат).
+            [DllImport("user32.dll")]
+            static extern uint GetRawInputDeviceList([In, Out] RawDevItem[] list, ref uint count, uint size);
+            [StructLayout(LayoutKind.Sequential)]
+            struct RawDevItem { public IntPtr Device; public uint Type; }
+
+            // Steam Input подменяет геймпад виртуальным XInput, а настоящий тип пишет в файл из переменной SteamVirtualGamepadInfo
+            // (так же его читает SDL). Секция [slot N] - номер XInput, внутри VID= и type=.
+            static Dictionary<int, int> steamSlots;
+            static int steamSlotsTick;
+            static Dictionary<int, int> SteamSlots()
+            {
+                if (steamSlots != null && unchecked(Environment.TickCount - steamSlotsTick) < 3000) return steamSlots;
+                steamSlotsTick = Environment.TickCount;
+                steamSlots = new Dictionary<int, int>();
+                try
+                {
+                    string file = Environment.GetEnvironmentVariable("SteamVirtualGamepadInfo");
+                    if (string.IsNullOrEmpty(file) || !File.Exists(file)) return steamSlots;
+                    int slot = -1;
+                    string vid = "", type = "";
+                    foreach (string raw in File.ReadAllLines(file))
+                    {
+                        string line = raw.Trim().ToLowerInvariant();
+                        if (line.StartsWith("[slot ") && line.EndsWith("]"))
+                        {
+                            if (!int.TryParse(line.Substring(6, line.Length - 7), out slot)) slot = -1;
+                            vid = ""; type = "";
+                        }
+                        else if (line.StartsWith("vid=")) vid = line.Substring(4);
+                        else if (line.StartsWith("type=")) type = line.Substring(5);
+                        else continue;
+                        if (slot < 0) continue;
+                        if (vid == "0x054c" || vid == "0x54c" || type.StartsWith("ps")) steamSlots[slot] = 2;
+                        else if (type.StartsWith("xbox") || (type.Length == 0 && (vid.Length == 0 || vid == "0x045e" || vid == "0x45e"))) steamSlots[slot] = 1;
+                        else steamSlots[slot] = 3;
+                    }
+                }
+                catch (Exception ex) { PadLog("SteamSlots: " + ex.Message); }
+                return steamSlots;
+            }
+
+            static int SlotKind(int slot)
+            {
+                int k;
+                return SteamSlots().TryGetValue(slot, out k) ? k : 1;
+            }
+
+            // Какие значки показать до первого нажатия: 0 - геймпада нет, 1 - Xbox / XInput, 2 - PlayStation, 3 - DInput.
+            // Сначала сведения Steam (первый по номеру геймпад), затем список HID-устройств Windows.
+            static int ConnectedPadKind()
+            {
+                int first = int.MaxValue, kind = 0;
+                foreach (KeyValuePair<int, int> kv in SteamSlots())
+                    if (kv.Key < first) { first = kv.Key; kind = kv.Value; }
+                if (kind != 0) return kind;
+                kind = HidPadKind();
+                // XInput-геймпад тоже виден в списке HID, поэтому проверяется отдельно.
+                if (kind == 2) return 2;
+                return XInputConnected() ? 1 : kind;
+            }
+
+            // Геймпады в списке HID-устройств Windows: 0 - нет, 2 - PlayStation, 3 - прочий.
+            static int HidPadKind()
+            {
+                int kind = 0;
+                try
+                {
+                    uint n = 0, item = (uint)Marshal.SizeOf(typeof(RawDevItem));
+                    GetRawInputDeviceList(null, ref n, item);
+                    RawDevItem[] list = new RawDevItem[n];
+                    uint got = GetRawInputDeviceList(list, ref n, item);
+                    IntPtr info = Marshal.AllocHGlobal(32);
+                    try
+                    {
+                        for (int i = 0; got != uint.MaxValue && i < got; i++)
+                        {
+                            if (list[i].Type != 2) continue;   // только HID
+                            uint size = 32;
+                            Marshal.WriteInt32(info, 32);
+                            if ((int)GetRawInputDeviceInfo(list[i].Device, 0x2000000b, info, ref size) <= 0) continue;
+                            int usage = Marshal.ReadInt32(info, 20);   // usUsagePage + usUsage
+                            if (usage != 0x00040001 && usage != 0x00050001) continue;
+                            if (Marshal.ReadInt32(info, 8) == 0x054C) return 2;
+                            kind = 3;
+                        }
+                    }
+                    finally { Marshal.FreeHGlobal(info); }
+                }
+                catch (Exception ex) { PadLog("HidPadKind: " + ex.Message); }
+                return kind;
+            }
+
+            static bool XInputConnected()
+            {
+                for (uint u = 0; u < 4; u++)
+                {
+                    XiState st;
+                    try
+                    {
+                        try { if (XiGet14(u, out st) == 0) return true; }
+                        catch (DllNotFoundException) { if (XiGet910(u, out st) == 0) return true; }
+                    }
+                    catch { return false; }
+                }
+                return false;
+            }
+
+            // Подпись подсказки контуром: Arial Bold 18 px при 1080p, как у Steam (замерено по снимку экрана).
+            protected static System.Drawing.Drawing2D.GraphicsPath HintPath(string text)
+            {
+                string family = "Arial";
+                foreach (char c in text) if (c > 0x2E7F) family = "Microsoft YaHei";
+                System.Drawing.Drawing2D.GraphicsPath gp = new System.Drawing.Drawing2D.GraphicsPath();
+                using (FontFamily ff = new FontFamily(family))
+                    gp.AddString(text, ff, (int)FontStyle.Bold, 18f * BigLook.K, new PointF(0, 0), StringFormat.GenericTypographic);
+                return gp;
+            }
+
+            // Подпись на клавише: Segoe UI Bold 17 px при 1080p, как у Steam.
+            static System.Drawing.Drawing2D.GraphicsPath KeyPath(string text)
+            {
+                System.Drawing.Drawing2D.GraphicsPath gp = new System.Drawing.Drawing2D.GraphicsPath();
+                using (FontFamily ff = new FontFamily("Segoe UI"))
+                    gp.AddString(text, ff, (int)FontStyle.Bold, 17f * BigLook.K, new PointF(0, 0), StringFormat.GenericTypographic);
+                return gp;
+            }
+
+            // Ширина белой клавиши (когда последним был ввод с клавиатуры).
+            protected static int KeyWidth(string key)
+            {
+                using (System.Drawing.Drawing2D.GraphicsPath gp = KeyPath(key))
+                    return (int)Math.Round(gp.GetBounds().Width) + BigLook.P(25);
+            }
+
+            // Расстояние между соседними подсказками.
+            protected static int HintGap(int kind) { return BigLook.P(kind == 0 ? 24f : (kind == 2 ? 24.5f : 25f)); }
+
+            // Наибольшая ширина подсказки при любом виде значка: ею закрывается след подсказки Steam на снимке экрана.
+            protected static int HintMaxWidth(string key, string text)
+            {
+                using (System.Drawing.Drawing2D.GraphicsPath gp = HintPath(text))
+                    return (int)Math.Ceiling(gp.GetBounds().Width) + BigLook.P(14) + Math.Max(BigLook.P(36), KeyWidth(key));
+            }
+
+            // Рисует «значок ПОДПИСЬ» от правого края right с центром по высоте cy, возвращает левую границу.
+            protected static int DrawBigHint(Graphics g, int right, int cy, int kind, int btn, string key, string text)
+            {
+                System.Drawing.Drawing2D.SmoothingMode old = g.SmoothingMode;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                float x;
+                using (System.Drawing.Drawing2D.GraphicsPath gp = HintPath(text))
+                using (System.Drawing.Drawing2D.GraphicsPath cap = HintPath(text.Substring(0, 1)))
+                using (System.Drawing.Drawing2D.Matrix mx = new System.Drawing.Drawing2D.Matrix())
+                {
+                    RectangleF b = gp.GetBounds(), c = cap.GetBounds();
+                    x = right - b.Width;
+                    // По высоте выравниваем по первой букве, чтобы хвост «Д» не поднимал строку.
+                    mx.Translate(x - b.X, cy - (c.Y + c.Height / 2f));
+                    gp.Transform(mx);
+                    g.FillPath(Brushes.White, gp);
+                }
+                // Размеры сняты со скриншотов Steam: Xbox и DInput 32 px, PlayStation 35.5 px, клавиша 34 px (из них 3 px - нижняя кромка).
+                int left = (int)Math.Round(x) - BigLook.P(kind == 0 ? 12f : (kind == 2 ? 12.5f : 13.5f));
+                if (kind != 0)
+                {
+                    int size = BigLook.P(kind == 2 ? 35.5f : 32f);
+                    left -= size;
+                    // d на 1 больше: сам круг рисуется диаметром d - 1.
+                    DrawPadGlyph(g, kind, btn, left, cy - size / 2, size + 1);
+                }
+                else
+                {
+                    left -= KeyWidth(key);
+                    DrawKey(g, key, left, cy);
+                }
+                g.SmoothingMode = old;
+                return left;
+            }
+
+            static void DrawKey(Graphics g, string key, int left, int cy)
+            {
+                int kw = KeyWidth(key);
+                int top = cy - BigLook.P(17), face = BigLook.P(31), full = BigLook.P(34), r = Math.Max(2, BigLook.P(3));
+                using (SolidBrush edge = new SolidBrush(Color.FromArgb(127, 127, 127))) FillRound(g, edge, left, top, kw, full, r);
+                using (SolidBrush white = new SolidBrush(Color.White)) FillRound(g, white, left, top, kw, face, r);
+                using (System.Drawing.Drawing2D.GraphicsPath gp = KeyPath(key))
+                using (System.Drawing.Drawing2D.GraphicsPath cap = KeyPath("E"))
+                using (System.Drawing.Drawing2D.Matrix mx = new System.Drawing.Drawing2D.Matrix())
+                using (SolidBrush fg = new SolidBrush(Color.FromArgb(35, 38, 46)))
+                {
+                    RectangleF b = gp.GetBounds(), c = cap.GetBounds();
+                    mx.Translate(left + (kw - b.Width) / 2f - b.X, top + face / 2f - (c.Y + c.Height / 2f));
+                    gp.Transform(mx);
+                    g.FillPath(fg, gp);
+                }
+            }
+
+            // Значки кнопок берутся из установленного Steam (controller_base\images\api); кадр обрезан по непрозрачным точкам.
+            // files - варианты «стиль\имя» по порядку; берётся первый существующий файл. Нет ни одного - null (значок рисуется кодом).
+            static readonly Dictionary<string, Bitmap> glyphs = new Dictionary<string, Bitmap>();
+            static Bitmap SteamImage(params string[] files)
+            {
+                string key = string.Join("|", files);
+                Bitmap img;
+                if (glyphs.TryGetValue(key, out img)) return img;
+                try
+                {
+                    string steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+                    foreach (string name in files)
+                    {
+                        if (img != null || string.IsNullOrEmpty(steam)) break;
+                        string file = Path.Combine(steam.Replace('/', '\\'), @"controller_base\images\api\" + name + "_md.png");
+                        if (!File.Exists(file)) continue;
+                        using (Bitmap src = new Bitmap(file))
+                        {
+                            int l = src.Width, t = src.Height, r = -1, b = -1;
+                            for (int y = 0; y < src.Height; y++)
+                                for (int x = 0; x < src.Width; x++)
+                                    if (src.GetPixel(x, y).A > 20) { l = Math.Min(l, x); r = Math.Max(r, x); t = Math.Min(t, y); b = Math.Max(b, y); }
+                            if (r >= 0) img = src.Clone(Rectangle.FromLTRB(l, t, r + 1, b + 1), System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                        }
+                        PadLog("glyph " + file);
+                    }
+                }
+                catch (Exception ex) { PadLog("SteamImage: " + ex.Message); }
+                glyphs[key] = img;
+                return img;
+            }
+
+            static Bitmap SteamLogo(int kind)
+            {
+                if (kind == 2) return SteamImage(@"light\ps5_button_logo", @"light\ps4_button_logo", @"light\ps_button_logo",
+                    @"dark\ps5_button_logo", @"dark\ps4_button_logo", @"dark\ps_button_logo");
+                return SteamImage(@"light\xbox_button_logo", @"dark\xbox_button_logo");
+            }
+
+            // Кнопки действий: btn 0 - A / Крест, 1 - B / Круг, 2 - X / Квадрат.
+            static Bitmap SteamButton(int kind, int btn)
+            {
+                int i = btn == 0 ? 0 : (btn == 1 ? 1 : 2);
+                if (kind == 2) return SteamImage(@"knockout\ps_button_" + new string[] { "x", "circle", "square" }[i]);
+                return SteamImage(@"knockout\shared_" + (kind == 1 ? "color_" : "") + "button_" + new string[] { "a", "b", "x" }[i]);
+            }
+
+            static void DrawSteamImage(Graphics g, Bitmap img, Rectangle rc)
+            {
+                System.Drawing.Drawing2D.GraphicsState state = g.Save();
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.DrawImage(img, rc);
+                g.Restore(state);
+            }
+
+            // «значок МЕНЮ» внизу слева. Только подсказка: меню Steam из лончера не открывается.
+            protected static void DrawMenuHint(Graphics g, int kind)
+            {
+                if (BigLook.MenuText == null) return;
+                System.Drawing.Drawing2D.GraphicsState state = g.Save();
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                int x = BigLook.MenuLeft, cy = BigLook.MenuCy, w;
+                if (kind == 0) { w = KeyWidth("F1"); DrawKey(g, "F1", x, cy); }
+                else if (kind == 4) w = DrawSteamKey(g, x, cy);
+                else
+                {
+                    w = BigLook.P(kind == 2 ? 35.5f : 32f);
+                    int top = cy - w / 2;
+                    Bitmap logo = kind == 3 ? SteamImage(@"knockout\switchpro_button_home") : SteamLogo(kind);
+                    if (logo != null) g.DrawImage(logo, new Rectangle(x, top, w, w));
+                    else
+                    {
+                        // Запасной вариант, если файла в Steam нет: домик в белом круге.
+                        g.FillEllipse(Brushes.White, x, top, w - 1, w - 1);
+                        float u = (w - 1) / 32f;
+                        PointF[] house = { new PointF(16, 7), new PointF(26, 16), new PointF(23, 16), new PointF(23, 24), new PointF(18, 24),
+                            new PointF(18, 18), new PointF(14, 18), new PointF(14, 24), new PointF(9, 24), new PointF(9, 16), new PointF(6, 16) };
+                        for (int i = 0; i < house.Length; i++) house[i] = new PointF(x + house[i].X * u, top + house[i].Y * u);
+                        using (SolidBrush dark = new SolidBrush(Color.FromArgb(18, 16, 16))) g.FillPolygon(dark, house);
+                    }
+                }
+                g.DrawImageUnscaled(BigLook.MenuText, x + w + BigLook.MenuGap, BigLook.MenuTop);
+                g.Restore(state);
+            }
+
+            // Кнопка STEAM: белая «таблетка» с тёмной надписью. Возвращает ширину.
+            static int DrawSteamKey(Graphics g, int left, int cy)
+            {
+                int h = BigLook.P(26), top = cy - h / 2;
+                Bitmap img = SteamImage(@"knockout\sd_button_steam");
+                if (img != null)
+                {
+                    int iw = (int)Math.Round(h * (double)img.Width / img.Height);
+                    DrawSteamImage(g, img, new Rectangle(left, top, iw, h));
+                    return iw;
+                }
+                using (System.Drawing.Drawing2D.GraphicsPath gp = HintPath("STEAM"))
+                using (System.Drawing.Drawing2D.Matrix mx = new System.Drawing.Drawing2D.Matrix())
+                using (SolidBrush fg = new SolidBrush(Color.FromArgb(18, 16, 16)))
+                {
+                    RectangleF b = gp.GetBounds();
+                    float k = BigLook.P(12) / b.Height;
+                    int w = (int)Math.Ceiling(b.Width * k) + BigLook.P(18);
+                    FillRound(g, Brushes.White, left, top, w, h, h / 2);
+                    mx.Translate(left + (w - b.Width * k) / 2f, top + (h - b.Height * k) / 2f);
+                    mx.Scale(k, k);
+                    mx.Translate(-b.X, -b.Y);
+                    gp.Transform(mx);
+                    g.FillPath(fg, gp);
+                    return w;
+                }
+            }
+
+            static void FillRound(Graphics g, Brush brush, int x, int y, int w, int h, int r)
+            {
+                using (System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath())
+                {
+                    int d = r * 2;
+                    p.AddArc(x, y, d, d, 180, 90); p.AddArc(x + w - d, y, d, d, 270, 90);
+                    p.AddArc(x + w - d, y + h - d, d, d, 0, 90); p.AddArc(x, y + h - d, d, d, 90, 90);
+                    p.CloseFigure();
+                    g.FillPath(brush, p);
+                }
+            }
+
+            // Big Picture: «(B) НАЗАД» точно поверх такой же подсказки Steam. Возвращает область для щелчка мышью.
+            protected static Rectangle DrawBackHint(Graphics g, Size size, Bitmap back, int kind, int menuKind, string text)
+            {
+                int right = size.Width - BigLook.P(42.5f), cy = size.Height - BigLook.P(28.5f), tw;
+                using (System.Drawing.Drawing2D.GraphicsPath gp = HintPath(text)) tw = (int)Math.Ceiling(gp.GetBounds().Width);
+                Rectangle area = Rectangle.FromLTRB(right - tw - BigLook.P(72), cy - BigLook.P(24), size.Width - BigLook.P(20), cy + BigLook.P(24));
+                // Закрываем размытый след подсказки на снимке экрана цветом самой полосы.
+                if (back != null)
+                    using (SolidBrush b = new SolidBrush(back.GetPixel(size.Width - BigLook.P(10), cy))) g.FillRectangle(b, area);
+                DrawBigHint(g, right, cy, kind, 1, "Esc", text);
+                DrawMenuHint(g, menuKind);
+                return area;
+            }
+
             protected static void DrawPadGlyph(Graphics g, int kind, int btn, int x, int y, int d)
             {
                 System.Drawing.Drawing2D.SmoothingMode old = g.SmoothingMode;
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 try
                 {
-                    Color col; Color ring;
-                    if (kind == 1)
-                    {
-                        col = btn == 0 ? Color.FromArgb(89, 191, 64) : (btn == 1 ? Color.FromArgb(217, 65, 38) : Color.FromArgb(26, 159, 255));
-                        ring = col;
-                    }
-                    else
-                    {
-                        col = btn == 0 ? Color.FromArgb(108, 160, 224) : (btn == 1 ? Color.FromArgb(226, 84, 96) : Color.FromArgb(214, 130, 196));
-                        ring = Color.FromArgb(139, 146, 152);
-                    }
-                    if (kind == 1)
-                    {
-                        // Xbox как в Steam (цвета и пропорции сняты со скриншота): цветной кружок с тёмной буквой.
-                        using (SolidBrush fb = new SolidBrush(col)) g.FillEllipse(fb, x, y, d - 1, d - 1);
-                    }
-                    else
-                    {
-                        // PlayStation / DInput как в Steam: белый кружок с тёмным символом.
-                        using (SolidBrush fb = new SolidBrush(Color.FromArgb(253, 253, 253))) g.FillEllipse(fb, x, y, d - 1, d - 1);
-                    }
-                    if (kind == 1)
+                    Bitmap img = SteamButton(kind, btn);
+                    if (img != null) { DrawSteamImage(g, img, new Rectangle(x, y, d - 1, d - 1)); return; }
+                    // Запасной вариант без файла в Steam: XInput - цветной кружок с тёмной буквой, DInput и PlayStation - белый.
+                    Color col = Color.FromArgb(253, 253, 253);
+                    if (kind == 1) col = btn == 0 ? Color.FromArgb(89, 191, 64) : (btn == 1 ? Color.FromArgb(217, 65, 38) : Color.FromArgb(26, 159, 255));
+                    using (SolidBrush fb = new SolidBrush(col)) g.FillEllipse(fb, x, y, d - 1, d - 1);
+                    if (kind != 2)
                     {
                         string letter = btn == 0 ? "A" : (btn == 1 ? "B" : "X");
                         using (System.Drawing.Drawing2D.GraphicsPath gp = new System.Drawing.Drawing2D.GraphicsPath())
                         {
-                            gp.AddString(letter, new FontFamily("Segoe UI"), (int)FontStyle.Bold, d * 0.72f, new PointF(0, 0), StringFormat.GenericTypographic);
+                            gp.AddString(letter, new FontFamily("Arial"), (int)FontStyle.Bold, d * 0.62f, new PointF(0, 0), StringFormat.GenericTypographic);
                             RectangleF gb = gp.GetBounds();
                             float ccx = x + (d - 1) / 2f, ccy = y + (d - 1) / 2f;
                             using (System.Drawing.Drawing2D.Matrix mx = new System.Drawing.Drawing2D.Matrix())
@@ -75320,6 +76693,7 @@ namespace SCLauncherNS
             // Переключает подсказки окна между клавиатурой и значками геймпада (что именно менять - решает окно в OnPadKindChanged).
             protected void SetPadKind(int k)
             {
+                lastPadKind = k;
                 if (k == padKind) return;
                 padKind = k;
                 try { OnPadKindChanged(k); } catch { }
@@ -75333,13 +76707,15 @@ namespace SCLauncherNS
             {
                 Point cp0 = Cursor.Position;
                 if (!curInit) { curInit = true; lastCurPos = cp0; }
-                else if (Math.Abs(cp0.X - lastCurPos.X) + Math.Abs(cp0.Y - lastCurPos.Y) >= 4) { lastCurPos = cp0; SetPadKind(0); }
+                else if (Math.Abs(cp0.X - lastCurPos.X) + Math.Abs(cp0.Y - lastCurPos.Y) >= 4) { if (padKind != 0) PadLog("mouse " + lastCurPos + " -> " + cp0 + " -> keyboard icons"); lastCurPos = cp0; SetPadLost(false); SetPadKind(0); }
             }
 
             // Новое нажатие на геймпаде (значение изменилось и не ноль) - показываем значки именно этого геймпада.
             void NoteInput(int kind, int val, ref int prev)
             {
-                if (val != 0 && val != prev) SetPadKind(kind);
+                // Первая секунда после открытия - только запоминаем состояние: первые отчёты геймпада не считаются нажатием.
+                if (!shown || unchecked(Environment.TickCount - shownTick) < 1000) { prev = val; return; }
+                if (val != 0 && val != prev) { PadLog("input kind=" + kind + " val=0x" + val.ToString("X")); SetPadLost(false); SetPadKind(kind); }
                 prev = val;
             }
 
@@ -75373,24 +76749,145 @@ namespace SCLauncherNS
             }
         }
 
+        // Общее оформление окон распаковки и сообщений: как у окна выбора файла (PickForm).
+        static class ScDlg
+        {
+            [DllImport("user32.dll")]
+            static extern bool ReleaseCapture();
+            [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+            static extern IntPtr SendMessageW(IntPtr h, int msg, IntPtr w, IntPtr l);
+
+            public static void Back(Graphics g, Rectangle client, Rectangle box)
+            {
+                if (client.Width <= 0 || client.Height <= 0) return;
+                using (System.Drawing.Drawing2D.LinearGradientBrush gb = new System.Drawing.Drawing2D.LinearGradientBrush(client, Color.FromArgb(46, 50, 58), Color.FromArgb(37, 40, 46), System.Drawing.Drawing2D.LinearGradientMode.Vertical))
+                    g.FillRectangle(gb, client);
+                using (SolidBrush fb = new SolidBrush(Color.FromArgb(35, 38, 46))) g.FillRectangle(fb, box);
+                using (Pen bp = new Pen(Color.FromArgb(24, 29, 37))) g.DrawRectangle(bp, box);
+            }
+
+            public static void Title(Form f, Font titleFont)
+            {
+                bool hot = false;
+                SteamPanel pnl = new SteamPanel();
+                pnl.SetBounds(1, 1, ScUi.S(473), ScUi.S(60));
+                pnl.BackColor = Color.Transparent;
+                pnl.Paint += delegate (object s, PaintEventArgs e)
+                {
+                    ScCard.DrawSmall(e.Graphics, f.Icon, new Rectangle(ScUi.S(15), ScUi.S(18), ScUi.S(32), ScUi.S(32)));
+                    using (StringFormat sf = new StringFormat(StringFormatFlags.NoWrap))
+                    {
+                        sf.LineAlignment = StringAlignment.Center;
+                        sf.Trimming = StringTrimming.EllipsisCharacter;
+                        e.Graphics.DrawString(f.Text, titleFont, Brushes.White, new Rectangle(ScUi.S(53), ScUi.S(17), ScUi.S(399), ScUi.S(34)), sf);
+                    }
+                };
+                pnl.MouseDown += delegate (object s, MouseEventArgs e)
+                {
+                    if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessageW(f.Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }
+                };
+                SteamPanel x = new SteamPanel();
+                x.SetBounds(ScUi.S(443), 0, ScUi.S(30), ScUi.S(30));
+                x.BackColor = Color.Transparent;
+                x.Paint += delegate (object s, PaintEventArgs e)
+                {
+                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    using (Pen xp = new Pen(hot ? Color.White : Color.FromArgb(139, 146, 152), ScUi.P(1.6f)))
+                    {
+                        float cx = x.Width / 2f, cy = x.Height / 2f;
+                        e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy - ScUi.P(5f), cx + ScUi.P(5f), cy + ScUi.P(5f));
+                        e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy + ScUi.P(5f), cx + ScUi.P(5f), cy - ScUi.P(5f));
+                    }
+                };
+                x.MouseEnter += delegate (object s, EventArgs e) { hot = true; x.Invalidate(); };
+                x.MouseLeave += delegate (object s, EventArgs e) { hot = false; x.Invalidate(); };
+                x.Click += delegate (object s, EventArgs e) { f.Close(); };
+                pnl.Controls.Add(x);
+                f.Controls.Add(pnl);
+            }
+        }
+
+        // Общий вид окон «Запуск игры», как у Steam: обложка слева, название игры, заголовок этапа.
+        static class LaunchLook
+        {
+            public static string Family()
+            {
+                try { foreach (FontFamily ff in FontFamily.Families) { if (ff.Name == "Motiva Sans") return "Motiva Sans"; } } catch { }
+                return "Segoe UI";
+            }
+
+            public static Font Px(float size, FontStyle st) { return new Font(Family(), ScUi.P(size), st, GraphicsUnit.Pixel); }
+
+            public static void Text(Graphics g, string text, float size, FontStyle st, Color c, Rectangle rc, TextFormatFlags extra)
+            {
+                using (Font f = Px(size, st))
+                    TextRenderer.DrawText(g, text, f, rc, c, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | extra);
+            }
+
+            public static void Draw(Form form, Graphics g, string sub, string head)
+            {
+                Rectangle cr = new Rectangle(ScUi.S(27), ScUi.S(41), ScUi.S(148), ScUi.S(222));
+                if (ScCard.Cover != null) g.DrawImage(ScCard.Cover, cr);
+                else
+                {
+                    using (SolidBrush b = new SolidBrush(Color.FromArgb(35, 38, 46))) g.FillRectangle(b, cr);
+                    ScCard.DrawSmall(g, form.Icon, new Rectangle(cr.X + ScUi.S(42), cr.Y + ScUi.S(79), ScUi.S(64), ScUi.S(64)));
+                }
+                int x = ScUi.S(195), w = ScUi.S(376);
+                TextFormatFlags one = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
+                Text(g, sub, 16f, FontStyle.Regular, Color.FromArgb(139, 146, 152), new Rectangle(x, ScUi.S(50), w, ScUi.S(22)), one);
+                Text(g, ScCard.Title, 26f, FontStyle.Bold, Color.White, new Rectangle(x, ScUi.S(77), w, ScUi.S(36)), one);
+                Text(g, head, 14f, FontStyle.Regular, Color.FromArgb(139, 146, 152), new Rectangle(x, ScUi.S(132), w, ScUi.S(20)), one);
+            }
+
+            public static SteamPanel CloseCross(Form form, EventHandler click)
+            {
+                bool hov = false;
+                SteamPanel x = new SteamPanel();
+                x.SetBounds(form.ClientSize.Width - ScUi.S(31), ScUi.S(1), ScUi.S(30), ScUi.S(30));
+                x.BackColor = Color.Transparent;
+                x.Paint += delegate (object s, PaintEventArgs e)
+                {
+                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    using (Pen p = new Pen(hov ? Color.White : Color.FromArgb(139, 146, 152), ScUi.P(1.6f)))
+                    {
+                        float cx = x.Width / 2f, cy = x.Height / 2f, r = ScUi.P(5f);
+                        e.Graphics.DrawLine(p, cx - r, cy - r, cx + r, cy + r);
+                        e.Graphics.DrawLine(p, cx - r, cy + r, cx + r, cy - r);
+                    }
+                };
+                x.MouseEnter += delegate (object s, EventArgs e) { hov = true; x.Invalidate(); };
+                x.MouseLeave += delegate (object s, EventArgs e) { hov = false; x.Invalidate(); };
+                x.Click += click;
+                return x;
+            }
+        }
+
         class ExtractForm : PadForm
         {
-            Label lblHead;
-            Label lblName;
-            Label lblPct;
-            Label lblHint;
-            BarPanel bar;
             SteamPanel btn;
             bool hovCancel;
             System.Windows.Forms.Timer tm;
-            bool closeHover;
-            SteamPanel btnG;   // «Отмена» со значком кнопки геймпада (B / Круг), показывается при управлении геймпадом
             bool armed;
             ushort lastBtn;
             System.Windows.Forms.Timer padTm;
+            string subStr, headStr, fileName, status = "";
+            int pct = -1, phase;
+            readonly bool big = BigLook.Active;
+            readonly string backStr;
+            Rectangle backArea;
+
+            protected override void OnMouseClick(MouseEventArgs e)
+            {
+                base.OnMouseClick(e);
+                if (big && e.Button == MouseButtons.Left && backArea.Contains(e.Location)) Program.StopRequested = true;
+            }
+            Bitmap back;
 
             protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
             {
+                PadLog("key " + keyData + " -> keyboard icons");
+                SetPadLost(false);
                 SetPadKind(0);
                 if (keyData == Keys.Escape) { Program.StopRequested = true; return true; }
                 return base.ProcessCmdKey(ref msg, keyData);
@@ -75401,27 +76898,78 @@ namespace SCLauncherNS
             [DllImport("user32.dll", EntryPoint = "SendMessageW")]
             static extern IntPtr SendMessageW(IntPtr h, int msg, IntPtr w, IntPtr l);
 
-            // Тень окна без системной рамки и тонкая рамка: как у окна выбора файла (PickForm).
+            // Тень окна; WS_SYSMENU и WS_MINIMIZEBOX - чтобы окно сворачивалось вместе со всеми.
             protected override CreateParams CreateParams
             {
-                get { CreateParams cp = base.CreateParams; cp.ClassStyle |= 0x20000; return cp; }
+                get { CreateParams cp = base.CreateParams; cp.ClassStyle |= 0x20000; cp.Style |= 0x00080000 | 0x00020000; return cp; }
             }
 
-            // Скругление углов окна, как у окон Steam (Windows 11; на Windows 10 окно остаётся прямоугольным).
             [DllImport("dwmapi.dll")]
             static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
             protected override void OnHandleCreated(EventArgs e)
             {
                 base.OnHandleCreated(e);
+                TaskbarJoin.Apply(Handle);
                 try { RegisterRawPads(); } catch { }
+                if (big) return;
                 try { int pref = 2; DwmSetWindowAttribute(Handle, 33, ref pref, 4); } catch { }
-                try { int bc = 61 | (68 << 8) | (80 << 16); DwmSetWindowAttribute(Handle, 34, ref bc, 4); } catch { }
+                try { int bc = 68 | (72 << 8) | (81 << 16); DwmSetWindowAttribute(Handle, 34, ref bc, 4); } catch { }
+            }
+
+            protected override void OnPaintBackground(PaintEventArgs e)
+            {
+                if (ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+                if (big) { BigLook.Background(e.Graphics, back); return; }
+                using (System.Drawing.Drawing2D.LinearGradientBrush gb = new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle, Color.FromArgb(46, 50, 58), Color.FromArgb(37, 40, 46), System.Drawing.Drawing2D.LinearGradientMode.Vertical))
+                    e.Graphics.FillRectangle(gb, ClientRectangle);
+            }
+
+            // Big Picture: колонка 716 точек по центру; y - смещение от середины экрана.
+            Rectangle Row(int y, int h) { return new Rectangle((ClientSize.Width - BigLook.P(716)) / 2, ClientSize.Height / 2 + BigLook.P(y), BigLook.P(716), BigLook.P(h)); }
+            Rectangle StatusArea { get { return big ? Row(-10, 90) : new Rectangle(ScUi.S(195), ScUi.S(152), ScUi.S(376), ScUi.S(40)); } }
+
+            void PaintBig(Graphics g)
+            {
+                TextFormatFlags one = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
+                TextFormatFlags mid = one | TextFormatFlags.HorizontalCenter;
+                BigLook.Text(g, headStr, 23f, Color.FromArgb(139, 146, 152), Row(-150, 36), mid);
+                BigLook.Text(g, ScCard.Title, 40f, Color.White, Row(-105, 60), mid);
+                Rectangle a = StatusArea;
+                int sw = pct >= 0 ? BigLook.P(260) : 0;
+                BigLook.Text(g, fileName, 23f, Color.FromArgb(184, 188, 191), new Rectangle(a.X, a.Y, a.Width - sw, BigLook.P(36)), one);
+                if (pct >= 0) BigLook.Text(g, status, 23f, Color.White, new Rectangle(a.Right - sw, a.Y, sw, BigLook.P(36)), one | TextFormatFlags.Right);
+                PaintBar(g, new Rectangle(a.X, a.Y + BigLook.P(50), a.Width, BigLook.P(10)), BigLook.P(14));
+                backArea = DrawBackHint(g, ClientSize, back, padKind, padLost ? 4 : padKind, backStr);
+            }
+
+            void PaintBar(Graphics g, Rectangle bar, int step)
+            {
+                using (SolidBrush t = new SolidBrush(Color.FromArgb(24, 29, 37))) g.FillRectangle(t, bar);
+                using (SolidBrush f = new SolidBrush(Color.FromArgb(26, 159, 255)))
+                {
+                    if (pct >= 0) g.FillRectangle(f, bar.X, bar.Y, bar.Width * Math.Min(100, pct) / 100, bar.Height);
+                    else
+                    {
+                        // Процент неизвестен: по полосе бегает отрезок.
+                        int seg = bar.Width / 4, pos = (phase * step) % (bar.Width + seg) - seg;
+                        g.FillRectangle(f, Rectangle.Intersect(bar, new Rectangle(bar.X + pos, bar.Y, seg, bar.Height)));
+                    }
+                }
             }
 
             protected override void OnPaint(PaintEventArgs e)
             {
                 base.OnPaint(e);
-                using (Pen bp = new Pen(Color.FromArgb(61, 68, 80))) e.Graphics.DrawRectangle(bp, 0, 0, Width - 1, Height - 1);
+                Graphics g = e.Graphics;
+                if (big) { PaintBig(g); return; }
+                using (Pen bp = new Pen(Color.FromArgb(68, 72, 81))) g.DrawRectangle(bp, 0, 0, Width - 1, Height - 1);
+                LaunchLook.Draw(this, g, subStr, headStr);
+                Rectangle a = StatusArea;
+                int pw = pct >= 0 ? TextRenderer.MeasureText(g, status, Font).Width + ScUi.S(8) : 0;
+                TextFormatFlags one = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
+                LaunchLook.Text(g, fileName, 13f, FontStyle.Regular, Color.FromArgb(139, 146, 152), new Rectangle(a.X, ScUi.S(155), a.Width - pw, ScUi.S(18)), one);
+                if (pct >= 0) LaunchLook.Text(g, status, 13f, FontStyle.Regular, Color.White, new Rectangle(a.Right - pw, ScUi.S(155), pw, ScUi.S(18)), one | TextFormatFlags.Right);
+                PaintBar(g, new Rectangle(a.X, ScUi.S(180), a.Width, ScUi.S(6)), ScUi.S(10));
             }
 
             static string FmtSize(long b)
@@ -75430,16 +76978,11 @@ namespace SCLauncherNS
                 return ((b + 1048575) / 1048576).ToString() + " MB";
             }
 
-            // При управлении геймпадом кнопка «Отмена» меняется на кнопку со значком геймпада (как в окне выбора файла), без геймпада - обычная серая.
-            protected override void OnPadKindChanged(int k)
-            {
-                bool pad = k != 0;
-                if (btn != null) btn.Visible = !pad;
-                if (btnG != null) { btnG.Visible = pad; btnG.Invalidate(); }
-            }
+            protected override void OnPadKindChanged(int k) { if (big) Invalidate(); else if (btn != null) btn.Invalidate(); }
 
             void ExtractPadTick()
             {
+                if (WindowState == FormWindowState.Minimized) { armed = false; return; }
                 PadMouseCheck();
                 ushort b = ReadPad();
                 // Кнопка, которой запустили игру (A в Steam), ещё может быть нажата: ждём, пока всё отпустят.
@@ -75453,131 +76996,57 @@ namespace SCLauncherNS
             {
                 int li = 1;
                 switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; }
-                string[] head = new string[] { "\u0420\u0430\u0441\u043f\u0430\u043a\u043e\u0432\u043a\u0430 \u0430\u0440\u0445\u0438\u0432\u0430\u2026", "Unpacking the archive\u2026", "\u6b63\u5728\u89e3\u538b\u538b\u7f29\u5305\u2026", "Extrayendo el archivo\u2026", "Extraindo o arquivo\u2026", "Archiv wird entpackt\u2026" };
-                string[] hint = new string[] { "\u0418\u0433\u0440\u0430 \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0441\u044f \u0430\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438 \u043f\u043e\u0441\u043b\u0435 \u0440\u0430\u0441\u043f\u0430\u043a\u043e\u0432\u043a\u0438.", "The game will start automatically when unpacking is finished.", "\u89e3\u538b\u5b8c\u6210\u540e\u6e38\u620f\u5c06\u81ea\u52a8\u542f\u52a8\u3002", "El juego se iniciar\u00e1 autom\u00e1ticamente al terminar.", "O jogo ser\u00e1 iniciado automaticamente ap\u00f3s a extra\u00e7\u00e3o.", "Das Spiel startet automatisch nach dem Entpacken." };
+                string[] sub = new string[] { "\u0417\u0430\u043f\u0443\u0441\u043a \u0438\u0433\u0440\u044b", "Launching game", "\u542f\u52a8\u6e38\u620f", "Iniciando juego", "Iniciando jogo", "Spiel wird gestartet" };
+                string[] head = new string[] { "\u0420\u0410\u0421\u041f\u0410\u041a\u041e\u0412\u041a\u0410", "UNPACKING", "\u6b63\u5728\u89e3\u538b", "EXTRAYENDO", "EXTRAINDO", "ENTPACKEN" };
                 string[] cancel = new string[] { "\u041e\u0442\u043c\u0435\u043d\u0430", "Cancel", "\u53d6\u6d88", "Cancelar", "Cancelar", "Abbrechen" };
+                subStr = sub[li]; headStr = head[li]; fileName = archiveName;
+                backStr = new string[] { "\u041d\u0410\u0417\u0410\u0414", "BACK", "\u8fd4\u56de", "ATR\u00c1S", "VOLTAR", "ZUR\u00dcCK" }[li];
 
                 Text = ScCard.Title;
                 FormBorderStyle = FormBorderStyle.None;
                 MaximizeBox = false;
-                MinimizeBox = false;
                 StartPosition = FormStartPosition.CenterScreen;
                 TopMost = true;
                 ShowInTaskbar = true;
-                BackColor = Color.FromArgb(27, 30, 37);
-                ForeColor = Color.FromArgb(220, 222, 223);
+                BackColor = Color.FromArgb(37, 40, 46);
                 DoubleBuffered = true;
-                // Шрифт Steam (Motiva Sans), если установлен; иначе Segoe UI.
-                string fam = "Segoe UI";
-                string famBold = "Segoe UI Semibold";
-                try { foreach (FontFamily ff in FontFamily.Families) { if (ff.Name == "Motiva Sans") { fam = "Motiva Sans"; famBold = "Motiva Sans"; break; } } } catch { }
-                Font = new Font(fam, ScUi.P(10f));
+                Font = LaunchLook.Px(13f, FontStyle.Regular);
                 ScCard.SetWindowIcon(this);
+                ClientSize = new Size(ScUi.S(598), ScUi.S(284));
 
-                int titleH = ScUi.S(48);
-                int barY = titleH + ScUi.S(78);
-                int pctY = barY + ScUi.S(24);
-                int hintY = pctY + ScUi.S(34);
-                ClientSize = new Size(ScUi.S(560), hintY + ScUi.S(32) + ScUi.S(18));
-
-                // Заголовок окна в стиле Steam: тёмная полоса, значок, название, красный крестик при наведении.
-                SteamPanel pnlTitle = new SteamPanel();
-                pnlTitle.SetBounds(1, 1, ScUi.S(558), titleH);
-                pnlTitle.BackColor = BackColor;
-                pnlTitle.Paint += delegate (object s, PaintEventArgs e)
+                if (big)
                 {
-                    ScCard.DrawSmall(e.Graphics, Icon, new Rectangle(ScUi.S(12), ScUi.S(8), ScUi.S(32), ScUi.S(32)));
-                    ScCard.DrawTitle(e.Graphics, Text, new Rectangle(ScUi.S(52), 0, ScUi.S(456), titleH));
-                };
-                pnlTitle.MouseDown += delegate (object s, MouseEventArgs e)
-                {
-                    if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessageW(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }
-                };
-                SteamPanel pnlClose = new SteamPanel();
-                pnlClose.SetBounds(ScUi.S(558) - ScUi.S(46), 0, ScUi.S(46), titleH);
-                pnlClose.BackColor = BackColor;
-                pnlClose.Paint += delegate (object s, PaintEventArgs e)
-                {
-                    if (closeHover) { using (SolidBrush hb = new SolidBrush(Color.FromArgb(196, 43, 28))) e.Graphics.FillRectangle(hb, 0, 0, pnlClose.Width, pnlClose.Height); }
-                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    using (Pen xp = new Pen(Color.FromArgb(220, 222, 223), ScUi.P(1.3f)))
-                    {
-                        float cx = pnlClose.Width / 2f, cy = pnlClose.Height / 2f;
-                        e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy - ScUi.P(5f), cx + ScUi.P(5f), cy + ScUi.P(5f));
-                        e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy + ScUi.P(5f), cx + ScUi.P(5f), cy - ScUi.P(5f));
-                    }
-                };
-                pnlClose.MouseEnter += delegate (object s, EventArgs e) { closeHover = true; pnlClose.Invalidate(); };
-                pnlClose.MouseLeave += delegate (object s, EventArgs e) { closeHover = false; pnlClose.Invalidate(); };
-                pnlClose.Click += delegate (object s, EventArgs e) { Close(); };
-                pnlTitle.Controls.Add(pnlClose);
-                Controls.Add(pnlTitle);
+                    BigLook.Fill(this);
+                    back = BigLook.Dim(Bounds);
+                    FormClosed += delegate (object s, FormClosedEventArgs ev) { if (back != null) back.Dispose(); back = null; };
+                }
+                else Controls.Add(LaunchLook.CloseCross(this, delegate (object s, EventArgs ev) { Program.StopRequested = true; }));
 
-                lblHead = new Label();
-                lblHead.Text = head[li];
-                lblHead.Font = new Font(famBold, ScUi.P(13f), famBold == "Segoe UI Semibold" ? FontStyle.Regular : FontStyle.Bold);
-                lblHead.ForeColor = Color.FromArgb(255, 255, 255);
-                lblHead.AutoSize = false;
-                lblHead.SetBounds(ScUi.S(20), titleH + ScUi.S(16), ScUi.S(520), ScUi.S(26));
-                Controls.Add(lblHead);
-
-                lblName = new Label();
-                lblName.Text = archiveName;
-                lblName.Font = new Font(fam, ScUi.P(9.5f));
-                lblName.ForeColor = Color.FromArgb(139, 146, 152);
-                lblName.AutoEllipsis = true;
-                lblName.AutoSize = false;
-                lblName.SetBounds(ScUi.S(20), titleH + ScUi.S(46), ScUi.S(520), ScUi.S(20));
-                Controls.Add(lblName);
-
-                bar = new BarPanel();
-                bar.SetBounds(ScUi.S(20), barY, ScUi.S(520), ScUi.S(14));
-                Controls.Add(bar);
-
-                lblPct = new Label();
-                lblPct.Text = "";
-                lblPct.Font = new Font(fam, ScUi.P(9.5f));
-                lblPct.ForeColor = Color.FromArgb(220, 222, 223);
-                lblPct.AutoSize = false;
-                lblPct.SetBounds(ScUi.S(20), pctY, ScUi.S(520), ScUi.S(20));
-                Controls.Add(lblPct);
-
-                lblHint = new Label();
-                lblHint.Text = hint[li];
-                lblHint.Font = new Font(fam, ScUi.P(9f));
-                lblHint.ForeColor = Color.FromArgb(139, 146, 152);
-                lblHint.AutoSize = false;
-                lblHint.TextAlign = ContentAlignment.MiddleLeft;
-                lblHint.SetBounds(ScUi.S(20), hintY, ScUi.S(400), ScUi.S(32));
-                Controls.Add(lblHint);
-
-                // «Отмена» - серая прямоугольная кнопка, как в окне выбора файла (PickForm).
-                Font btnPlainFont = new Font(fam, ScUi.P(9.5f));
                 btn = new SteamPanel();
-                btn.SetBounds(ScUi.S(440), hintY, ScUi.S(100), ScUi.S(32));
-                btn.BackColor = BackColor;
+                btn.SetBounds(ScUi.S(195), ScUi.S(201), ScUi.S(376), ScUi.S(40));
+                btn.BackColor = Color.Transparent;
                 btn.Cursor = Cursors.Hand;
                 btn.Paint += delegate (object s, PaintEventArgs e)
                 {
-                    Rectangle rc = new Rectangle(0, 0, btn.Width - 1, btn.Height - 1);
+                    Rectangle rc = new Rectangle(0, 0, btn.Width, btn.Height);
                     using (SolidBrush fb = new SolidBrush(hovCancel ? Color.FromArgb(75, 83, 97) : Color.FromArgb(61, 68, 80))) e.Graphics.FillRectangle(fb, rc);
-                    TextRenderer.DrawText(e.Graphics, cancel[li], btnPlainFont, rc, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                    LaunchLook.Text(e.Graphics, cancel[li], 14f, FontStyle.Regular, Color.White, rc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                    // При управлении геймпадом - значок кнопки отмены (B / Круг).
+                    if (padKind != 0) DrawPadGlyph(e.Graphics, padKind, 1, ScUi.S(12), ScUi.S(12), ScUi.S(16));
                 };
                 btn.MouseEnter += delegate (object s, EventArgs ev) { hovCancel = true; btn.Invalidate(); };
                 btn.MouseLeave += delegate (object s, EventArgs ev) { hovCancel = false; btn.Invalidate(); };
                 btn.Click += delegate (object s, EventArgs ev) { Program.StopRequested = true; };
-                Controls.Add(btn);
+                if (!big) Controls.Add(btn);
 
-                // «Отмена» со значком кнопки геймпада: показывается, когда последним был ввод с геймпада (Xbox - B, PlayStation / DInput - Круг).
-                Font btnGlyphFont = new Font(fam, ScUi.P(9.5f), FontStyle.Bold);
-                btnG = MakeGlyphItem(cancel[li], btnGlyphFont, 1, cancel[li], delegate () { Program.StopRequested = true; });
-                btnG.SetBounds(ScUi.S(420), hintY, ScUi.S(120), ScUi.S(32));
-                btnG.Visible = false;
-                Controls.Add(btnG);
-
+                MouseDown += delegate (object s, MouseEventArgs e)
+                {
+                    if (!big && e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessageW(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }
+                };
                 FormClosing += delegate (object s, FormClosingEventArgs ev)
                 {
                     if (ev.CloseReason == CloseReason.UserClosing && !ExtractUi.Finished) Program.StopRequested = true;
+                    if (big && Program.StopRequested && !ExtractUi.Finished) { Hide(); BigSound.Play(BigSound.Back, true); }
                 };
                 Shown += delegate (object s, EventArgs ev) { try { Activate(); } catch { } };
 
@@ -75587,13 +77056,11 @@ namespace SCLauncherNS
                 {
                     if (ExtractUi.Finished || Program.StopRequested) { tm.Stop(); Close(); return; }
                     long d, tt;
-                    int pct = ExtractProgress.Get(out d, out tt);
-                    bar.Value = pct;
-                    bar.Phase++;
-                    string txt = pct >= 0 ? (pct + "%") : "";
-                    if (tt > 0) txt += "   (" + FmtSize(d) + " / " + FmtSize(tt) + ")";
-                    if (lblPct.Text != txt) lblPct.Text = txt;
-                    bar.Invalidate();
+                    pct = ExtractProgress.Get(out d, out tt);
+                    phase++;
+                    status = pct >= 0 ? (pct + "%") : "";
+                    if (tt > 0) status += "   (" + FmtSize(d) + " / " + FmtSize(tt) + ")";
+                    Invalidate(StatusArea);
                 };
                 tm.Start();
 
@@ -75919,7 +77386,16 @@ namespace SCLauncherNS
                 {
                     try
                     {
-                        using (PickForm f = new PickForm(title, items, def, lang, showRem, preRem))
+                        if (Environment.GetEnvironmentVariable("SteamTenfoot") == "1" || Environment.GetEnvironmentVariable("SteamGamepadUI") == "1")
+                        {
+                            using (BigPickForm f = new BigPickForm(title, items, def, lang, showRem, preRem))
+                            {
+                                Application.Run(f);
+                                LastRemember = f.Remember;
+                                result = (f.Accepted && f.ChosenIndex >= 0) ? f.ChosenIndex : -1;
+                            }
+                        }
+                        else using (PickForm f = new PickForm(title, items, def, lang, showRem, preRem))
                         {
                             Application.Run(f);
                             LastRemember = f.Remember;
@@ -75988,7 +77464,7 @@ namespace SCLauncherNS
                 try
                 {
                     if (Environment.GetEnvironmentVariable("SteamTenfoot") == "1" || Environment.GetEnvironmentVariable("SteamGamepadUI") == "1")
-                        return Math.Max(1f, Screen.PrimaryScreen.Bounds.Height / 720f);
+                        return Math.Max(1f, BigLook.Area.Height / 720f);
 
                     string steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
                     if (!string.IsNullOrEmpty(steam))
@@ -76003,7 +77479,7 @@ namespace SCLauncherNS
                         }
                     }
                     // Окно выбора файла (около 450 точек по высоте) должно помещаться на экране.
-                    k = Math.Min(k, Screen.PrimaryScreen.WorkingArea.Height / 480f);
+                    k = Math.Min(k, Screen.FromRectangle(BigLook.Area).WorkingArea.Height / 480f);
                 }
                 catch { }
                 return k;
@@ -76050,63 +77526,25 @@ namespace SCLauncherNS
                 catch { }
             }
 
-            // Название игры шрифтом Steam (Motiva Sans): установленным в системе или из папки Steam.
-            // Рисуем через GDI+: шрифт, загруженный из файла, TextRenderer (GDI) не видит.
-            static System.Drawing.Text.PrivateFontCollection fonts; // живёт, пока используется шрифт
+            // Название игры в заголовке окон: тот же шрифт и цвет, что и у строки под ним (lblHead).
             static Font titleFont;
 
             static Font TitleFont()
             {
                 if (titleFont != null) return titleFont;
-                FontFamily fam = null;
-                try { foreach (FontFamily ff in FontFamily.Families) { if (ff.Name == "Motiva Sans") { fam = ff; break; } } } catch { }
-                if (fam == null)
-                {
-                    try
-                    {
-                        string steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
-                        if (!string.IsNullOrEmpty(steam))
-                        {
-                            steam = steam.Replace('/', '\\');
-                            foreach (string sub in new string[] { "clientui", "resource", "steamui", "public" })
-                            {
-                                string dir = Path.Combine(steam, sub);
-                                if (!Directory.Exists(dir)) continue;
-                                List<string> found = new List<string>(Directory.GetFiles(dir, "Motiva*.ttf", SearchOption.AllDirectories));
-                                if (found.Count == 0) continue;
-                                string pick = found[0];
-                                foreach (string weight in new string[] { "Regular", "Medium" })
-                                    foreach (string f in found)
-                                        if (Path.GetFileNameWithoutExtension(f).EndsWith(weight, StringComparison.OrdinalIgnoreCase)) pick = f;
-                                fonts = new System.Drawing.Text.PrivateFontCollection();
-                                fonts.AddFontFile(pick);
-                                if (fonts.Families.Length > 0) { fam = fonts.Families[0]; Log("title font: " + pick); break; }
-                            }
-                        }
-                    }
-                    catch (Exception ex) { Log("title font: " + ex.Message); }
-                }
-                if (fam != null)
-                {
-                    FontStyle st = fam.IsStyleAvailable(FontStyle.Regular) ? FontStyle.Regular : FontStyle.Bold;
-                    titleFont = new Font(fam, ScUi.P(14f), st);
-                }
-                else
-                {
-                    Log("title font: Motiva Sans not found");
-                    titleFont = new Font("Segoe UI", ScUi.P(14f));
-                }
+                string famBold = "Segoe UI Semibold";
+                try { foreach (FontFamily ff in FontFamily.Families) { if (ff.Name == "Motiva Sans") { famBold = "Motiva Sans"; break; } } } catch { }
+                titleFont = new Font(famBold, ScUi.P(13f), famBold == "Segoe UI Semibold" ? FontStyle.Regular : FontStyle.Bold);
                 return titleFont;
             }
 
             public static void DrawTitle(Graphics g, string text, Rectangle rc)
             {
-                using (SolidBrush br = new SolidBrush(Color.White))
+                using (SolidBrush br = new SolidBrush(Color.FromArgb(255, 255, 255)))
                 using (StringFormat sf = new StringFormat(StringFormatFlags.NoWrap))
                 {
                     sf.LineAlignment = StringAlignment.Center;
                     sf.Trimming = StringTrimming.EllipsisCharacter;
-                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                     g.DrawString(text, TitleFont(), br, rc, sf);
                 }
             }
@@ -76153,7 +77591,24 @@ namespace SCLauncherNS
                 }
                 if (found == null) return;
                 name = Get(found, "AppName").Trim();
+                LoadCover(Get(found, "appid"), foundUser);
                 LoadIcon(found, foundUser);
+            }
+
+            // Вертикальная обложка из библиотеки Steam (grid\<appid>p); WebP GDI+ не читает - тогда значок.
+            static Bitmap cover;
+            public static Bitmap Cover { get { Load(); return cover; } }
+            static void LoadCover(string appid, string user)
+            {
+                long id;
+                if (user == null || !long.TryParse(appid, out id)) return;
+                foreach (string ext in new string[] { ".png", ".jpg", ".jpeg" })
+                {
+                    string f = Path.Combine(user, "config\\grid\\" + unchecked((uint)id) + "p" + ext);
+                    if (!File.Exists(f)) continue;
+                    try { using (Image im = Image.FromStream(new MemoryStream(File.ReadAllBytes(f)))) cover = new Bitmap(im, ScUi.S(148), ScUi.S(222)); return; }
+                    catch (Exception ex) { Log("card cover: " + ex.Message); }
+                }
             }
 
             static string Get(Dictionary<string, string> e, string key)
@@ -76292,6 +77747,7 @@ namespace SCLauncherNS
         class SteamList : ListBox
         {
             public Action Scrolled; // вызывается перед прокруткой колесом
+            public Action Moved;    // вызывается после прокрутки колесом
             public SteamList()
             {
                 SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
@@ -76308,7 +77764,7 @@ namespace SCLauncherNS
                 int ti = TopIndex + (e.Delta > 0 ? -step : step);
                 if (ti < 0) ti = 0;
                 if (ti > max) ti = max;
-                if (max > 0 && ti != TopIndex) { if (Scrolled != null) Scrolled(); TopIndex = ti; }
+                if (max > 0 && ti != TopIndex) { if (Scrolled != null) Scrolled(); TopIndex = ti; if (Moved != null) Moved(); }
                 HandledMouseEventArgs he = e as HandledMouseEventArgs;
                 if (he != null) he.Handled = true;
             }
@@ -76327,7 +77783,7 @@ namespace SCLauncherNS
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
                 SetStyle(ControlStyles.Selectable, false);
                 TabStop = false;
-                BackColor = Color.FromArgb(35, 38, 46);
+                BackColor = Color.FromArgb(41, 51, 67);
             }
             void Metrics(out int rows, out int max, out int thumbH, out int thumbY)
             {
@@ -76348,7 +77804,7 @@ namespace SCLauncherNS
                 int rows, max, th, ty;
                 Metrics(out rows, out max, out th, out ty);
                 if (max <= 0) return;
-                Color c = (drag || hover) ? Color.FromArgb(128, 136, 152) : Color.FromArgb(84, 92, 106);
+                Color c = (drag || hover) ? Color.FromArgb(128, 136, 152) : Color.FromArgb(66, 71, 81);
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 using (SolidBrush tb = new SolidBrush(c))
                 using (System.Drawing.Drawing2D.GraphicsPath gp = new System.Drawing.Drawing2D.GraphicsPath())
@@ -76397,6 +77853,85 @@ namespace SCLauncherNS
             protected override void OnMouseUp(MouseEventArgs e) { drag = false; Invalidate(); base.OnMouseUp(e); }
         }
 
+        // Окно без своего значка на панели задач: берём AppUserModelID у окна Steam,
+        // тогда Windows группирует наше окно с ним (миниатюра при наведении на Steam).
+        static class TaskbarJoin
+        {
+            [StructLayout(LayoutKind.Sequential, Pack = 4)]
+            struct PKey { public Guid fmtid; public int pid; }
+            [StructLayout(LayoutKind.Sequential)]
+            struct PVar { public ushort vt, r1, r2, r3; public IntPtr p, p2; }
+            [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+            interface IPropStore
+            {
+                void GetCount(out uint n);
+                void GetAt(uint i, out PKey k);
+                void GetValue(ref PKey k, out PVar v);
+                void SetValue(ref PKey k, ref PVar v);
+                void Commit();
+            }
+            delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("shell32.dll")]
+            static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, out IPropStore store);
+            [DllImport("user32.dll")]
+            static extern bool EnumWindows(EnumProc cb, IntPtr l);
+            [DllImport("user32.dll")]
+            static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")]
+            static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("ole32.dll")]
+            static extern int PropVariantClear(ref PVar v);
+
+            static PKey Key() { PKey k = new PKey(); k.fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"); k.pid = 5; return k; }
+
+            static IPropStore Store(IntPtr h)
+            {
+                Guid iid = typeof(IPropStore).GUID; IPropStore st;
+                return SHGetPropertyStoreForWindow(h, ref iid, out st) == 0 ? st : null;
+            }
+
+            static string Read(IntPtr h)
+            {
+                try
+                {
+                    IPropStore st = Store(h); if (st == null) return null;
+                    PKey k = Key(); PVar v; st.GetValue(ref k, out v);
+                    string id = v.vt == 31 ? Marshal.PtrToStringUni(v.p) : null;
+                    PropVariantClear(ref v); Marshal.ReleaseComObject(st);
+                    return id;
+                }
+                catch { return null; }
+            }
+
+            public static void Apply(IntPtr target)
+            {
+                try
+                {
+                    HashSet<uint> pids = new HashSet<uint>();
+                    foreach (string n in new string[] { "steam", "steamwebhelper" })
+                        foreach (Process p in Process.GetProcessesByName(n)) pids.Add((uint)p.Id);
+                    string visible = null, hidden = null;
+                    EnumWindows(delegate(IntPtr h, IntPtr l)
+                    {
+                        uint pid; GetWindowThreadProcessId(h, out pid);
+                        if (!pids.Contains(pid)) return true;
+                        string id = Read(h);
+                        if (string.IsNullOrEmpty(id)) return true;
+                        if (IsWindowVisible(h)) { visible = id; return false; }
+                        if (hidden == null) hidden = id;
+                        return true;
+                    }, IntPtr.Zero);
+                    string appId = visible ?? hidden;
+                    if (appId == null) return;
+                    IPropStore st = Store(target); if (st == null) return;
+                    PKey k = Key(); PVar v = new PVar(); v.vt = 31; v.p = Marshal.StringToCoTaskMemUni(appId);
+                    try { st.SetValue(ref k, ref v); st.Commit(); }
+                    finally { PropVariantClear(ref v); Marshal.ReleaseComObject(st); }
+                }
+                catch { }
+            }
+        }
+
         class PickForm : PadForm
         {
             public bool Accepted;
@@ -76425,6 +77960,8 @@ namespace SCLauncherNS
             // Пробел - переключить «Запомнить выбор».
             protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
             {
+                PadLog("key " + keyData + " -> keyboard icons");
+                SetPadLost(false);
                 SetPadKind(0);
                 if (keyData == Keys.Space && pnlRem != null && pnlRem.Visible) { Remember = !remember; return true; }
                 if (keyData == Keys.Enter) { Accept(); return true; }
@@ -76446,10 +77983,10 @@ namespace SCLauncherNS
             int hoverAt;
             bool closeHover;
 
-            // Тень окна без системной рамки.
+            // Тень окна без системной рамки. WS_SYSMENU и WS_MINIMIZEBOX нужны, чтобы «Свернуть все окна» сворачивало и это окно.
             protected override CreateParams CreateParams
             {
-                get { CreateParams cp = base.CreateParams; cp.ClassStyle |= 0x20000; return cp; }
+                get { CreateParams cp = base.CreateParams; cp.ClassStyle |= 0x20000; cp.Style |= 0x00080000 | 0x00020000; return cp; }
             }
 
             // Скругление углов окна, как у окон Steam (Windows 11; на Windows 10 окно остаётся прямоугольным).
@@ -76458,15 +77995,27 @@ namespace SCLauncherNS
             protected override void OnHandleCreated(EventArgs e)
             {
                 base.OnHandleCreated(e);
+                TaskbarJoin.Apply(Handle);
                 try { RegisterRawPads(); } catch { }
                 try { int pref = 2; DwmSetWindowAttribute(Handle, 33, ref pref, 4); } catch { }
-                try { int bc = 61 | (68 << 8) | (80 << 16); DwmSetWindowAttribute(Handle, 34, ref bc, 4); } catch { }
+                try { int bc = 68 | (72 << 8) | (81 << 16); DwmSetWindowAttribute(Handle, 34, ref bc, 4); } catch { }
             }
 
             protected override void OnPaint(PaintEventArgs e)
             {
                 base.OnPaint(e);
-                using (Pen bp = new Pen(Color.FromArgb(61, 68, 80))) e.Graphics.DrawRectangle(bp, 0, 0, Width - 1, Height - 1);
+                using (Pen bp = new Pen(Color.FromArgb(68, 72, 81))) e.Graphics.DrawRectangle(bp, 0, 0, Width - 1, Height - 1);
+            }
+
+            // Фон и рамка списка как в диалоге Steam «Выберите вариант запуска».
+            protected override void OnPaintBackground(PaintEventArgs e)
+            {
+                if (ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+                using (System.Drawing.Drawing2D.LinearGradientBrush gb = new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle, Color.FromArgb(46, 50, 58), Color.FromArgb(37, 40, 46), System.Drawing.Drawing2D.LinearGradientMode.Vertical))
+                    e.Graphics.FillRectangle(gb, ClientRectangle);
+                Rectangle box = new Rectangle(ScUi.S(19), ScUi.S(90), ScUi.S(437), ScUi.S(192));
+                using (SolidBrush fb = new SolidBrush(Color.FromArgb(35, 38, 46))) e.Graphics.FillRectangle(fb, box);
+                using (Pen bp = new Pen(Color.FromArgb(24, 29, 37))) e.Graphics.DrawRectangle(bp, box);
             }
 
             Button MakeBtn(string text, Color bg, Color hover, Font f)
@@ -76545,6 +78094,7 @@ namespace SCLauncherNS
             void PadTick()
             {
                 // Мышь сдвинули - возвращаем подсказки для клавиатуры и мыши.
+                if (WindowState == FormWindowState.Minimized) { armed = false; return; }
                 PadMouseCheck();
                 ushort b = ReadPad();
                 if (b != padLastLogged) { padLastLogged = b; PadLog("PadTick b=0x" + b.ToString("X4") + " armed=" + armed + " xiMode=" + xiMode + " rawDevs=" + RawPadCount); }
@@ -76564,8 +78114,8 @@ namespace SCLauncherNS
                 }
                 else holdTicks = 0;
                 lastDir = dir;
-                if ((pressed & 0x0100) != 0) StepSel(-8);
-                if ((pressed & 0x0200) != 0) StepSel(8);
+                if ((pressed & 0x0100) != 0) StepSel(-4);
+                if ((pressed & 0x0200) != 0) StepSel(4);
                 if ((pressed & 0x4000) != 0 && pnlRem != null && pnlRem.Visible) Remember = !remember; // X - «Запомнить выбор»
                 lastBtn = b;
                 if ((pressed & 0x1000) != 0 || (pressed & 0x0010) != 0) { Accept(); return; }
@@ -76578,8 +78128,9 @@ namespace SCLauncherNS
                 switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; }
                 string[] title = new string[] { "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u0430\u0439\u043b \u0434\u043b\u044f \u0437\u0430\u043f\u0443\u0441\u043a\u0430", "Choose a file to start", "\u9009\u62e9\u8981\u542f\u52a8\u7684\u6587\u4ef6", "Elige el archivo que iniciar", "Escolha o arquivo para iniciar", "Datei zum Starten w\u00e4hlen" };
                 string[] hint = new string[] { "\u2191 \u2193 \u2014 \u0432\u044b\u0431\u043e\u0440   Enter / A \u2014 \u0437\u0430\u043f\u0443\u0441\u043a   Esc / B \u2014 \u043e\u0442\u043c\u0435\u043d\u0430", "\u2191 \u2193 \u2014 choose   Enter / A \u2014 start   Esc / B \u2014 cancel", "\u2191 \u2193 \u2014 \u9009\u62e9   Enter / A \u2014 \u542f\u52a8   Esc / B \u2014 \u53d6\u6d88", "\u2191 \u2193 \u2014 elegir   Enter / A \u2014 iniciar   Esc / B \u2014 cancelar", "\u2191 \u2193 \u2014 escolher   Enter / A \u2014 iniciar   Esc / B \u2014 cancelar", "\u2191 \u2193 \u2014 w\u00e4hlen   Enter / A \u2014 starten   Esc / B \u2014 abbrechen" };
-                string[] okText = new string[] { "\u0417\u0430\u043f\u0443\u0441\u043a", "Start", "\u542f\u52a8", "Iniciar", "Iniciar", "Starten" };
-                string[] remText = new string[] { "\u0417\u0430\u043f\u043e\u043c\u043d\u0438\u0442\u044c \u0432\u044b\u0431\u043e\u0440", "Remember my choice", "\u8bb0\u4f4f\u6211\u7684\u9009\u62e9", "Recordar mi elecci\u00f3n", "Lembrar minha escolha", "Auswahl merken" };
+                string[] okText = new string[] { "\u0418\u0433\u0440\u0430\u0442\u044c", "Play", "\u5f00\u59cb\u6e38\u620f", "Jugar", "Jogar", "Spielen" };
+                string[] resetText = new string[] { "\u0427\u0442\u043e\u0431\u044b \u0438\u0437\u043c\u0435\u043d\u0438\u0442\u044c \u0437\u0430\u043f\u043e\u043c\u043d\u0435\u043d\u043d\u044b\u0439 \u0432\u044b\u0431\u043e\u0440, \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0435 \u0438\u0433\u0440\u0443 \u0441 \u0437\u0430\u0436\u0430\u0442\u044b\u043c Shift \u0438\u043b\u0438 RB \u043d\u0430 \u0433\u0435\u0439\u043c\u043f\u0430\u0434\u0435.", "To change a remembered choice, start the game while holding Shift or RB on the gamepad.", "\u8981\u66f4\u6539\u5df2\u8bb0\u4f4f\u7684\u9009\u62e9\uff0c\u8bf7\u6309\u4f4f Shift \u6216\u624b\u67c4 RB \u542f\u52a8\u6e38\u620f\u3002", "Para cambiar la elecci\u00f3n, inicia el juego manteniendo Shift o RB.", "Para mudar a escolha, inicie o jogo segurando Shift ou RB.", "Um die Auswahl zu \u00e4ndern, beim Start Shift oder RB gedr\u00fcckt halten." };
+                string[] remText = new string[] { "\u0412\u0441\u0435\u0433\u0434\u0430 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u044c \u044d\u0442\u043e\u0442 \u0432\u0430\u0440\u0438\u0430\u043d\u0442", "Always use this option", "\u59cb\u7ec8\u4f7f\u7528\u6b64\u9009\u9879", "Usar siempre esta opci\u00f3n", "Sempre usar esta op\u00e7\u00e3o", "Diese Option immer verwenden" };
                 string[] remHint = new string[] { "   Space / X \u2014 \u0437\u0430\u043f\u043e\u043c\u043d\u0438\u0442\u044c", "   Space / X \u2014 remember", "   Space / X \u2014 \u8bb0\u4f4f", "   Space / X \u2014 recordar", "   Space / X \u2014 lembrar", "   Space / X \u2014 merken" };
                 string[] cancelText = new string[] { "\u041e\u0442\u043c\u0435\u043d\u0430", "Cancel", "\u53d6\u6d88", "Cancelar", "Cancelar", "Abbrechen" };
 
@@ -76590,7 +78141,7 @@ namespace SCLauncherNS
                 StartPosition = FormStartPosition.CenterScreen;
                 TopMost = true;
                 ShowInTaskbar = true;
-                BackColor = Color.FromArgb(27, 30, 37);
+                BackColor = Color.FromArgb(23, 29, 37);
                 ForeColor = Color.FromArgb(220, 222, 223);
                 DoubleBuffered = true;
                 // Шрифт Steam (Motiva Sans), если установлен; иначе Segoe UI.
@@ -76600,36 +78151,40 @@ namespace SCLauncherNS
                 Font = new Font(fam, ScUi.P(10f));
                 ScCard.SetWindowIcon(this);
 
-                int rowH = ScUi.S(34);
-                int titleH = ScUi.S(48);
-                int rows = 8; // фиксированная высота списка: размер окна не зависит от числа файлов
+                int rowH = ScUi.S(45);
+                int rows = 4; // фиксированная высота списка: размер окна не зависит от числа файлов
                 int listH = rows * rowH;
-                int listY = titleH + ScUi.S(56);
-                int hintY = listY + listH + ScUi.S(10);
-                int btnY = listY + listH + ScUi.S(14);   // строки подсказок под списком нет
-                ClientSize = new Size(ScUi.S(560), btnY + ScUi.S(32) + ScUi.S(18));
+                int listY = ScUi.S(102);
+                int hintY = ScUi.S(288);
+                int btnY = ScUi.S(379);
+                ClientSize = new Size(ScUi.S(475), ScUi.S(430));
 
-                // Заголовок окна в стиле Steam: тёмная полоса, значок, название, красный крестик при наведении.
+                // Крупное название игры без значка, серый крестик; за верх окна можно перетаскивать.
+                Font titleBig = new Font(famBold, ScUi.P(16.5f), FontStyle.Bold);
                 SteamPanel pnlTitle = new SteamPanel();
-                pnlTitle.SetBounds(1, 1, ScUi.S(558), titleH);
-                pnlTitle.BackColor = BackColor;
+                pnlTitle.SetBounds(1, 1, ScUi.S(473), ScUi.S(60));
+                pnlTitle.BackColor = Color.Transparent;
                 pnlTitle.Paint += delegate (object s, PaintEventArgs e)
                 {
-                    ScCard.DrawSmall(e.Graphics, Icon, new Rectangle(ScUi.S(12), ScUi.S(8), ScUi.S(32), ScUi.S(32)));
-                    ScCard.DrawTitle(e.Graphics, Text, new Rectangle(ScUi.S(52), 0, ScUi.S(456), titleH));
+                    ScCard.DrawSmall(e.Graphics, Icon, new Rectangle(ScUi.S(15), ScUi.S(18), ScUi.S(32), ScUi.S(32)));
+                    using (StringFormat sf = new StringFormat(StringFormatFlags.NoWrap))
+                    {
+                        sf.LineAlignment = StringAlignment.Center;
+                        sf.Trimming = StringTrimming.EllipsisCharacter;
+                        e.Graphics.DrawString(Text, titleBig, Brushes.White, new Rectangle(ScUi.S(53), ScUi.S(17), ScUi.S(399), ScUi.S(34)), sf);
+                    }
                 };
                 pnlTitle.MouseDown += delegate (object s, MouseEventArgs e)
                 {
                     if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessageW(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }
                 };
                 SteamPanel pnlClose = new SteamPanel();
-                pnlClose.SetBounds(ScUi.S(558) - ScUi.S(46), 0, ScUi.S(46), titleH);
-                pnlClose.BackColor = BackColor;
+                pnlClose.SetBounds(ScUi.S(443), 0, ScUi.S(30), ScUi.S(30));
+                pnlClose.BackColor = Color.Transparent;
                 pnlClose.Paint += delegate (object s, PaintEventArgs e)
                 {
-                    if (closeHover) { using (SolidBrush hb = new SolidBrush(Color.FromArgb(196, 43, 28))) e.Graphics.FillRectangle(hb, 0, 0, pnlClose.Width, pnlClose.Height); }
                     e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    using (Pen xp = new Pen(Color.FromArgb(220, 222, 223), ScUi.P(1.3f)))
+                    using (Pen xp = new Pen(closeHover ? Color.White : Color.FromArgb(139, 146, 152), ScUi.P(1.6f)))
                     {
                         float cx = pnlClose.Width / 2f, cy = pnlClose.Height / 2f;
                         e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy - ScUi.P(5f), cx + ScUi.P(5f), cy + ScUi.P(5f));
@@ -76643,11 +78198,12 @@ namespace SCLauncherNS
                 Controls.Add(pnlTitle);
 
                 Label lblHead = new Label();
-                lblHead.Text = title[li];
-                lblHead.Font = new Font(famBold, ScUi.P(13f), famBold == "Segoe UI Semibold" ? FontStyle.Regular : FontStyle.Bold);
-                lblHead.ForeColor = Color.FromArgb(255, 255, 255);
+                lblHead.Text = title[li].ToUpper();
+                lblHead.Font = new Font(famBold, ScUi.P(9.5f), FontStyle.Bold);
+                lblHead.ForeColor = Color.FromArgb(220, 222, 223);
+                lblHead.BackColor = Color.Transparent;
                 lblHead.AutoSize = false;
-                lblHead.SetBounds(ScUi.S(20), titleH + ScUi.S(16), ScUi.S(520), ScUi.S(26));
+                lblHead.SetBounds(ScUi.S(16), ScUi.S(67), ScUi.S(440), ScUi.S(20));
                 Controls.Add(lblHead);
 
                 lb = new SteamList();
@@ -76658,18 +78214,38 @@ namespace SCLauncherNS
                 lb.BackColor = Color.FromArgb(35, 38, 46);
                 lb.ForeColor = Color.FromArgb(220, 222, 223);
                 bool needSb = items.Count > rows;
-                lb.SetBounds(ScUi.S(20), listY, needSb ? ScUi.S(510) : ScUi.S(520), listH);
+                // Как в Steam: список обрезается по краям рамки.
+                listH = ScUi.S(282) - listY;
+                Action fitList = null; // отступ сверху есть только в самом начале списка
+                lb.SetBounds(ScUi.S(33), listY, ScUi.S(396), listH);
                 foreach (RomPicker.Item it in items) lb.Items.Add(it.Text);
+                Font rowFont = new Font(famBold, ScUi.P(10f));
                 lb.DrawItem += delegate (object s, DrawItemEventArgs e)
                 {
                     if (e.Index < 0) return;
                     bool sel = (e.State & DrawItemState.Selected) != 0;
                     bool hov = (e.Index == hoverIdx);
-                    // Как в Steam: строка под мышью светлая (текст тёмный), выбранная щелчком/клавишами/геймпадом - серая (текст светлый).
-                    Color bgc = hov ? Color.FromArgb(220, 222, 223) : (sel ? Color.FromArgb(61, 68, 80) : Color.FromArgb(35, 38, 46));
-                    using (SolidBrush bg = new SolidBrush(bgc)) e.Graphics.FillRectangle(bg, e.Bounds);
-                    Rectangle r = new Rectangle(e.Bounds.X + ScUi.S(14), e.Bounds.Y, e.Bounds.Width - ScUi.S(22), e.Bounds.Height);
-                    TextRenderer.DrawText(e.Graphics, lb.Items[e.Index].ToString(), lb.Font, r, hov ? Color.FromArgb(14, 20, 27) : (sel ? Color.FromArgb(255, 255, 255) : Color.FromArgb(220, 222, 223)),
+                    // Как в Steam: карточка строки с круглым переключателем.
+                    using (SolidBrush bg = new SolidBrush(lb.BackColor)) e.Graphics.FillRectangle(bg, e.Bounds);
+                    Rectangle row = new Rectangle(e.Bounds.X, e.Bounds.Y + ScUi.S(2), e.Bounds.Width, ScUi.S(39));
+                    Color bgc = hov ? Color.FromArgb(67, 73, 85) : (sel ? Color.FromArgb(56, 62, 73) : Color.FromArgb(48, 53, 63));
+                    using (SolidBrush bg = new SolidBrush(bgc)) e.Graphics.FillRectangle(bg, row);
+                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    // Переключатель как в Steam: синий круг 13 px, белый 11 px, синяя точка 7 px (без выбора - белый 13 px).
+                    e.Graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                    RectangleF dot = new RectangleF(row.X + ScUi.S(12), row.Y + (row.Height - ScUi.S(13)) / 2, ScUi.P(13f), ScUi.P(13f));
+                    using (SolidBrush w = new SolidBrush(Color.White))
+                    using (SolidBrush blue = new SolidBrush(Color.FromArgb(0, 117, 255)))
+                    {
+                        e.Graphics.FillEllipse(sel ? blue : w, dot);
+                        if (sel)
+                        {
+                            e.Graphics.FillEllipse(w, RectangleF.Inflate(dot, -ScUi.P(1f), -ScUi.P(1f)));
+                            e.Graphics.FillEllipse(blue, RectangleF.Inflate(dot, -ScUi.P(3f), -ScUi.P(3f)));
+                        }
+                    }
+                    Rectangle r = new Rectangle(row.X + ScUi.S(33), row.Y, row.Width - ScUi.S(41), row.Height);
+                    TextRenderer.DrawText(e.Graphics, lb.Items[e.Index].ToString(), rowFont, r, Color.White,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 };
                 ((SteamList)lb).Scrolled = delegate ()
@@ -76690,12 +78266,20 @@ namespace SCLauncherNS
                 };
                 lb.MouseLeave += delegate (object s, EventArgs e) { if (hoverIdx != -1) { hoverIdx = -1; lb.Invalidate(); } };
                 lb.DoubleClick += delegate (object s, EventArgs e) { Accept(); };
-                lb.SelectedIndexChanged += delegate (object s, EventArgs e) { if (sb != null) sb.Invalidate(); };
+                lb.SelectedIndexChanged += delegate (object s, EventArgs e) { if (fitList != null) fitList(); if (sb != null) sb.Invalidate(); };
                 Controls.Add(lb);
                 sb = new SteamScroll(lb);
-                sb.SetBounds(ScUi.S(530), listY, ScUi.S(10), listH);
+                sb.SetBounds(ScUi.S(444), ScUi.S(95), ScUi.S(10), ScUi.S(182));
+                sb.BackColor = Color.FromArgb(35, 38, 46);
                 sb.Visible = needSb;
                 Controls.Add(sb);
+                fitList = delegate ()
+                {
+                    if (!needSb) return;
+                    int y = lb.TopIndex == 0 ? ScUi.S(102) : ScUi.S(91);
+                    if (lb.Top != y) lb.SetBounds(ScUi.S(33), y, ScUi.S(396), ScUi.S(282) - y);
+                };
+                ((SteamList)lb).Moved = fitList;
 
                 lblHint = new Label();
                 lblHint.Text = hint[li] + (showRem ? remHint[li] : "");
@@ -76707,43 +78291,44 @@ namespace SCLauncherNS
                 // Те же подсказки со значками геймпада (показываются, когда окном управляют геймпадом).
                 pnlPadHint = new SteamPanel();
                 pnlPadHint.SetBounds(ScUi.S(20), hintY, ScUi.S(520), ScUi.S(20));
-                pnlPadHint.BackColor = BackColor;
+                pnlPadHint.BackColor = Color.Transparent;
                 pnlPadHint.Visible = false;
                 pnlPadHint.Paint += delegate (object s, PaintEventArgs e) { PaintPadHint(e.Graphics); };
 
                 // Галочка «Запомнить выбор» (слева от кнопок): при следующем запуске окно не показывается, запускается выбранный файл.
                 remember = preRem;
                 pnlRem = new SteamPanel();
-                pnlRem.SetBounds(ScUi.S(20), btnY + ScUi.S(2), ScUi.S(280), ScUi.S(28));
-                pnlRem.BackColor = BackColor;
+                pnlRem.SetBounds(ScUi.S(23), ScUi.S(290), ScUi.S(420), ScUi.S(28));
+                pnlRem.BackColor = Color.Transparent;
                 pnlRem.Cursor = Cursors.Hand;
                 pnlRem.Visible = showRem;
                 Font remFont = new Font(fam, ScUi.P(9.5f), FontStyle.Bold);
-                Font remPlainFont = new Font(fam, ScUi.P(9.5f));
+                Font remPlainFont = new Font("Arial", ScUi.P(14f), GraphicsUnit.Pixel);
                 pnlRem.Paint += delegate (object s, PaintEventArgs e)
                 {
                     e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    Rectangle bx = new Rectangle(0, ScUi.S(6), ScUi.S(16), ScUi.S(16));
-                    Color fillC = remember ? Color.FromArgb(46, 124, 222) : Color.FromArgb(35, 38, 46);
-                    Color brdC = remHover ? Color.FromArgb(139, 146, 152) : (remember ? Color.FromArgb(58, 155, 237) : Color.FromArgb(61, 68, 80));
+                    Rectangle bx = new Rectangle(0, ScUi.S(3), ScUi.S(22), ScUi.S(22));
+                    // При наведении, как в Steam: почти чёрный квадрат без рамки.
+                    Color fillC = remHover ? Color.FromArgb(9, 9, 9) : Color.FromArgb(30, 32, 37);
+                    Color brdC = fillC;
                     using (SolidBrush fb = new SolidBrush(fillC)) e.Graphics.FillRectangle(fb, bx);
                     using (Pen bp = new Pen(brdC)) e.Graphics.DrawRectangle(bp, bx.X, bx.Y, bx.Width - 1, bx.Height - 1);
                     if (remember)
                     {
-                        using (Pen cp = new Pen(Color.White, ScUi.P(2f)))
+                        using (Pen cp = new Pen(Color.FromArgb(26, 159, 255), ScUi.P(3f)))
                         {
-                            e.Graphics.DrawLines(cp, new PointF[] { new PointF(ScUi.P(3.5f), ScUi.P(14f)), new PointF(ScUi.P(6.8f), ScUi.P(17.2f)), new PointF(ScUi.P(12.5f), ScUi.P(10f)) });
+                            e.Graphics.DrawLines(cp, new PointF[] { new PointF(ScUi.P(5.5f), ScUi.P(14.5f)), new PointF(ScUi.P(9.5f), ScUi.P(20f)), new PointF(ScUi.P(17.5f), ScUi.P(7.5f)) });
                         }
                     }
                     if (padKind == 0)
                     {
                         // Без геймпада: обычная подпись рядом с галочкой.
-                        TextRenderer.DrawText(e.Graphics, remText[li], remPlainFont, new Rectangle(ScUi.S(27), 0, ScUi.S(253), ScUi.S(28)), Color.FromArgb(220, 222, 223),
+                        TextRenderer.DrawText(e.Graphics, remText[li], remPlainFont, new Rectangle(ScUi.S(28), 0, ScUi.S(390), ScUi.S(28)), Color.FromArgb(220, 222, 223),
                             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                         return;
                     }
-                    DrawPadGlyph(e.Graphics, padKind, 2, ScUi.S(26), ScUi.S(3), ScUi.S(22));
-                    TextRenderer.DrawText(e.Graphics, remText[li].ToUpper(), remFont, new Rectangle(ScUi.S(56), 0, ScUi.S(224), ScUi.S(28)), Color.White,
+                    DrawPadGlyph(e.Graphics, padKind, 2, ScUi.S(30), ScUi.S(3), ScUi.S(22));
+                    TextRenderer.DrawText(e.Graphics, remText[li].ToUpper(), remFont, new Rectangle(ScUi.S(60), 0, ScUi.S(360), ScUi.S(28)), Color.White,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 };
                 pnlRem.MouseEnter += delegate (object s, EventArgs e) { remHover = true; pnlRem.Invalidate(); };
@@ -76751,29 +78336,41 @@ namespace SCLauncherNS
                 pnlRem.Click += delegate (object s, EventArgs e) { Remember = !remember; try { lb.Focus(); } catch { } };
                 Controls.Add(pnlRem);
 
+                Label lblReset = new Label();
+                lblReset.Text = resetText[li];
+                lblReset.Font = new Font(fam, ScUi.P(9.5f));
+                lblReset.ForeColor = Color.FromArgb(184, 188, 191);
+                lblReset.BackColor = Color.Transparent;
+                lblReset.AutoSize = false;
+                lblReset.Visible = showRem;
+                lblReset.SetBounds(ScUi.S(16), ScUi.S(325), ScUi.S(443), ScUi.S(44));
+                Controls.Add(lblReset);
+
                 // «Запуск» и «Отмена» - как в нижней панели Steam: только значок кнопки и текст, без прямоугольника.
                 Font btnFont = new Font(fam, ScUi.P(9.5f), FontStyle.Bold);
                 btnOk = MakeGlyphItem(okText[li], btnFont, 0, okText[li], delegate () { Accept(); });
-                btnOk.SetBounds(ScUi.S(300), btnY, ScUi.S(120), ScUi.S(32));
+                btnOk.SetBounds(ScUi.S(215), btnY, ScUi.S(120), ScUi.S(36));
+                btnOk.BackColor = Color.Transparent;
                 okStr = okText[li];
                 Controls.Add(btnOk);
 
                 btnCancel = MakeGlyphItem(cancelText[li], btnFont, 1, cancelText[li], delegate () { Close(); });
-                btnCancel.SetBounds(ScUi.S(420), btnY, ScUi.S(120), ScUi.S(32));
+                btnCancel.SetBounds(ScUi.S(335), btnY, ScUi.S(120), ScUi.S(36));
+                btnCancel.BackColor = Color.Transparent;
                 cancelStr = cancelText[li];
                 Controls.Add(btnCancel);
                 btnOk.Visible = false; btnCancel.Visible = false;
 
                 // Без геймпада - обычные прямоугольные кнопки: «Запуск» синяя, «Отмена» серая.
-                Font btnPlainFont = new Font(fam, ScUi.P(9.5f));
+                Font btnPlainFont = new Font("Arial", ScUi.P(14f), GraphicsUnit.Pixel);
                 btnOkC = new SteamPanel();
-                btnOkC.SetBounds(ScUi.S(330), btnY, ScUi.S(100), ScUi.S(32));
-                btnOkC.BackColor = BackColor;
+                btnOkC.SetBounds(ScUi.S(239), btnY, ScUi.S(96), ScUi.S(36));
+                btnOkC.BackColor = Color.Transparent;
                 btnOkC.Cursor = Cursors.Hand;
                 btnOkC.Paint += delegate (object s, PaintEventArgs e)
                 {
                     Rectangle rc = new Rectangle(0, 0, btnOkC.Width - 1, btnOkC.Height - 1);
-                    SteamBtn.FillBlue(e.Graphics, rc, hovOkC);
+                    using (SolidBrush pb = new SolidBrush(hovOkC ? Color.FromArgb(70, 180, 255) : Color.FromArgb(26, 159, 255))) e.Graphics.FillRectangle(pb, 0, 0, btnOkC.Width, btnOkC.Height);
                     TextRenderer.DrawText(e.Graphics, okText[li], btnPlainFont, rc, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 };
                 btnOkC.MouseEnter += delegate (object s, EventArgs e) { hovOkC = true; btnOkC.Invalidate(); };
@@ -76782,13 +78379,13 @@ namespace SCLauncherNS
                 Controls.Add(btnOkC);
 
                 btnCancelC = new SteamPanel();
-                btnCancelC.SetBounds(ScUi.S(440), btnY, ScUi.S(100), ScUi.S(32));
-                btnCancelC.BackColor = BackColor;
+                btnCancelC.SetBounds(ScUi.S(355), btnY, ScUi.S(96), ScUi.S(36));
+                btnCancelC.BackColor = Color.Transparent;
                 btnCancelC.Cursor = Cursors.Hand;
                 btnCancelC.Paint += delegate (object s, PaintEventArgs e)
                 {
                     Rectangle rc = new Rectangle(0, 0, btnCancelC.Width - 1, btnCancelC.Height - 1);
-                    using (SolidBrush fb = new SolidBrush(hovCancelC ? Color.FromArgb(75, 83, 97) : Color.FromArgb(61, 68, 80))) e.Graphics.FillRectangle(fb, rc);
+                    using (SolidBrush fb = new SolidBrush(hovCancelC ? Color.FromArgb(75, 83, 97) : Color.FromArgb(61, 68, 80))) e.Graphics.FillRectangle(fb, 0, 0, btnCancelC.Width, btnCancelC.Height);
                     TextRenderer.DrawText(e.Graphics, cancelText[li], btnPlainFont, rc, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 };
                 btnCancelC.MouseEnter += delegate (object s, EventArgs e) { hovCancelC = true; btnCancelC.Invalidate(); };
@@ -76817,6 +78414,7 @@ namespace SCLauncherNS
                         if (sb != null && lb.TopIndex != lastTop)
                         {
                             lastTop = lb.TopIndex;
+                            if (fitList != null) fitList();
                             sb.Invalidate();
                             hoverPending = true;
                             hoverAt = Environment.TickCount + 700;
@@ -76837,10 +78435,47 @@ namespace SCLauncherNS
         }
 
         // Окно сообщения в стиле окна выбора файла (PickForm): вместо системного MessageBox.
-        class MsgForm : Form
+        class MsgForm : PadForm
         {
-            bool closeHover;
             bool hovOk;
+            string subStr, headStr, msg;
+            int textH;
+            readonly bool big = BigLook.Active;
+            Bitmap back;
+            bool armed;
+            ushort lastBtn;
+            readonly string backStr;
+            Rectangle backArea;
+
+            protected override void OnMouseClick(MouseEventArgs e)
+            {
+                base.OnMouseClick(e);
+                if (big && e.Button == MouseButtons.Left && backArea.Contains(e.Location)) Close();
+            }
+
+            Rectangle Row(int y, int h) { return new Rectangle((ClientSize.Width - BigLook.P(716)) / 2, ClientSize.Height / 2 + BigLook.P(y), BigLook.P(716), BigLook.P(h)); }
+
+            // A / Крест, B / Круг, Start или Back закрывают сообщение.
+            void MsgPadTick()
+            {
+                PadMouseCheck();
+                ushort b = ReadPad();
+                // Кнопка, которой запустили игру, ещё может быть нажата: ждём, пока всё отпустят.
+                if (!armed) { if (b == 0) armed = true; lastBtn = b; return; }
+                ushort pressed = (ushort)(b & ~lastBtn);
+                lastBtn = b;
+                if ((pressed & 0x3030) != 0) Close();
+            }
+
+            protected override void OnPadKindChanged(int k) { Invalidate(); foreach (Control c in Controls) c.Invalidate(); }
+
+            protected override void OnPaintBackground(PaintEventArgs e)
+            {
+                if (ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+                if (big) { BigLook.Background(e.Graphics, back); return; }
+                using (System.Drawing.Drawing2D.LinearGradientBrush gb = new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle, Color.FromArgb(46, 50, 58), Color.FromArgb(37, 40, 46), System.Drawing.Drawing2D.LinearGradientMode.Vertical))
+                    e.Graphics.FillRectangle(gb, ClientRectangle);
+            }
 
             [DllImport("user32.dll")]
             static extern bool ReleaseCapture();
@@ -76851,131 +78486,106 @@ namespace SCLauncherNS
 
             protected override CreateParams CreateParams
             {
-                get { CreateParams cp = base.CreateParams; cp.ClassStyle |= 0x20000; return cp; }
+                get { CreateParams cp = base.CreateParams; cp.ClassStyle |= 0x20000; cp.Style |= 0x00080000 | 0x00020000; return cp; }
             }
 
             protected override void OnHandleCreated(EventArgs e)
             {
                 base.OnHandleCreated(e);
+                TaskbarJoin.Apply(Handle);
+                try { RegisterRawPads(); } catch { }
+                if (big) return;
                 try { int pref = 2; DwmSetWindowAttribute(Handle, 33, ref pref, 4); } catch { }
-                try { int bc = 61 | (68 << 8) | (80 << 16); DwmSetWindowAttribute(Handle, 34, ref bc, 4); } catch { }
+                try { int bc = 68 | (72 << 8) | (81 << 16); DwmSetWindowAttribute(Handle, 34, ref bc, 4); } catch { }
             }
 
             protected override void OnPaint(PaintEventArgs e)
             {
                 base.OnPaint(e);
-                using (Pen bp = new Pen(Color.FromArgb(61, 68, 80))) e.Graphics.DrawRectangle(bp, 0, 0, Width - 1, Height - 1);
+                if (big)
+                {
+                    TextFormatFlags mid = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter;
+                    BigLook.Text(e.Graphics, headStr, 23f, Color.FromArgb(139, 146, 152), Row(-210, 36), mid);
+                    BigLook.Text(e.Graphics, ScCard.Title, 40f, Color.White, Row(-165, 60), mid);
+                    BigLook.Text(e.Graphics, msg, 23f, Color.FromArgb(220, 222, 223), Row(-70, 190), TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
+                    backArea = DrawBackHint(e.Graphics, ClientSize, back, padKind, padLost ? 4 : padKind, backStr);
+                    return;
+                }
+                using (Pen bp = new Pen(Color.FromArgb(68, 72, 81))) e.Graphics.DrawRectangle(bp, 0, 0, Width - 1, Height - 1);
+                LaunchLook.Draw(this, e.Graphics, subStr, headStr);
+                LaunchLook.Text(e.Graphics, msg, 13f, FontStyle.Regular, Color.FromArgb(220, 222, 223), new Rectangle(ScUi.S(195), ScUi.S(155), ScUi.S(376), textH), TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
             }
 
             protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
             {
+                PadLog("key " + keyData + " -> keyboard icons");
+                SetPadLost(false);
+                SetPadKind(0);
                 if (keyData == Keys.Enter || keyData == Keys.Escape || keyData == Keys.Space) { Close(); return true; }
                 return base.ProcessCmdKey(ref msg, keyData);
             }
 
-            public MsgForm(string head, string text, string okText)
+            public MsgForm(string sub, string head, string text, string okText, string backText)
             {
+                backStr = backText;
                 Text = ScCard.Title;
                 FormBorderStyle = FormBorderStyle.None;
                 MaximizeBox = false;
-                MinimizeBox = false;
                 StartPosition = FormStartPosition.CenterScreen;
                 TopMost = true;
                 ShowInTaskbar = true;
-                BackColor = Color.FromArgb(27, 30, 37);
-                ForeColor = Color.FromArgb(220, 222, 223);
+                BackColor = Color.FromArgb(37, 40, 46);
                 DoubleBuffered = true;
-                // Шрифт Steam (Motiva Sans), если установлен; иначе Segoe UI.
-                string fam = "Segoe UI";
-                string famBold = "Segoe UI Semibold";
-                try { foreach (FontFamily ff in FontFamily.Families) { if (ff.Name == "Motiva Sans") { fam = "Motiva Sans"; famBold = "Motiva Sans"; break; } } } catch { }
-                Font = new Font(fam, ScUi.P(10f));
+                Font = LaunchLook.Px(13f, FontStyle.Regular);
                 ScCard.SetWindowIcon(this);
+                subStr = sub; headStr = head.ToUpper(); msg = text;
 
-                int titleH = ScUi.S(48);
-                Font txtFont = new Font(fam, ScUi.P(9.5f));
-                Size ts = TextRenderer.MeasureText(text, txtFont, new Size(ScUi.S(520), ScUi.S(2000)), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
-                int textH = Math.Max(ScUi.S(22), Math.Min(ScUi.S(260), ts.Height + ScUi.S(4)));
-                int textY = titleH + ScUi.S(52);
-                int btnY = textY + textH + ScUi.S(22);
-                ClientSize = new Size(ScUi.S(560), btnY + ScUi.S(32) + ScUi.S(18));
+                Size ts = TextRenderer.MeasureText(text, Font, new Size(ScUi.S(376), ScUi.S(2000)), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                textH = Math.Max(ScUi.S(31), Math.Min(ScUi.S(260), ts.Height + ScUi.S(4)));
+                int btnY = Math.Max(ScUi.S(201), ScUi.S(155) + textH + ScUi.S(15));
+                ClientSize = new Size(ScUi.S(598), btnY + ScUi.S(83));
 
-                // Заголовок окна в стиле Steam: тёмная полоса, значок, название, красный крестик при наведении.
-                SteamPanel pnlTitle = new SteamPanel();
-                pnlTitle.SetBounds(1, 1, ScUi.S(558), titleH);
-                pnlTitle.BackColor = BackColor;
-                pnlTitle.Paint += delegate (object s, PaintEventArgs e)
+                if (big)
                 {
-                    ScCard.DrawSmall(e.Graphics, Icon, new Rectangle(ScUi.S(12), ScUi.S(8), ScUi.S(32), ScUi.S(32)));
-                    ScCard.DrawTitle(e.Graphics, Text, new Rectangle(ScUi.S(52), 0, ScUi.S(456), titleH));
-                };
-                pnlTitle.MouseDown += delegate (object s, MouseEventArgs e)
-                {
-                    if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessageW(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }
-                };
-                SteamPanel pnlClose = new SteamPanel();
-                pnlClose.SetBounds(ScUi.S(558) - ScUi.S(46), 0, ScUi.S(46), titleH);
-                pnlClose.BackColor = BackColor;
-                pnlClose.Paint += delegate (object s, PaintEventArgs e)
-                {
-                    if (closeHover) { using (SolidBrush hb = new SolidBrush(Color.FromArgb(196, 43, 28))) e.Graphics.FillRectangle(hb, 0, 0, pnlClose.Width, pnlClose.Height); }
-                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    using (Pen xp = new Pen(Color.FromArgb(220, 222, 223), ScUi.P(1.3f)))
-                    {
-                        float cx = pnlClose.Width / 2f, cy = pnlClose.Height / 2f;
-                        e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy - ScUi.P(5f), cx + ScUi.P(5f), cy + ScUi.P(5f));
-                        e.Graphics.DrawLine(xp, cx - ScUi.P(5f), cy + ScUi.P(5f), cx + ScUi.P(5f), cy - ScUi.P(5f));
-                    }
-                };
-                pnlClose.MouseEnter += delegate (object s, EventArgs e) { closeHover = true; pnlClose.Invalidate(); };
-                pnlClose.MouseLeave += delegate (object s, EventArgs e) { closeHover = false; pnlClose.Invalidate(); };
-                pnlClose.Click += delegate (object s, EventArgs e) { Close(); };
-                pnlTitle.Controls.Add(pnlClose);
-                Controls.Add(pnlTitle);
+                    BigLook.Fill(this);
+                    back = BigLook.Dim(Bounds);
+                    FormClosed += delegate (object s, FormClosedEventArgs e) { if (back != null) back.Dispose(); back = null; };
+                }
+                else Controls.Add(LaunchLook.CloseCross(this, delegate (object s, EventArgs e) { Close(); }));
 
-                Label lblHead = new Label();
-                lblHead.Text = head;
-                lblHead.Font = new Font(famBold, ScUi.P(13f), famBold == "Segoe UI Semibold" ? FontStyle.Regular : FontStyle.Bold);
-                lblHead.ForeColor = Color.FromArgb(255, 255, 255);
-                lblHead.AutoSize = false;
-                lblHead.UseMnemonic = false;
-                lblHead.SetBounds(ScUi.S(20), titleH + ScUi.S(16), ScUi.S(520), ScUi.S(26));
-                Controls.Add(lblHead);
-
-                Label lblText = new Label();
-                lblText.Text = text;
-                lblText.Font = txtFont;
-                lblText.ForeColor = Color.FromArgb(220, 222, 223);
-                lblText.AutoSize = false;
-                lblText.UseMnemonic = false;
-                lblText.SetBounds(ScUi.S(20), textY, ScUi.S(520), textH);
-                Controls.Add(lblText);
-
-                // «ОК» - синяя кнопка, как «Подтвердить» в диалогах Steam.
-                Font btnPlainFont = new Font(fam, ScUi.P(9.5f));
                 SteamPanel btnOk = new SteamPanel();
-                btnOk.SetBounds(ScUi.S(440), btnY, ScUi.S(100), ScUi.S(32));
-                btnOk.BackColor = BackColor;
+                btnOk.SetBounds(ScUi.S(195), btnY, ScUi.S(376), ScUi.S(40));
+                btnOk.BackColor = Color.Transparent;
                 btnOk.Cursor = Cursors.Hand;
                 btnOk.Paint += delegate (object s, PaintEventArgs e)
                 {
-                    Rectangle rc = new Rectangle(0, 0, btnOk.Width - 1, btnOk.Height - 1);
-                    SteamBtn.FillBlue(e.Graphics, rc, hovOk);
-                    TextRenderer.DrawText(e.Graphics, okText, btnPlainFont, rc, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                    Rectangle rc = new Rectangle(0, 0, btnOk.Width, btnOk.Height);
+                    using (SolidBrush pb = new SolidBrush(hovOk ? Color.FromArgb(75, 83, 97) : Color.FromArgb(61, 68, 80))) e.Graphics.FillRectangle(pb, rc);
+                    LaunchLook.Text(e.Graphics, okText, 14f, FontStyle.Regular, Color.White, rc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
                 };
                 btnOk.MouseEnter += delegate (object s, EventArgs e) { hovOk = true; btnOk.Invalidate(); };
                 btnOk.MouseLeave += delegate (object s, EventArgs e) { hovOk = false; btnOk.Invalidate(); };
                 btnOk.Click += delegate (object s, EventArgs e) { Close(); };
-                Controls.Add(btnOk);
+                if (!big) Controls.Add(btnOk);
 
+                MouseDown += delegate (object s, MouseEventArgs e)
+                {
+                    if (!big && e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessageW(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }
+                };
                 Shown += delegate (object s, EventArgs e) { try { TopMost = true; Activate(); SetForegroundWindow(Handle); } catch { } };
 
                 // Steam просит остановить «игру» - закрываем окно.
                 System.Windows.Forms.Timer tm = new System.Windows.Forms.Timer();
                 tm.Interval = 100;
-                tm.Tick += delegate (object s, EventArgs e) { if (Program.StopRequested) { tm.Stop(); Close(); } };
+                tm.Tick += delegate (object s, EventArgs e)
+                {
+                    if (Program.StopRequested) { tm.Stop(); Close(); return; }
+                    try { MsgPadTick(); } catch { }
+                };
+                tm.Interval = 50;
                 tm.Start();
                 FormClosed += delegate (object s, FormClosedEventArgs e) { tm.Stop(); };
+                FormClosing += delegate (object s, FormClosingEventArgs e) { if (big && !Program.StopRequested) { Hide(); BigSound.Play(BigSound.Back, true); } };
             }
         }
 
@@ -77564,13 +79174,14 @@ namespace SCLauncherNS
             int li = 1;
             switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; }
             string[] head = new string[] { "\u041e\u0448\u0438\u0431\u043a\u0430 \u0437\u0430\u043f\u0443\u0441\u043a\u0430", "Launch error", "\u542f\u52a8\u9519\u8bef", "Error de inicio", "Erro ao iniciar", "Startfehler" };
-            string[] ok = new string[] { "\u041e\u041a", "OK", "\u786e\u5b9a", "Aceptar", "OK", "OK" };
+            string[] ok = new string[] { "\u041e\u0442\u043c\u0435\u043d\u0430", "Cancel", "\u53d6\u6d88", "Cancelar", "Cancelar", "Abbrechen" };
+            string[] sub = new string[] { "\u0417\u0430\u043f\u0443\u0441\u043a \u0438\u0433\u0440\u044b", "Launching game", "\u542f\u52a8\u6e38\u620f", "Iniciando juego", "Iniciando jogo", "Spiel wird gestartet" };
             bool shown = false;
             Thread th = new Thread(delegate ()
             {
                 try
                 {
-                    using (MsgForm f = new MsgForm(head[li], text, ok[li])) Application.Run(f);
+                    using (MsgForm f = new MsgForm(sub[li], head[li], text, ok[li], new string[] { "\u041d\u0410\u0417\u0410\u0414", "BACK", "\u8fd4\u56de", "ATR\u00c1S", "VOLTAR", "ZUR\u00dcCK" }[li])) Application.Run(f);
                     shown = true;
                 }
                 catch (Exception ex) { Log("msg ui: " + ex.Message); }
@@ -77581,14 +79192,14 @@ namespace SCLauncherNS
             if (!shown) RomMessageBox(IntPtr.Zero, text, ScCard.Title, 0x10 | 0x10000 | 0x40000);
         }
 
-        // Сообщение об ошибке запуска ROM из архива (только для обычных эмуляторов; RetroArch, как и раньше, пишет в лог).
+        // Сообщение об ошибке запуска ROM из архива (для RetroArch и остальных эмуляторов).
         static void ShowRomError(string lang, int err, string detail)
         {
             try
             {
                 if (StopRequested) return;
                 string text = RomMsg(lang, err, detail);
-                if (err == 5 && detail.Length > 0 && detail.Length < 300) text += "\r\n\r\n" + detail;
+                if ((err == 5 || err == 2) && detail.Length > 0 && detail.Length < 300) text += "\r\n\r\n" + detail;
                 ShowMsgWindow(lang, text);
             }
             catch { }
@@ -77601,7 +79212,7 @@ namespace SCLauncherNS
             if (!File.Exists(archive) || !File.Exists(emu) || (!generic && core.Length == 0))
             {
                 Log("rom: bad args or file missing");
-                if (generic) ShowRomError(lang, 2, "");
+                ShowRomError(lang, 2, !File.Exists(archive) ? archive : (!File.Exists(emu) ? emu : ""));
                 return 2;
             }
             StartStopListener();
@@ -77668,11 +79279,12 @@ namespace SCLauncherNS
                     // Иначе файл, выбранный в карточке, запускается сразу; меню - только если такого файла уже нет в списке.
                     bool askPick = (entry == "?");
                     // «Запомнить выбор»: в режиме «Спрашивать» ранее запомненный файл запускается сразу, без окна.
-                    // Shift при запуске - показать окно снова (галочка отмечена; снять её - забыть выбор).
+                    // Shift или RB / R1 на геймпаде при запуске - показать окно снова (галочка отмечена; снять её - забыть выбор).
                     string pmKey = archive.ToLowerInvariant();
                     string pmVal = askPick ? RomPicker.MemGet(baseDir, pmKey) : "";
                     bool pmShift = false;
                     try { pmShift = (Control.ModifierKeys & Keys.Shift) == Keys.Shift; } catch { }
+                    if (!pmShift && pmVal.Length > 0) pmShift = PadForm.IsRbHeld();
                     int pmIdx = (pmVal.Length > 0 && !pmShift) ? RomPicker.MatchIndex(pickItems, archive, pmVal) : -1;
                     int direct = askPick ? pmIdx : RomPicker.MatchIndex(pickItems, archive, entry);
                     if (direct < 0 && (askPick || entry.Length > 0))
@@ -77731,7 +79343,7 @@ namespace SCLauncherNS
                 }
                 if (main.Length == 0)
                 {
-                    if (perr != 0 && generic) ShowRomError(lang, perr, pdetail);
+                    if (perr != 0) ShowRomError(lang, perr, pdetail);
                     return perr == 0 ? 0 : 3;
                 }
                 Log("rom: main file " + main);
@@ -77753,7 +79365,7 @@ namespace SCLauncherNS
                 if (rp == null)
                 {
                     Log("rom: emulator did not start");
-                    if (generic) ShowRomError(lang, 4, "");
+                    ShowRomError(lang, 4, "");
                     return 4;
                 }
                 int rpId = rp.Id;
@@ -77782,13 +79394,14 @@ namespace SCLauncherNS
                 Log("rom: emulator finished");
                 return 0;
             }
-            catch (Exception ex) { Log("rom: " + ex.Message); if (generic) ShowRomError(lang, 5, ex.Message); return 4; }
+            catch (Exception ex) { Log("rom: " + ex.Message); ShowRomError(lang, 5, ex.Message); return 4; }
             finally { TryDeleteDir(dir); }
         }
 
         public static int Main(string[] args)
         {
                 ScCard.Args = args;
+                BigLook.Init();
             try
             {
                 selfPid = Process.GetCurrentProcess().Id;
@@ -79060,6 +80673,89 @@ function Test-XboxPackageRegistered ([string]$ContentDir, [string]$GameDir, $Roo
     return $null
 }
 
+# ---------- Игры из Microsoft Store (UWP), которые ставятся в WindowsApps ----------
+# У них нет MicrosoftGame.Config и папки в XboxGames. Игра это или приложение, говорит каталог
+# Магазина (по PackageFamilyName). Ответы хранятся на диске: в сеть идут только новые пакеты.
+function Get-XboxStoreInfo ([string[]]$Families) {
+    $cache = @{}
+    $file = Join-Path $global:appDataDir 'xbox_store_cache.json'
+    try {
+        if (Test-Path -LiteralPath $file) {
+            $j = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+            foreach ($pr in @($j.PSObject.Properties)) { $cache[$pr.Name] = $pr.Value }
+        }
+    } catch {}
+    $need = @($Families | Where-Object { -not $cache.ContainsKey($_) })
+    if ($need.Count -eq 0) { return $cache }
+    $blk = {
+        param([string[]]$pfns)
+        try {
+            Add-Type -AssemblyName System.Net.Http
+            [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor [System.Net.SecurityProtocolType]::Tls12
+            $base = 'https://displaycatalog.mp.microsoft.com/v7.0/products/lookup?alternateId=PackageFamilyName&market=US&languages=en-US&fieldsTemplate=Details&value='
+            [System.Net.ServicePointManager]::FindServicePoint([Uri]$base).ConnectionLimit = 12
+            $http = New-Object System.Net.Http.HttpClient
+            $http.Timeout = [TimeSpan]::FromSeconds(15)
+            $tasks = @{}
+            foreach ($f in $pfns) { $tasks[$f] = $http.GetStringAsync($base + [Uri]::EscapeDataString($f)) }
+            foreach ($f in $pfns) {
+                try {
+                    $r = $tasks[$f].GetAwaiter().GetResult() | ConvertFrom-Json
+                    $p = @($r.Products) | Select-Object -First 1
+                    [PSCustomObject]@{
+                        Family  = $f
+                        IsGame  = [bool]($null -ne $p -and ([string]$p.ProductFamily -eq 'Games' -or [string]$p.ProductType -eq 'Game'))
+                        StoreId = [string]$p.ProductId
+                        Title   = [string](@($p.LocalizedProperties)[0].ProductTitle)
+                    }
+                } catch {}
+            }
+            $http.Dispose()
+        } catch {}
+    }
+    $res = @(Invoke-BackgroundJsonRequest $blk (, [string[]]$need) 25)
+    foreach ($x in $res) {
+        if ($null -ne $x -and $x.Family) { $cache[[string]$x.Family] = [PSCustomObject]@{ IsGame = [bool]$x.IsGame; StoreId = [string]$x.StoreId; Title = [string]$x.Title } }
+    }
+    Write-LauncherLog ('xbox store catalog: asked=' + $need.Count + ' answered=' + $res.Count)
+    try { [System.IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject $cache -Depth 3), (New-Object System.Text.UTF8Encoding($false))) } catch {}
+    return $cache
+}
+
+function Add-XboxStoreGames ($Games, $SteamShortcuts) {
+    try {
+        $have = @{}
+        foreach ($g in $Games) { $have[([string]$g.GameId).ToLowerInvariant()] = $true }
+        $pkgs = @(Get-AppxPackage -ErrorAction Stop | Where-Object {
+            [string]$_.SignatureKind -eq 'Store' -and -not $_.IsFramework -and -not $_.IsResourcePackage -and
+            -not $_.NonRemovable -and $_.InstallLocation -and -not $have.ContainsKey(([string]$_.Name).ToLowerInvariant())
+        })
+        if ($pkgs.Count -eq 0) { return }
+        $info = Get-XboxStoreInfo @($pkgs | ForEach-Object { [string]$_.PackageFamilyName })
+        foreach ($pkg in $pkgs) {
+            try {
+                $pfn = [string]$pkg.PackageFamilyName
+                $i = $info[$pfn]
+                if ($null -eq $i -or -not $i.IsGame) { continue }
+                $dir = [string]$pkg.InstallLocation
+                $exe = ''
+                try {
+                    $man = Get-AppxPackageManifest -Package ([string]$pkg.PackageFullName) -ErrorAction Stop
+                    $app = @($man.Package.Applications.Application) | Select-Object -First 1
+                    if ($null -eq $app) { continue }
+                    if ([string]$app.Executable) { $exe = Join-Path $dir ([string]$app.Executable) }
+                } catch {}
+                $name = ([string]$i.Title -replace '[\u2122\u00AE\u00A9]', '').Trim()
+                if (-not $name) { $name = [string]$pkg.Name }
+                $entry = New-LauncherGameEntry 'xbox' 'Xbox' ([string]$pkg.Name) $name $dir $exe $SteamShortcuts ([string]$i.StoreId)
+                # Папка пакета меняется с каждым обновлением - ярлык узнаём ещё и по PackageFamilyName.
+                if (@($SteamShortcuts | Where-Object { ([string]$_.LaunchOptions).Contains($pfn + '!') }).Count -gt 0) { $entry.AlreadyInSteam = $true }
+                [void]$Games.Add($entry)
+            } catch { Write-LauncherLog ('xbox store game ' + [string]$pkg.Name + ': ' + $_.Exception.Message) }
+        }
+    } catch { Write-LauncherLog ('xbox store games error: ' + $_.Exception.Message) }
+}
+
 function Get-XboxLauncherSource ($SteamShortcuts) {
     $games = New-Object System.Collections.Generic.List[object]
     $seen = @{}
@@ -79111,6 +80807,7 @@ function Get-XboxLauncherSource ($SteamShortcuts) {
             } catch { Write-LauncherLog ('xbox game ' + [string]$gd.Name + ': ' + $_.Exception.Message) }
         }
     }
+    Add-XboxStoreGames $games $SteamShortcuts
     Write-LauncherLog ('Xbox games found: ' + $games.Count)
     # Собственного exe у приложения Xbox нет (лежит в WindowsApps), поэтому значок — буква X;
     # вкладка появляется только если найдена хотя бы одна игра.
@@ -79141,6 +80838,39 @@ function Get-XboxCoverUrls ($Entry) {
         Write-LauncherLog ('xbox cover [' + [string]$Entry.Name + ']: store posters=' + $out.Count)
     } catch { Write-LauncherLog ('xbox cover urls: ' + $_.Exception.Message) }
     return @($out.ToArray())
+}
+
+# Нет ни постера, ни обложки в SteamGridDB: берём квадратную картинку из каталога Магазина
+# и обрезаем по центру до вертикальной 600x900.
+function Get-XboxStoreArtCover ($Entry, [string]$TargetPath) {
+    $tmp = $TargetPath + '.art'
+    try {
+        $sid = ([string]$Entry.CatalogId).Trim()
+        if ($sid -notmatch '^[0-9A-Za-z]{12}$') { return $false }
+        $blk = { param($u) try { Invoke-RestMethod -Uri $u -TimeoutSec 10 -UserAgent 'Mozilla/5.0' -ErrorAction Stop } catch { $null } }
+        $r = Invoke-BackgroundJsonRequest $blk @('https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=' + $sid + '&market=US&languages=en-US') 14
+        if ($null -eq $r) { return $false }
+        $imgs = @($r.Products[0].LocalizedProperties[0].Images)
+        foreach ($purpose in @('BoxArt', 'FeaturePromotionalSquareArt', 'Tile', 'Logo')) {
+            $im = $imgs | Where-Object { [string]$_.ImagePurpose -eq $purpose -and [string]$_.Uri -and [int]$_.Width -ge 300 -and [int]$_.Width -eq [int]$_.Height } |
+                Sort-Object { [int]$_.Width } -Descending | Select-Object -First 1
+            if ($null -eq $im) { continue }
+            $u = [string]$im.Uri
+            if ($u.StartsWith('//')) { $u = 'https:' + $u }
+            if (-not (Download-RemoteImage $u $tmp 2048)) { continue }
+            if (-not (Test-LauncherCoverFile $tmp $false)) { continue }
+            $bmp = New-LauncherCoverBitmap $tmp 600 900
+            if ($null -eq $bmp) { continue }
+            try { $bmp.Save($TargetPath, [System.Drawing.Imaging.ImageFormat]::Jpeg) } finally { $bmp.Dispose() }
+            Write-LauncherLog ('xbox cover [' + [string]$Entry.Name + ']: cropped store ' + $purpose)
+            return $true
+        }
+        Write-LauncherLog ('xbox cover [' + [string]$Entry.Name + ']: no square store art, purposes=' + (@($imgs | ForEach-Object { [string]$_.ImagePurpose }) -join ','))
+        return $false
+    } catch {
+        Write-LauncherLog ('xbox store art error: ' + $_.Exception.Message)
+        return $false
+    } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
 }
 
 # Запасная обложка Xbox-игры: у неё есть только квадратные логотипы (вертикальной капсулы
@@ -79534,6 +81264,19 @@ function Get-EpicCatalogMap {
                     if ($it['title']) { $map.ByTitle[([string]$it['title']).ToLowerInvariant().Trim()] = $arr }
                 } catch {}
             }
+        }
+        foreach ($it in @((Get-EpicNewCatalogItems).Values)) {
+            try {
+                $urls = New-Object System.Collections.Generic.List[string]
+                foreach ($t in @('DieselGameBoxTall', 'OfferImageTall', 'DieselStoreFrontTall', 'Thumbnail', 'DieselGameBox')) {
+                    foreach ($im in @($it['keyImages'])) {
+                        if ([string]$im['type'] -eq $t -and [string]$im['url']) { [void]$urls.Add([string]$im['url']) }
+                    }
+                }
+                if ($urls.Count -eq 0) { continue }
+                $map.ById[[string]$it['id']] = $urls.ToArray()
+                if ($it['title']) { $map.ByTitle[([string]$it['title']).ToLowerInvariant().Trim()] = $urls.ToArray() }
+            } catch {}
         }
         Write-LauncherLog ('epic catalog: ' + $map.ById.Count + ' items')
     } catch { Write-LauncherLog ('epic catalog error: ' + $_.Exception.Message) }
@@ -80130,6 +81873,7 @@ function Get-LauncherGameCover ($Entry, $TargetPath) {
     # собираем запасную из логотипа игры. Сетевую ошибку не кэшируем как "обложка готова".
     try {
         if ([string]$Entry.Launcher -eq 'xbox' -and ($sgdbRes -eq 'none' -or $sgdbRes -eq 'nokey')) {
+            if (Get-XboxStoreArtCover $Entry ([string]$TargetPath)) { return 'ok' }
             if (Get-XboxLocalCover $Entry ([string]$TargetPath)) { return 'ok' }
         }
     } catch { Write-LauncherLog ('xbox cover error (' + [string]$Entry.Name + '): ' + $_.Exception.Message) }
@@ -95281,7 +97025,7 @@ function Show-SteamLibraryBrowser {
                     else { $script:libCoverFail[$nm] = 1; try { Remove-Item -LiteralPath $cp -Force } catch {} }
                     continue
                 }
-                $mk = $cp + '.miss2'
+                $mk = $cp + '.miss3'
                 if (Test-Path -LiteralPath $mk -PathType Leaf) {
                     if ((Get-Item -LiteralPath $mk).LastWriteTime -gt (Get-Date).AddDays(-7)) { $script:libCoverFail[$nm] = 1; continue }
                 }
@@ -95315,7 +97059,7 @@ function Show-SteamLibraryBrowser {
                 foreach ($t in @(& $libAllTiles)) { try { $t.Invalidate() } catch {} }
             } elseif ($res -eq 'none') {
                 $script:libCoverFail[$nm] = 1
-                try { Set-Content -LiteralPath ($cp + '.miss2') -Value (Get-Date).ToString('s') -Encoding UTF8 } catch {}
+                try { Set-Content -LiteralPath ($cp + '.miss3') -Value (Get-Date).ToString('s') -Encoding UTF8 } catch {}
             } else {
                 $script:libCoverFail[$nm] = 1
             }
@@ -98027,7 +99771,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
         elseif ($IsRomEntry) { 'rom:' + [string]$gamePath + '|' + [string]$originalCardName }
         elseif (-not [string]::IsNullOrWhiteSpace([string]$gamePath)) { 'path:' + [string]$gamePath }
         else { 'name:' + [string]$originalCardName }
-    $editorState = [PSCustomObject]@{ CoverKey = $coverKeyValue; IsRom = [bool]$IsRomEntry; GamePath = [string]$gamePath; SearchSource = $(if($IsRomEntry){'SteamGridDB'}else{'Steam'}); SwitchSerial = 0; OpDepth = 0; OriginalTitle = [string]$gameName; Baseline = $null; AutoTitle = ''; LastSuggestionField = ''; SuppressTitleSuggestionOnce = $false; SuppressLaunchOptionOnce = $false; LogoPosition = 'BottomLeft'; LogoWidthPct = 50; LogoHeightPct = 50; LogoHidden = $false; LogoSig0 = 'BottomLeft|50|50'; LogoFromCache = $false; LogoUseDefault = $false }
+    $editorState = [PSCustomObject]@{ LauncherId = $(if ($null -ne $LauncherEntry) { [string]$LauncherEntry.Launcher } else { '' }); LauncherName = $(if ($null -ne $LauncherEntry) { [string]$LauncherEntry.Name } else { '' }); CoverKey = $coverKeyValue; IsRom = [bool]$IsRomEntry; GamePath = [string]$gamePath; SearchSource = $(if($IsRomEntry){'SteamGridDB'}else{'Steam'}); SwitchSerial = 0; OpDepth = 0; OriginalTitle = [string]$gameName; Baseline = $null; AutoTitle = ''; LastSuggestionField = ''; SuppressTitleSuggestionOnce = $false; SuppressLaunchOptionOnce = $false; LogoPosition = 'BottomLeft'; LogoWidthPct = 50; LogoHeightPct = 50; LogoHidden = $false; LogoSig0 = 'BottomLeft|50|50'; LogoFromCache = $false; LogoUseDefault = $false }
     try { $dlg.Tag = $editorState } catch {}
 
     # Название и EXE используют один и тот же стиль ComboBox:
@@ -101433,7 +103177,8 @@ $bottomButtonWidth = [int](($bottomRowWidth - $bottomButtonGap*2) / 3)
                 try {
                     $sf.Trimming = [System.Drawing.StringTrimming]::EllipsisCharacter
                     $sf.FormatFlags = [System.Drawing.StringFormatFlags]::NoWrap
-                    $e.Graphics.DrawString($text, $drawFont, $textBrush, $textRect, $sf)
+                    $tr = [System.Drawing.Rectangle]::Round($textRect); $tr.X += 2; $tr.Width -= 2
+                    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $text, $drawFont, $tr, $textBrush.Color, [System.Windows.Forms.TextFormatFlags]'SingleLine, VerticalCenter, EndEllipsis, NoPadding, NoPrefix')
                 } finally { $sf.Dispose() }
             }
             if ($ownFont) { $drawFont.Dispose() }
