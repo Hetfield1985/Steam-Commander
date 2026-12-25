@@ -6853,7 +6853,7 @@ Set-SplashProgress 0.52
 # здесь при выпуске новой версии.
 # ВАЖНО: НЕ МЕНЯТЬ номер версии без прямой просьбы автора! Это относится к любым правкам,
 # в том числе к правкам, которые делает ИИ-помощник.
-$global:appVersion = "2.5.1"
+$global:appVersion = "2.5.2"
 $global:appTitle = "Steam Commander"
 # Ссылки на исходный код и поддержку автора (окно «Поддержать» в настройках). Меняйте только здесь.
 $global:appRepoUrl = "https://github.com/Hetfield1985/Steam-Commander"
@@ -7724,6 +7724,7 @@ lib_btn_romlink = 'Объединить в одну игру / разделит�
         badge_exe_steam = 'Исполняемый файл определён по данным Steam.'
         badge_exe_launcher = 'Исполняемый файл указан лаунчером игры.'
         badge_exe_wrapped = 'Игра запускается через лаунчер: выбор файла влияет только на рабочую папку ярлыка.'
+        badge_exe_locked = 'Игра запускается через лаунчер: файл игры определён автоматически.'
         lo_no_hint = 'Steam не даёт отдельного описания для этих параметров.'
         st_lo_search = 'Steam: ищу параметры запуска…'
         st_lo_none = 'Steam: параметры запуска для этой игры не найдены.'
@@ -8825,6 +8826,7 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         badge_exe_steam = 'Executable determined from Steam data.'
         badge_exe_launcher = 'Executable specified by the game launcher.'
         badge_exe_wrapped = 'The game starts through its launcher: the chosen file only sets the shortcut working folder.'
+        badge_exe_locked = 'The game starts through its launcher: the game file is detected automatically.'
         lo_no_hint = 'Steam gives no separate description for these parameters.'
         st_lo_search = 'Steam: looking up launch parameters…'
         st_lo_none = 'Steam: no launch parameters found for this game.'
@@ -9662,6 +9664,7 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         badge_exe_steam = '可执行文件已根据 Steam 数据确定。'
         badge_exe_launcher = '可执行文件由游戏启动器指定。'
         badge_exe_wrapped = '游戏将通过启动器运行：所选文件仅决定快捷方式的起始文件夹。'
+        badge_exe_locked = '游戏通过启动器运行：游戏文件已自动识别。'
         lo_no_hint = 'Steam 未提供这些参数的单独说明。'
         st_lo_search = 'Steam：正在查找启动参数…'
         st_lo_none = 'Steam：未找到该游戏的启动参数。'
@@ -10727,6 +10730,7 @@ frames_underlay = '底图'
         badge_exe_steam = 'Ejecutable determinado a partir de los datos de Steam.'
         badge_exe_launcher = 'Ejecutable indicado por el launcher del juego.'
         badge_exe_wrapped = 'El juego se inicia mediante su launcher: el archivo elegido solo define la carpeta de trabajo del acceso directo.'
+        badge_exe_locked = 'El juego se inicia mediante su launcher: el archivo del juego se detecta automáticamente.'
         lo_no_hint = 'Steam no ofrece una descripción aparte de estos parámetros.'
         st_lo_search = 'Steam: buscando parámetros de inicio…'
         st_lo_none = 'Steam: no se encontraron parámetros de inicio para este juego.'
@@ -11792,6 +11796,7 @@ frames_underlay = 'Fondo de muestra'
         badge_exe_steam = 'Executável determinado a partir dos dados da Steam.'
         badge_exe_launcher = 'Executável indicado pelo launcher do jogo.'
         badge_exe_wrapped = 'O jogo é iniciado pelo launcher: o arquivo escolhido só define a pasta de trabalho do atalho.'
+        badge_exe_locked = 'O jogo é iniciado pelo launcher: o arquivo do jogo é detectado automaticamente.'
         lo_no_hint = 'A Steam não fornece uma descrição separada para estes parâmetros.'
         st_lo_search = 'Steam: procurando parâmetros de inicialização…'
         st_lo_none = 'Steam: nenhum parâmetro de inicialização encontrado para este jogo.'
@@ -12857,6 +12862,7 @@ frames_underlay = 'Fundo de amostra'
         badge_exe_steam = 'Ausführbare Datei anhand von Steam-Daten ermittelt.'
         badge_exe_launcher = 'Ausführbare Datei vom Spiele-Launcher angegeben.'
         badge_exe_wrapped = 'Das Spiel startet über seinen Launcher: die gewählte Datei legt nur den Arbeitsordner der Verknüpfung fest.'
+        badge_exe_locked = 'Das Spiel startet über seinen Launcher: die Spieldatei wird automatisch erkannt.'
         lo_no_hint = 'Steam liefert keine separate Beschreibung für diese Parameter.'
         st_lo_search = 'Steam: Startparameter werden gesucht…'
         st_lo_none = 'Steam: Keine Startparameter für dieses Spiel gefunden.'
@@ -26334,7 +26340,7 @@ $btnProgCancel.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 9)
 $btnProgCancel.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
 $btnProgCancel.Cursor = [System.Windows.Forms.Cursors]::Hand
 $btnProgCancel.TabStop = $false
-$btnProgCancel.Padding = New-Object System.Windows.Forms.Padding(0)
+$btnProgCancel.Padding = New-Object System.Windows.Forms.Padding(0, 0, 0, 2)
 $btnProgCancel.Text = (T 'lib_import_cancel')
 $btnProgCancel.Visible = $false
 $form.Controls.Add($btnProgCancel)
@@ -34350,16 +34356,20 @@ function Find-FrameHoleRect($Bmp) {
         $buf = New-Object byte[] ($stride * $h)
         [System.Runtime.InteropServices.Marshal]::Copy($data.Scan0, $buf, 0, $buf.Length)
     } finally { $Bmp.UnlockBits($data) }
-    $thr = 24
     $cx = [int]($w / 2); $cy = [int]($h / 2)
-    if ($buf[$cy * $stride + $cx * 4 + 3] -gt $thr) { return $null }
-    $l = $cx; while ($l -gt 0 -and $buf[$cy * $stride + ($l - 1) * 4 + 3] -le $thr) { $l-- }
-    $r = $cx; while ($r -lt ($w - 1) -and $buf[$cy * $stride + ($r + 1) * 4 + 3] -le $thr) { $r++ }
-    $t = $cy; while ($t -gt 0 -and $buf[($t - 1) * $stride + $cx * 4 + 3] -le $thr) { $t-- }
-    $b = $cy; while ($b -lt ($h - 1) -and $buf[($b + 1) * $stride + $cx * 4 + 3] -le $thr) { $b++ }
-    $hw = $r - $l + 1; $hh = $b - $t + 1
-    if (($hw * $hh) -lt (($w * $h) / 4)) { return $null }
-    return @{ x = $l; y = $t; w = $hw; h = $hh }
+    # Несколько порогов альфы: у части шаблонов (особенно у миниатюр) внутри окна еле заметный шум, на нём луч обрывается
+    # и даёт случайный кусок. Больший порог принимается, только если область с ним заметно больше (в 1,25 раза).
+    $best = $null; $bestArea = 0
+    foreach ($thr in @(24, 48, 96)) {
+        if ($buf[$cy * $stride + $cx * 4 + 3] -gt $thr) { continue }
+        $l = $cx; while ($l -gt 0 -and $buf[$cy * $stride + ($l - 1) * 4 + 3] -le $thr) { $l-- }
+        $r = $cx; while ($r -lt ($w - 1) -and $buf[$cy * $stride + ($r + 1) * 4 + 3] -le $thr) { $r++ }
+        $t = $cy; while ($t -gt 0 -and $buf[($t - 1) * $stride + $cx * 4 + 3] -le $thr) { $t-- }
+        $b = $cy; while ($b -lt ($h - 1) -and $buf[($b + 1) * $stride + $cx * 4 + 3] -le $thr) { $b++ }
+        $hw = $r - $l + 1; $hh = $b - $t + 1
+        if (($hw * $hh) -ge (($w * $h) / 4) -and ($hw * $hh) -ge ($bestArea * 1.25)) { $best = @{ x = $l; y = $t; w = $hw; h = $hh }; $bestArea = $hw * $hh }
+    }
+    return $best
 }
 
 # Запасной поиск области под обложку, когда прозрачной области нет: у многих шаблонов место обложки закрашено
@@ -38685,6 +38695,54 @@ function Test-FrameBytesHaveHole([byte[]]$Bytes) {
 }
 
 # Возвращает hashtable id -> $true (шаблон) / $false (обычная обложка) / $null (определить не удалось).
+# Миниатюры для проверки прозрачности качаются одним curl.exe (--parallel). curl берёт из _curlrc рабочие адреса
+# SteamGridDB (Update-SgdbCurlResolve); .NET HttpClient этот список не видит и на «мёртвом» адресе Cloudflare
+# ждал до общего таймаута (20 с на порцию).
+# Записывает результаты в $Res. $false - curl недоступен или не знает --parallel, тогда работает запасной путь .NET.
+function Invoke-FrameProbeCurl($Todo, [hashtable]$Res, [int]$MaxPar) {
+    $work = $null; $proc = $null
+    try {
+        $curlExe = Join-Path $env:SystemRoot 'System32\curl.exe'
+        if (-not [System.IO.File]::Exists($curlExe)) { return $false }
+        try { Update-SgdbCurlResolve 600 } catch {}
+        $work = Join-Path ([System.IO.Path]::GetTempPath()) ('sc_fprobe_' + [guid]::NewGuid().ToString('N').Substring(0, 10))
+        [void][System.IO.Directory]::CreateDirectory($work)
+        # Имена файлов относительные (номера): так путь к Temp не попадает в конфиг curl.
+        $cfg = New-Object System.Text.StringBuilder
+        for ($i = 0; $i -lt $Todo.Count; $i++) {
+            [void]$cfg.Append('url = "').Append(([string]$Todo[$i].Url).Replace('"', '%22')).Append('"').Append("`n")
+            [void]$cfg.Append('output = "').Append([string]$i).Append('"').Append("`n")
+        }
+        [System.IO.File]::WriteAllText((Join-Path $work 'list.cfg'), $cfg.ToString(), (New-Object System.Text.UTF8Encoding($false)))
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $curlExe
+        $psi.Arguments = '-s -f -L --parallel --parallel-max ' + $MaxPar + ' --connect-timeout 4 --max-time 8 -A "Mozilla/5.0" -K list.cfg'
+        $psi.WorkingDirectory = $work
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        while (-not $proc.HasExited -and $sw.ElapsedMilliseconds -lt 12000) {
+            [System.Windows.Forms.Application]::DoEvents()
+            Start-Sleep -Milliseconds 20
+        }
+        if (-not $proc.HasExited) { try { $proc.Kill() } catch {}; try { [void]$proc.WaitForExit(1500) } catch {} }
+        # Код 2 - curl не понял параметры (старая версия без --parallel).
+        elseif ($proc.ExitCode -eq 2) { return $false }
+        for ($i = 0; $i -lt $Todo.Count; $i++) {
+            $v = $null
+            $file = Join-Path $work ([string]$i)
+            try { if ([System.IO.File]::Exists($file)) { $v = Test-FrameBytesHaveHole ([System.IO.File]::ReadAllBytes($file)) } } catch { $v = $null }
+            $Res[[string]$Todo[$i].Id] = $v
+            [System.Windows.Forms.Application]::DoEvents()
+        }
+        return $true
+    } catch { return $false } finally {
+        if ($null -ne $proc) { try { $proc.Dispose() } catch {} }
+        if ($null -ne $work) { try { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue } catch {} }
+    }
+}
+
 function Test-FrameTemplateItems([array]$Items, [int]$MaxPar = 12) {
     $res = @{}
     $todo = New-Object System.Collections.ArrayList
@@ -38699,8 +38757,9 @@ function Test-FrameTemplateItems([array]$Items, [int]$MaxPar = 12) {
         [void]$todo.Add(@{ Id = $k; Url = $u })
     }
     if ($todo.Count -eq 0) { return $res }
+    $byCurl = Invoke-FrameProbeCurl $todo $res ([Math]::Max(1, [Math]::Min(32, $MaxPar)))
     $client = $null
-    try {
+    if (-not $byCurl) { try {
         try { Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue } catch {}
         try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
         $client = New-Object System.Net.Http.HttpClient
@@ -38734,7 +38793,7 @@ function Test-FrameTemplateItems([array]$Items, [int]$MaxPar = 12) {
         foreach ($r in @($running)) { $res[[string]$r.E.Id] = $null }
     } catch {} finally {
         if ($null -ne $client) { try { $client.Dispose() } catch {} }
-    }
+    } }
     foreach ($e in $todo) {
         $ek = [string]$e.Id
         if (-not $res.ContainsKey($ek)) { $res[$ek] = $null }
@@ -39501,7 +39560,8 @@ function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [stri
                 $spin = $ctx.Pb[$w + 'Spin']
                 if ($null -eq $spin) { return }
                 if ($on) {
-                    try { $pb = $ctx.Pb[$w]; if ($null -ne $pb.Image) { $old = $pb.Image; $pb.Image = $null; $old.Dispose() } } catch {}
+                    # Анимация крутится поверх образца обложки (с текущей рамкой, если она есть), а не на пустом поле.
+                    try { $pb = $ctx.Pb[$w]; if ($null -eq $pb.Image) { $pb.Image = New-FrameSampleThumbBitmap '' $null $w ($pb.Width - 2) ($pb.Height - 2) } } catch {}
                     Set-CoverSpinnerState $spin 'loading'
                     $spin.BringToFront()
                 } else {
@@ -39706,7 +39766,9 @@ function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [stri
                         try { & $fltP.Prepare @($items) } catch {}
                         $passN = @(@($items) | Where-Object { $null -ne $_ -and (& $fltP.Test $_) -eq $true }).Count
                         $pagesN = 0
-                        while ($passN -eq 0 -and $null -ne $mp -and -not [bool]$mp.Done -and $pagesN -lt 4) {
+                        # Следующие страницы листаются, только если хоть что-то удалось проверить: без сети они лишь добавляли ожидание.
+                        $knownN = @(@($items) | Where-Object { $null -ne $_ -and $null -ne (& $fltP.Test $_) }).Count
+                        while ($passN -eq 0 -and $knownN -gt 0 -and $null -ne $mp -and -not [bool]$mp.Done -and $pagesN -lt 4) {
                             $pgP = $null
                             try { $pgP = Get-SgdbMorePage $mp } catch { $pgP = $null }
                             $pagesN++
@@ -47518,6 +47580,16 @@ function Get-SgdbNameScore ($query, $candidate) {
         return $exact
     }
 
+    # Совпадение без пометки об издании: ниже точного, но выше любых частичных («Bloodborne Kart» и т.п.).
+    $nqEd = Normalize-SgdbTitle (Remove-SgdbEditionSuffix $qBase)
+    $ncEd = Normalize-SgdbTitle (Remove-SgdbEditionSuffix $cBase)
+    if ($nqEd -and $nqEd -eq $ncEd) {
+        $same = 900.0
+        if (@($candidate.types) -contains 'steam') { $same += 8 }
+        if ($candidate.verified -eq $true) { $same += 6 }
+        return $same
+    }
+
     $qTokens = @($nq -split ' ' | Where-Object { $_ })
     $cTokens = @($nc -split ' ' | Where-Object { $_ })
     $common = 0
@@ -49624,8 +49696,7 @@ function Show-SgdbFullPreview {
                         }
                     }
                     if (-not [string]::IsNullOrWhiteSpace([string]$metaState.Date)) {
-                        & $addPart 'text' ((T 'preview_meta_date') + ':') $null $null $false
-                        & $addPart 'text' ([string]$metaState.Date) $null $null $true
+                        & $addPart 'text' ([string]$metaState.Date) $null $null $false
                     }
                     if ($null -ne $metaState.HeartBmp) {
                         & $addPart 'icon' $null $metaState.HeartBmp $null $false
@@ -49761,6 +49832,7 @@ function Show-SgdbFullPreview {
             $w = [Math]::Max(1, [int][Math]::Floor($img.Width * $k))
             $h = [Math]::Max(1, [int][Math]::Floor($img.Height * $k))
             $cx = $f.Left + [int]($f.Width / 2); $cy = $f.Top + [int]($f.Height / 2)
+            $st.ArW = [double]$img.Width; $st.ArH = [double]$img.Height
             $f.ClientSize = New-Object System.Drawing.Size($w, ($h + $infoH))
             if ($f.Visible -and $f.WindowState -eq [System.Windows.Forms.FormWindowState]::Normal) {
                 $nx = [Math]::Max($wa.Left, [Math]::Min($cx - [int]($f.Width / 2), $wa.Right - $f.Width))
@@ -49769,6 +49841,47 @@ function Show-SgdbFullPreview {
             }
         } catch {}
     }
+
+    # Окно всегда повторяет пропорции обложки: без пустых полей и при разворачивании, и после изменения размера мышью.
+    # $byWidth: $true - от текущей ширины, $false - от текущей высоты, $null - наибольший размер, помещающийся на экран.
+    $snapToCover = {
+        param($byWidth)
+        try {
+            if (-not $st.ArW -or -not $st.ArH -or $f.WindowState -ne [System.Windows.Forms.FormWindowState]::Normal) { return }
+            $area = [System.Windows.Forms.Screen]::FromControl($f).WorkingArea
+            $barsH = [int]$info.Height
+            if ($null -ne $metaPanel) { $barsH += [int]$metaPanel.Height }
+            $frW = [int]($f.Width - $f.ClientSize.Width); $frH = [int]($f.Height - $f.ClientSize.Height)
+            $limW = [double]($area.Width - $frW); $limH = [double]($area.Height - $frH - $barsH)
+            $k = [Math]::Min($limW / $st.ArW, $limH / $st.ArH)
+            if ($null -ne $byWidth) {
+                $want = if ($byWidth) { $f.ClientSize.Width / $st.ArW } else { ($f.ClientSize.Height - $barsH) / $st.ArH }
+                $k = [Math]::Min($k, [Math]::Max($want, 200.0 / $st.ArH))
+            }
+            $f.ClientSize = New-Object System.Drawing.Size([int][Math]::Floor($st.ArW * $k), ([int][Math]::Floor($st.ArH * $k) + $barsH))
+            $x = if ($null -eq $byWidth) { $area.Left + [int](($area.Width - $f.Width) / 2) } else { [Math]::Max($area.Left, [Math]::Min($f.Left, $area.Right - $f.Width)) }
+            $y = if ($null -eq $byWidth) { $area.Top + [int](($area.Height - $f.Height) / 2) } else { [Math]::Max($area.Top, [Math]::Min($f.Top, $area.Bottom - $f.Height)) }
+            $f.Location = New-Object System.Drawing.Point($x, $y)
+        } catch {}
+    }
+    $f.Add_ResizeBegin({ $st.SizeBefore = $f.Size })
+    $f.Add_ResizeEnd({
+        $old = $st.SizeBefore
+        if ($null -eq $old -or $old -eq $f.Size) { return }   # окно только передвинули
+        $st.Big = $false
+        & $snapToCover ([Math]::Abs($f.Width - $old.Width) -ge [Math]::Abs($f.Height - $old.Height))
+    })
+    # Кнопка «Развернуть»: вместо полного экрана - самое большое окно по пропорциям обложки, повторное нажатие возвращает прежнее.
+    $f.Add_Resize({
+        if ($f.WindowState -ne [System.Windows.Forms.FormWindowState]::Maximized -or -not $st.ArW) { return }
+        [void]$f.BeginInvoke([System.Windows.Forms.MethodInvoker]{
+            try {
+                $f.WindowState = [System.Windows.Forms.FormWindowState]::Normal
+                if ($st.Big -and $null -ne $st.PrevBounds) { $st.Big = $false; $f.Bounds = $st.PrevBounds }
+                else { $st.PrevBounds = $f.Bounds; $st.Big = $true; & $snapToCover $null }
+            } catch {}
+        })
+    })
 
     # Кадр анимированной плитки показывается сразу: окно открывается мгновенно, а не после раскодирования оригинала.
     if ($null -ne $placeholder) {
@@ -50160,13 +50273,13 @@ function Show-SgdbFullPreview {
     } elseif ($preFailed) {
         & $finishFail 'preview_failed'
     } elseif ($useRemote) {
-        # Окно сразу нужного размера: браузерный слой показывает миниатюру на весь фон и сам качает/играет оригинал поверх неё.
+        # Окно сразу нужного размера: браузерный слой показывает миниатюру с сохранением пропорций и сам качает/играет оригинал поверх неё.
         $info.Text = (T 'preview_loading')
         $st.UseSpin = $false
         $st.RwOk = $false; $st.RwFail = $false; $st.RwClose = $false; $st.RwCrash = $false; $st.RwDone = $false; $st.RwStartedAt = $null
-        # Миниатюра на весь фон (растянута), оригинал появляется поверх, когда загрузился; спиннер по центру, как в прежнем окне.
+        # Миниатюра вписана в окно (по бокам тёмный фон), оригинал появляется поверх, когда загрузился; спиннер по центру, как в прежнем окне.
         # Вид элемента (video / img) выбирается по расширению, при ошибке пробуется второй вариант.
-        $st.RwHtml = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#0d141c;overflow:hidden;cursor:pointer}#b,#f{position:absolute;left:0;top:0;width:100%;height:100%}#b{object-fit:fill;z-index:1}#f{object-fit:contain;opacity:0;z-index:2}#sp{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-22px 0 0 -22px;border:4px solid rgba(102,192,244,.25);border-top-color:#66c0f4;border-radius:50%;animation:r .8s linear infinite;z-index:3;pointer-events:none}@keyframes r{to{transform:rotate(360deg)}}</style></head><body><div id="sp"></div>' +
+        $st.RwHtml = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#0d141c;overflow:hidden;cursor:pointer}#b,#f{position:absolute;left:0;top:0;width:100%;height:100%}#b{object-fit:contain;z-index:1}#f{object-fit:contain;opacity:0;z-index:2}#sp{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-22px 0 0 -22px;border:4px solid rgba(102,192,244,.25);border-top-color:#66c0f4;border-radius:50%;animation:r .8s linear infinite;z-index:3;pointer-events:none}@keyframes r{to{transform:rotate(360deg)}}</style></head><body><div id="sp"></div>' +
             '<script>(function(){var B="' + [string]$thumbUrl + '",F="' + [string]$source + '",sp=document.getElementById("sp");' +
             'function p(m){try{window.chrome.webview.postMessage(m);}catch(x){}}' +
             'function isV(u){return /\.webm(\?|$)/i.test(u);}' +
@@ -50634,6 +50747,8 @@ window.chrome.webview.addEventListener('message',function(ev){
     addTiles(d.items); more=!!d.more; busy=false; ld.style.display='none'; sc.scrollTop=0; setTimeout(check,80);
   } else if(d.t==='busy'){
     document.getElementById('ovt').textContent=d.text||''; document.getElementById('ov').style.display=d.on?'flex':'none';
+  } else if(d.t==='swl'){
+    swl=!!d.on;
   } else if(d.t==='ownvis'){
     grid.classList.toggle('hideown',!d.on); layoutSoon();
   } else if(d.t==='under'){
@@ -50646,6 +50761,18 @@ sc.addEventListener('scroll',hideTip,{passive:true});
 window.addEventListener('resize',check);
 if(window.ResizeObserver){ new ResizeObserver(layoutSoon).observe(sc); }
 document.addEventListener('keydown',function(e){ if(e.key==='Escape'){ post({t:'esc'}); } });
+// Щелчок по странице: программа закрывает открытые меню фильтров и сортировки (сами они щелчки внутри WebView2 не видят).
+document.addEventListener('mousedown',function(){ post({t:'pagedown'}); },true);
+// Пока открыто меню, щелчок по странице только закрывает его (как в библиотеке): нажатие, отпускание и клик гасятся до конца этого же щелчка.
+var swl=false,swT=0;
+document.addEventListener('mousedown',function(e){ if(swl){ swT=Date.now(); e.preventDefault(); e.stopPropagation(); } else { swT=0; } },true);
+['pointerup','mouseup','click','dblclick','auxclick','contextmenu'].forEach(function(n){
+  document.addEventListener(n,function(e){
+    if(!swl&&!(swT>0&&Date.now()-swT<3000)){ return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    if(n==='click'||n==='contextmenu'||n==='auxclick'){ swT=0; }
+  },true);
+});
 // Сторож: раз в 2 с сообщает программе, что страница жива, и проверяет, что плитки на месте и нарисованы.
 // Если сетка опустела, плитки не рисуются или картинки потеряны, просит программу отправить плитки заново.
 function guard(){
@@ -50709,7 +50836,9 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     $lbl.ForeColor = [System.Drawing.Color]::FromArgb(220, 223, 228)
     $dlg.Controls.Add($lbl)
 
-    $st = @{
+    # Имя намеренно уникальное: обработчики событий видят переменные функции, выполняющейся в этот момент
+    # (например, $St фонового обновления списка рамок), и окно получало чужое состояние и оставалось пустым.
+    $sgdbWebSt = @{
         Result = $null; Closed = $false; Busy = $false; LoadingMore = $false; PrevAbort = $false
         MoreDone = ($null -eq $moreProvider); Seq = 0; ShownCount = 0
         Shown = @{}; Own = @{}; Exe = @{}; Seen = @{}
@@ -50767,7 +50896,7 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     $chkAll = $null; $chkUnder = $null
     if ($null -ne $transparency) {
         try {
-            $chkAll = New-SCUseFramesCheckBox $dlg ([string](T 'frames_no_transp')) 0 0 28 ([bool]$st.ShowAll)
+            $chkAll = New-SCUseFramesCheckBox $dlg ([string](T 'frames_no_transp')) 0 0 28 ([bool]$sgdbWebSt.ShowAll)
             $chkAll.Margin = New-Object System.Windows.Forms.Padding(8, 0, 0, 0)
             $chkUnder = New-SCUseFramesCheckBox $dlg ([string](T 'frames_underlay')) 0 0 28 $false
             $chkUnder.Margin = New-Object System.Windows.Forms.Padding(4, 0, 0, 0)
@@ -50784,7 +50913,6 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     $wv.Anchor = 'Top,Bottom,Left,Right'
     $dlg.Controls.Add($wv)
 
-    try { Write-SgdbWvLog ('open chooser ' + $title + ' items=' + @($items).Count) } catch {}
     $html = ([string]$script:SgdbWebGridHtml).Replace('__CW__', [string]($thumbWidth + 12)).Replace('__CH__', [string]($thumbHeight + 40)).Replace('__W__', [string]$thumbWidth).Replace('__H__', [string]$thumbHeight)
 
     $send = {
@@ -50813,12 +50941,12 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     if ($null -ne $chkAll) {
         $chkAll.Add_CheckedChanged({
             try {
-                $st.ShowAll = [bool]$chkAll.Checked
-                if (-not [bool]$st.ShowAll) {
+                $sgdbWebSt.ShowAll = [bool]$chkAll.Checked
+                if (-not [bool]$sgdbWebSt.ShowAll) {
                     # Фильтр включён снова: превью уже полученных вариантов проверяются перед перестройкой списка.
-                    try { & $transparency.Prepare @($st.AllItems | ForEach-Object { $_.Item }) } catch {}
+                    try { & $transparency.Prepare @($sgdbWebSt.AllItems | ForEach-Object { $_.Item }) } catch {}
                 }
-                if (-not [bool]$st.FilterQueued) { $st.FilterQueued = $true; $st.Actions.Enqueue(@{ T = 'applyfilters'; K = '' }) }
+                if (-not [bool]$sgdbWebSt.FilterQueued) { $sgdbWebSt.FilterQueued = $true; $sgdbWebSt.Actions.Enqueue(@{ T = 'applyfilters'; K = '' }) }
             } catch {}
         })
     }
@@ -50827,7 +50955,6 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     $status = {
         param([string]$t)
         try { $lbl.Text = 'WebView2: ' + $t } catch {}
-        try { Write-SgdbWvLog ('status ' + $t) } catch {}
     }
 
     # Плитка варианта SteamGridDB для страницы. Миниатюра - как её отдаёт сайт (WebM для анимированных).
@@ -50845,9 +50972,9 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
         if ([string]::IsNullOrWhiteSpace($url)) { return $null }
         # Иконка (не WebM): плитка показывает оригинал.
         if ($isIconChooser -and $url -notmatch '\.webm(\?|$)' -and $thumbUrl -notmatch '\.webm(\?|$)') { $thumbUrl = $url }
-        $st.Seq = [int]$st.Seq + 1
-        $k = 's' + [string]$st.Seq
-        $st.Shown[$k] = @{ Item = $item; Url = $url }
+        $sgdbWebSt.Seq = [int]$sgdbWebSt.Seq + 1
+        $k = 's' + [string]$sgdbWebSt.Seq
+        $sgdbWebSt.Shown[$k] = @{ Item = $item; Url = $url }
         $likes = ''; $likesTip = ''
         try {
             $hp = $item.PSObject.Properties['hearts']
@@ -50865,12 +50992,12 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     $passesFilter = {
         param($it)
         # Фильтр прозрачности (конструктор рамок): остаются только обложки с прозрачной областью; не проверенные ($null) показываются.
-        if ($null -ne $transparency -and -not [bool]$st.ShowAll) {
+        if ($null -ne $transparency -and -not [bool]$sgdbWebSt.ShowAll) {
             $trv = $null
             try { $trv = & $transparency.Test $it } catch {}
             if ($trv -eq $false) { return $false }
         }
-        $f = $st.Filter
+        $f = $sgdbWebSt.Filter
         if ($f.Dim.Count -gt 0) {
             $dv = ''
             try { $dv = ([string]$it.width) + 'x' + ([string]$it.height) } catch {}
@@ -50918,22 +51045,22 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     # Новые варианты: без повторов по id; запоминаются для сортировки; прошедшие фильтры идут в очередь показа.
     $enqueueItems = {
         param($list)
-        if ($null -ne $transparency -and -not [bool]$st.ShowAll) { try { & $transparency.Prepare @($list) } catch {} }
+        if ($null -ne $transparency -and -not [bool]$sgdbWebSt.ShowAll) { try { & $transparency.Prepare @($list) } catch { try { Write-SgdbWvLog ('prepare failed: ' + $_.Exception.Message) } catch {} } }
         foreach ($ni in @($list)) {
             if ($null -eq $ni) { continue }
             $nid = ''
             try { $nid = [string]$ni.id } catch {}
             if ($nid -ne '') {
-                if ($st.SeenIds.ContainsKey($nid)) { continue }
-                $st.SeenIds[$nid] = $true
+                if ($sgdbWebSt.SeenIds.ContainsKey($nid)) { continue }
+                $sgdbWebSt.SeenIds[$nid] = $true
             }
             $rid = -1.0; $rido = 1e18
             try { if ($nid -ne '') { $dv2 = [double]$nid; $rid = $dv2; $rido = $dv2 } } catch {}
             $rsc = 0.0
             try { $rsc = [double]$ni.score } catch {}
-            $st.Arr = [int]$st.Arr + 1
-            [void]$st.AllItems.Add([PSCustomObject]@{ Item = $ni; Arr = [int]$st.Arr; G = [int]$st.Grp; IdNew = $rid; IdOld = $rido; Score = $rsc; Rank = -1 })
-            if (& $passesFilter $ni) { $st.Pending.Enqueue($ni) }
+            $sgdbWebSt.Arr = [int]$sgdbWebSt.Arr + 1
+            [void]$sgdbWebSt.AllItems.Add([PSCustomObject]@{ Item = $ni; Arr = [int]$sgdbWebSt.Arr; G = [int]$sgdbWebSt.Grp; IdNew = $rid; IdOld = $rido; Score = $rsc; Rank = -1 })
+            if (& $passesFilter $ni) { $sgdbWebSt.Pending.Enqueue($ni) }
         }
     }
 
@@ -50941,14 +51068,14 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     $takeTiles = {
         param([int]$n)
         $out = New-Object System.Collections.ArrayList
-        while ($st.Pending.Count -gt 0 -and $out.Count -lt $n) {
-            $ni = $st.Pending.Dequeue()
+        while ($sgdbWebSt.Pending.Count -gt 0 -and $out.Count -lt $n) {
+            $ni = $sgdbWebSt.Pending.Dequeue()
             $t = & $mkTile $ni
-            if ($null -ne $t) { [void]$out.Add($t); $st.ShownCount = [int]$st.ShownCount + 1 }
+            if ($null -ne $t) { [void]$out.Add($t); $sgdbWebSt.ShownCount = [int]$sgdbWebSt.ShownCount + 1 }
         }
         return $out.ToArray()
     }
-    $moreFlag = { return [bool]($st.Pending.Count -gt 0 -or -not [bool]$st.MoreDone) }
+    $moreFlag = { return [bool]($sgdbWebSt.Pending.Count -gt 0 -or -not [bool]$sgdbWebSt.MoreDone) }
 
     $sortName = {
         param([string]$m)
@@ -50963,11 +51090,11 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     # Подписи кнопок панели; кнопка с активным фильтром подсвечена.
     $updateBar = {
         try {
-            $f = $st.Filter
+            $f = $sgdbWebSt.Filter
             $acc = [System.Drawing.Color]::FromArgb(102, 192, 244)
             $nor = [System.Drawing.Color]::FromArgb(220, 223, 228)
             $brd = [System.Drawing.Color]::FromArgb(61, 68, 80)
-            $btnSort.Text = ((T 'sgdb_sort_label' @((& $sortName ([string]$st.SortMode)))) + ' ' + [char]0x25BE)
+            $btnSort.Text = ((T 'sgdb_sort_label' @((& $sortName ([string]$sgdbWebSt.SortMode)))) + ' ' + [char]0x25BE)
             $sets = @( @($btnDim, 'sgdb_flt_dims', 'Dim'), @($btnStyle, 'sgdb_flt_styles', 'Style'), @($btnLang, 'sgdb_flt_langs', 'Lang'), @($btnMime, 'sgdb_flt_files', 'Mime') )
             foreach ($sx in $sets) {
                 $cn = [int]$f[[string]$sx[2]].Count
@@ -50978,7 +51105,7 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
             }
             $dev = 0
             foreach ($fk in @('Static', 'Animated', 'Humor', 'Epilepsy', 'Untagged', 'Own')) { if (-not [bool]$f[$fk]) { $dev++ } }
-            if ([bool]$f.Adult -ne [bool]$st.AdultDefault) { $dev++ }
+            if ([bool]$f.Adult -ne [bool]$sgdbWebSt.AdultDefault) { $dev++ }
             $tgx = (T 'sgdb_flt_tags')
             if ($dev -gt 0) { $tgx = $tgx + ' (' + $dev + ')' }
             $btnTags.Text = ($tgx + ' ' + [char]0x25BE)
@@ -50987,32 +51114,32 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     }
 
     $isDefaultFilter = {
-        $f = $st.Filter
-        return ($f.Dim.Count -eq 0 -and $f.Style.Count -eq 0 -and $f.Lang.Count -eq 0 -and $f.Mime.Count -eq 0 -and [bool]$f.Static -and [bool]$f.Animated -and [bool]$f.Humor -and [bool]$f.Epilepsy -and [bool]$f.Untagged -and ([bool]$f.Adult -eq [bool]$st.AdultDefault))
+        $f = $sgdbWebSt.Filter
+        return ($f.Dim.Count -eq 0 -and $f.Style.Count -eq 0 -and $f.Lang.Count -eq 0 -and $f.Mime.Count -eq 0 -and [bool]$f.Static -and [bool]$f.Animated -and [bool]$f.Humor -and [bool]$f.Epilepsy -and [bool]$f.Untagged -and ([bool]$f.Adult -eq [bool]$sgdbWebSt.AdultDefault))
     }
 
     # Все оставшиеся страницы SteamGridDB (нужны для сортировки и фильтров). Страница показывает счётчик поверх сетки.
-    # Вызывать при $st.LoadingMore = $true.
+    # Вызывать при $sgdbWebSt.LoadingMore = $true.
     $loadAllPages = {
         if ($null -eq $moreProvider) { return }
         $prevNsfwFlag = [bool]$script:SgdbSiteIncludeNsfw
-        if ([bool]$st.AdultFetched) { $script:SgdbSiteIncludeNsfw = $true }
+        if ([bool]$sgdbWebSt.AdultFetched) { $script:SgdbSiteIncludeNsfw = $true }
         try {
-            while (-not [bool]$st.MoreDone -and -not $st.Closed) {
-                $txt = (T 'sgdb_sort_loading' @([int]$st.AllItems.Count))
+            while (-not [bool]$sgdbWebSt.MoreDone -and -not $sgdbWebSt.Closed) {
+                $txt = (T 'sgdb_sort_loading' @([int]$sgdbWebSt.AllItems.Count))
                 try { $lbl.Text = $txt } catch {}
                 & $send @{ t = 'busy'; on = $true; text = $txt }
                 $pg = $null
                 try { $pg = Get-SgdbMorePage $moreProvider } catch { $pg = $null }
-                if ($st.Closed) { break }
-                if ($null -eq $pg) { $st.MoreDone = $true; break }
+                if ($sgdbWebSt.Closed) { break }
+                if ($null -eq $pg) { $sgdbWebSt.MoreDone = $true; break }
                 & $enqueueItems @($pg.Items)
-                if ([bool]$pg.Done) { $st.MoreDone = $true }
+                if ([bool]$pg.Done) { $sgdbWebSt.MoreDone = $true }
                 [System.Windows.Forms.Application]::DoEvents()
             }
         } finally {
             $script:SgdbSiteIncludeNsfw = $prevNsfwFlag
-            if (-not $st.Closed) { & $send @{ t = 'busy'; on = $false; text = '' } }
+            if (-not $sgdbWebSt.Closed) { & $send @{ t = 'busy'; on = $false; text = '' } }
         }
     }
 
@@ -51020,10 +51147,10 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     #   pop - рейтинг (порядок сайта); new/old - по id; platform - обложки нужной платформы первыми.
     $rebuild = {
         param([string]$mode)
-        $st.Pending.Clear()
-        $st.Shown = @{}
-        $st.ShownCount = 0
-        $recs = @($st.AllItems)
+        $sgdbWebSt.Pending.Clear()
+        $sgdbWebSt.Shown = @{}
+        $sgdbWebSt.ShownCount = 0
+        $recs = @($sgdbWebSt.AllItems)
         $sorted = $recs
         switch ($mode) {
             'new' { $sorted = @($recs | Sort-Object @{Expression = 'IdNew'; Descending = $true }, @{Expression = 'Arr'; Descending = $false }) }
@@ -51041,14 +51168,14 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
             }
             default { $sorted = @($recs | Sort-Object @{Expression = 'G'; Descending = $false }, @{Expression = 'Score'; Descending = $true }, @{Expression = 'Arr'; Descending = $false }) }
         }
-        foreach ($sr in $sorted) { if (& $passesFilter $sr.Item) { $st.Pending.Enqueue($sr.Item) } }
-        $st.SortMode = $mode
+        foreach ($sr in $sorted) { if (& $passesFilter $sr.Item) { $sgdbWebSt.Pending.Enqueue($sr.Item) } }
+        $sgdbWebSt.SortMode = $mode
         $nt = @(& $takeTiles 60)
         & $send @{ t = 'reset'; items = $nt; more = (& $moreFlag) }
-        & $send @{ t = 'ownvis'; on = [bool]$st.Filter.Own }
+        & $send @{ t = 'ownvis'; on = [bool]$sgdbWebSt.Filter.Own }
         & $updateBar
         try {
-            if ([int]$st.ShownCount -eq 0 -and $st.AllItems.Count -gt 0) { $lbl.Text = (T 'sgdb_flt_empty') } else { $lbl.Text = (T 'sgdb_chooser_hint') }
+            if ([int]$sgdbWebSt.ShownCount -eq 0 -and $sgdbWebSt.AllItems.Count -gt 0) { $lbl.Text = (T 'sgdb_flt_empty') } else { $lbl.Text = (T 'sgdb_chooser_hint') }
         } catch {}
     }
 
@@ -51085,12 +51212,12 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
             $tg = $sender.Tag
             $kk = [string]$tg.Kind
             $vv = [string]$tg.Value
-            $fl = $st.Filter
+            $fl = $sgdbWebSt.Filter
             if ($kk -eq 'Reset') {
                 foreach ($sk in @('Dim', 'Style', 'Lang', 'Mime')) { $fl[$sk].Clear() }
                 foreach ($fk in @('Static', 'Animated', 'Humor', 'Epilepsy', 'Untagged', 'Own')) { $fl[$fk] = $true }
-                $fl['Adult'] = [bool]$st.AdultDefault
-                $st.CloseMenuNow = $true
+                $fl['Adult'] = [bool]$sgdbWebSt.AdultDefault
+                $sgdbWebSt.CloseMenuNow = $true
                 foreach ($mit in @($sender.Owner.Items)) {
                     if ($mit -is [System.Windows.Forms.ToolStripMenuItem] -and $null -ne $mit.Tag) {
                         $tk2 = [string]$mit.Tag.Kind
@@ -51121,15 +51248,15 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
                     }
                 }
             }
-            if ($kk -eq 'Flag' -and $vv -eq 'Adult' -and [bool]$fl['Adult'] -and -not [bool]$st.AdultFetched -and $null -ne $moreProvider) {
+            if ($kk -eq 'Flag' -and $vv -eq 'Adult' -and [bool]$fl['Adult'] -and -not [bool]$sgdbWebSt.AdultFetched -and $null -ne $moreProvider) {
                 # Варианты «для взрослых» при обычной загрузке не запрашивались: перезапрашиваем страницы с начала (полученные раньше пропускаются по id).
-                $st.AdultFetched = $true
+                $sgdbWebSt.AdultFetched = $true
                 try { $moreProvider.Page = 0; $moreProvider.V2Page = 0; $moreProvider.UseV2 = $false; $moreProvider.Done = $false; $moreProvider.Fails = 0 } catch {}
-                $st.MoreDone = $false
+                $sgdbWebSt.MoreDone = $false
             }
             & $updateBar
             if ($kk -eq 'Flag' -and $vv -eq 'Own') { & $send @{ t = 'ownvis'; on = [bool]$fl['Own'] }; return }
-            if (-not [bool]$st.FilterQueued) { $st.FilterQueued = $true; $st.Actions.Enqueue(@{ T = 'applyfilters'; K = '' }) }
+            if (-not [bool]$sgdbWebSt.FilterQueued) { $sgdbWebSt.FilterQueued = $true; $sgdbWebSt.Actions.Enqueue(@{ T = 'applyfilters'; K = '' }) }
         } catch {}
     }
 
@@ -51137,24 +51264,24 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     # Вызывается из очереди действий (список значений должен быть полным, поэтому сначала догружаются все страницы).
     $showFilterMenu = {
         param($btn, [string]$kind)
-        if ($st.Closed) { return }
-        if ($kind -ne 'Tags' -and $null -ne $moreProvider -and -not [bool]$st.MoreDone) {
-            $st.LoadingMore = $true
-            $st.PrevAbort = [bool]$global:editorLoadAbortRequested
+        if ($sgdbWebSt.Closed) { return }
+        if ($kind -ne 'Tags' -and $null -ne $moreProvider -and -not [bool]$sgdbWebSt.MoreDone) {
+            $sgdbWebSt.LoadingMore = $true
+            $sgdbWebSt.PrevAbort = [bool]$global:editorLoadAbortRequested
             try { & $loadAllPages; try { $lbl.Text = (T 'sgdb_chooser_hint') } catch {} }
             finally {
-                $st.LoadingMore = $false
-                if ($st.Closed) { $global:editorLoadAbortRequested = [bool]$st.PrevAbort }
+                $sgdbWebSt.LoadingMore = $false
+                if ($sgdbWebSt.Closed) { $global:editorLoadAbortRequested = [bool]$sgdbWebSt.PrevAbort }
             }
-            if ($st.Closed) { return }
+            if ($sgdbWebSt.Closed) { return }
         }
-        try { if ($null -ne $st.LastMenu) { [void]$st.OldMenus.Add($st.LastMenu) } } catch {}
+        try { if ($null -ne $sgdbWebSt.LastMenu) { [void]$sgdbWebSt.OldMenus.Add($sgdbWebSt.LastMenu) } } catch {}
         $menu = (New-PanelCtxMenu)
         $menu.BackColor = [System.Drawing.Color]::FromArgb(30, 38, 48)
         $menu.ForeColor = [System.Drawing.Color]::FromArgb(220, 223, 228)
         try { Initialize-SCFilterRenderer; $menu.Renderer = (New-Object SCFilterRenderer) } catch {}
-        $st.LastMenu = $menu
-        $f = $st.Filter
+        $sgdbWebSt.LastMenu = $menu
+        $f = $sgdbWebSt.Filter
         if ($kind -eq 'Tags') {
             $flagDefs = @( @('Static', 'sgdb_flt_static'), @('Animated', 'sgdb_flt_animated'), @('-', '-'), @('Humor', 'sgdb_flt_humor') )
             $flagDefs += , @('Adult', 'sgdb_flt_adult')
@@ -51172,7 +51299,7 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
             $propName = 'style'
             switch ($kind) { 'Dim' { $propName = 'dim' } 'Style' { $propName = 'style' } 'Lang' { $propName = 'language' } 'Mime' { $propName = 'mime' } }
             $cnt = @{}
-            foreach ($rc in @($st.AllItems)) {
+            foreach ($rc in @($sgdbWebSt.AllItems)) {
                 $cv = ''
                 try { if ($propName -eq 'dim') { $cv = ([string]$rc.Item.width) + 'x' + ([string]$rc.Item.height) } else { $cv = [string]$rc.Item.$propName } } catch {}
                 if ([string]::IsNullOrEmpty($cv) -or $cv -eq 'x') { continue }
@@ -51203,16 +51330,20 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
         $menu.Add_Closing({
             param($sender, $ea)
             try {
-                if ($ea.CloseReason -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::ItemClicked -and -not $st.CloseMenuNow) { $ea.Cancel = $true }
+                if ($ea.CloseReason -eq [System.Windows.Forms.ToolStripDropDownCloseReason]::ItemClicked -and -not $sgdbWebSt.CloseMenuNow) { $ea.Cancel = $true }
             } catch {}
         })
         $menu.Tag = $kind
+        # Первый щелчок вне меню только закрывает его: в окне - LibMenuClickEater, внутри страницы - сигнал swl.
+        Attach-MenuClickEater $menu
+        $menu.Add_Opened({ try { & $send @{ t = 'swl'; on = $true } } catch {} })
         $menu.Add_Closed({
             param($sender, $ea)
             try {
-                $st.CloseMenuNow = $false
+                & $send @{ t = 'swl'; on = $false }
+                $sgdbWebSt.CloseMenuNow = $false
                 # Закрытие щелчком мимо меню (в том числе по его же кнопке): запоминаем, чтобы повторный щелчок по кнопке не открыл меню заново.
-                if ($ea.CloseReason -ne [System.Windows.Forms.ToolStripDropDownCloseReason]::ItemClicked) { $st.MenuKind = [string]$sender.Tag; $st.MenuClosedAt = [datetime]::Now }
+                if ($ea.CloseReason -ne [System.Windows.Forms.ToolStripDropDownCloseReason]::ItemClicked) { $sgdbWebSt.MenuKind = [string]$sender.Tag; $sgdbWebSt.MenuClosedAt = [datetime]::Now }
                 $wv.Focus()
             } catch {}
         })
@@ -51235,22 +51366,25 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
         $smi.Tag = $sm
         $smi.Add_Click({
             param($sender, $ea)
-            try { $st.Actions.Enqueue(@{ T = 'applysort'; K = [string]$sender.Tag }) } catch {}
+            try { $sgdbWebSt.Actions.Enqueue(@{ T = 'applysort'; K = [string]$sender.Tag }) } catch {}
         })
         [void]$sortMenu.Items.Add($smi)
     }
     $sortMenu.Tag = 'Sort'
+    Attach-MenuClickEater $sortMenu
+    $sortMenu.Add_Opened({ try { & $send @{ t = 'swl'; on = $true } } catch {} })
     $sortMenu.Add_Closed({
         param($sender, $ea)
         try {
-            if ($ea.CloseReason -ne [System.Windows.Forms.ToolStripDropDownCloseReason]::ItemClicked) { $st.MenuKind = 'Sort'; $st.MenuClosedAt = [datetime]::Now }
+            & $send @{ t = 'swl'; on = $false }
+            if ($ea.CloseReason -ne [System.Windows.Forms.ToolStripDropDownCloseReason]::ItemClicked) { $sgdbWebSt.MenuKind = 'Sort'; $sgdbWebSt.MenuClosedAt = [datetime]::Now }
             $wv.Focus()
         } catch {}
     })
     $btnSort.Add_Click({
         try {
-            if ([string]$st.MenuKind -eq 'Sort' -and ([datetime]::Now - [datetime]$st.MenuClosedAt).TotalMilliseconds -lt 400) { $st.MenuKind = ''; return }
-            foreach ($smItem in @($sortMenu.Items)) { $smItem.Checked = ([string]$smItem.Tag -eq [string]$st.SortMode) }
+            if ([string]$sgdbWebSt.MenuKind -eq 'Sort' -and ([datetime]::Now - [datetime]$sgdbWebSt.MenuClosedAt).TotalMilliseconds -lt 400) { $sgdbWebSt.MenuKind = ''; return }
+            foreach ($smItem in @($sortMenu.Items)) { $smItem.Checked = ([string]$smItem.Tag -eq [string]$sgdbWebSt.SortMode) }
             try { $sortMenu.MinimumSize = New-Object System.Drawing.Size([int]$btnSort.Width, 0) } catch {}   # не уже своей кнопки
             $sortMenu.Show($btnSort, (New-Object System.Drawing.Point(0, $btnSort.Height)))
         } catch {}
@@ -51258,8 +51392,8 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     foreach ($fkind in @('Dim', 'Style', 'Lang', 'Mime', 'Tags')) {
         $barBtn[$fkind].Tag = $fkind
         $barBtn[$fkind].Add_Click({ param($s, $ea) try {
-            if ([string]$st.MenuKind -eq [string]$s.Tag -and ([datetime]::Now - [datetime]$st.MenuClosedAt).TotalMilliseconds -lt 400) { $st.MenuKind = ''; return }
-            $st.Actions.Enqueue(@{ T = 'menu'; K = [string]$s.Tag }) } catch {} })
+            if ([string]$sgdbWebSt.MenuKind -eq [string]$s.Tag -and ([datetime]::Now - [datetime]$sgdbWebSt.MenuClosedAt).TotalMilliseconds -lt 400) { $sgdbWebSt.MenuKind = ''; return }
+            $sgdbWebSt.Actions.Enqueue(@{ T = 'menu'; K = [string]$s.Tag }) } catch {} })
     }
     & $updateBar
 
@@ -51273,9 +51407,9 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
             if (-not $pFull.StartsWith($dirFull + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return $null }
             $rel = $pFull.Substring($dirFull.Length + 1)
             $segs = @($rel -split '[\\/]' | ForEach-Object { [System.Uri]::EscapeDataString($_) })
-            $st.Seq = [int]$st.Seq + 1
-            $k = 'o' + [string]$st.Seq
-            $st.Own[$k] = $pFull
+            $sgdbWebSt.Seq = [int]$sgdbWebSt.Seq + 1
+            $k = 'o' + [string]$sgdbWebSt.Seq
+            $sgdbWebSt.Own[$k] = $pFull
             return [PSCustomObject]@{ k = $k; own = $true; video = $false; src = ('https://sc-own.local/' + ($segs -join '/')); anim = $false; note = ''; likes = ''; likesTip = '' }
         } catch { return $null }
     }
@@ -51288,9 +51422,9 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
             $bytes = [System.IO.File]::ReadAllBytes($path)
             $mime = 'image/png'
             if ($path -match '(?i)\.ico$') { $mime = 'image/x-icon' } elseif ($path -match '(?i)\.jpe?g$') { $mime = 'image/jpeg' }
-            $st.Seq = [int]$st.Seq + 1
-            $k = 'e' + [string]$st.Seq
-            $st.Exe[$k] = $path
+            $sgdbWebSt.Seq = [int]$sgdbWebSt.Seq + 1
+            $k = 'e' + [string]$sgdbWebSt.Seq
+            $sgdbWebSt.Exe[$k] = $path
             return [PSCustomObject]@{ k = $k; own = $true; exe = $true; video = $false; src = ('data:' + $mime + ';base64,' + [Convert]::ToBase64String($bytes)); anim = $false; note = ''; likes = ''; likesTip = '' }
         } catch { return $null }
     }
@@ -51301,15 +51435,15 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
         switch ([string]$a.T) {
             'ready' {
                 # Страница сообщила о готовности повторно (перезагрузилась): плитки не пропадают, а отправляются заново.
-                if ($null -ne $st.InitObj) {
+                if ($null -ne $sgdbWebSt.InitObj) {
                     try { Write-SgdbWvLog 'ready again: resend init' } catch {}
-                    $st.InitAck = $false; $st.InitTries = 1; $st.InitAt = [datetime]::Now
-                    & $send $st.InitObj
+                    $sgdbWebSt.InitAck = $false; $sgdbWebSt.InitTries = 1; $sgdbWebSt.InitAt = [datetime]::Now
+                    & $send $sgdbWebSt.InitObj
                     try { if ($null -ne $chkUnder -and [bool]$chkUnder.Checked) { & $sendUnder } } catch {}
                     break
                 }
                 & $enqueueItems $items
-                $st.Grp = 1
+                $sgdbWebSt.Grp = 1
                 $tiles = @(& $takeTiles 60)
                 $own = @()
                 if ($null -ne $customStore) {
@@ -51330,6 +51464,19 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
                                 }
                             } catch {}
                             [void]$ownList.Insert(0, $lt) }
+                    }
+                    if ([string]$customStore.SteamCover) {
+                        $sc = & $mkExe ([string]$customStore.SteamCover)
+                        if ($null -ne $sc) { $sc | Add-Member -NotePropertyName tag -NotePropertyValue 'Steam' -Force
+                            try {
+                                $sIco = Get-SteamSourceIconBitmap 20
+                                if ($null -ne $sIco) {
+                                    $sms = New-Object System.IO.MemoryStream
+                                    try { $sIco.Save($sms, [System.Drawing.Imaging.ImageFormat]::Png); $sc | Add-Member -NotePropertyName ico -NotePropertyValue ('data:image/png;base64,' + [Convert]::ToBase64String($sms.ToArray())) -Force }
+                                    finally { $sms.Dispose(); $sIco.Dispose() }
+                                }
+                            } catch {}
+                            [void]$ownList.Insert(0, $sc) }
                     }
                     # Иконки из EXE идут после своих файлов, перед вариантами SteamGridDB.
                     try {
@@ -51354,15 +51501,15 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
                 }
                 $initObj = @{ t = 'init'; pick = ($null -ne $customStore); strings = $strings; own = $own; items = $tiles; more = (& $moreFlag) }
                 # Запоминаем, чтобы отправить повторно, если страница не подтвердит получение (иначе окно остаётся пустым).
-                $st.InitObj = $initObj; $st.InitAck = $false; $st.InitTries = 1; $st.InitAt = [datetime]::Now
+                $sgdbWebSt.InitObj = $initObj; $sgdbWebSt.InitAck = $false; $sgdbWebSt.InitTries = 1; $sgdbWebSt.InitAt = [datetime]::Now
                 & $send $initObj
                 try { if ($null -ne $chkUnder -and [bool]$chkUnder.Checked) { & $sendUnder } } catch {}
-                try { $lbl.Text = (T 'sgdb_chooser_hint'); Write-SgdbWvLog ('init sent tiles=' + [string]$tiles.Count + ' own=' + [string]$own.Count) } catch {}
-                if ($tiles.Count -eq 0 -and $own.Count -eq 0 -and [bool]$st.MoreDone) { try { $lbl.Text = (Get-SgdbEmptyHintText) } catch {} }
+                try { $lbl.Text = (T 'sgdb_chooser_hint') } catch {}
+                if ($tiles.Count -eq 0 -and $own.Count -eq 0 -and [bool]$sgdbWebSt.MoreDone) { try { $lbl.Text = (Get-SgdbEmptyHintText) } catch {} }
             }
             'warm' {
                 # Страница просит заранее скачать полный файл анимированной обложки (курсор на плитке или нажатие).
-                try { if ($st.Shown.ContainsKey($k)) { Start-SgdbPrefetch ([string]$st.Shown[$k].Url) } } catch {}
+                try { if ($sgdbWebSt.Shown.ContainsKey($k)) { Start-SgdbPrefetch ([string]$sgdbWebSt.Shown[$k].Url) } } catch {}
             }
             'esc' {
                 $dlg.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
@@ -51373,40 +51520,40 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
                 # Окно выбора на WebView2 не отдаёт байты миниатюры: запоминаем ссылку на неё, слот карточки скачает именно её (маленькую).
                 $script:sgdbChooserPickedThumbUrl = ''
                 try {
-                    if ($st.Shown.ContainsKey($k)) {
-                        $pit = $st.Shown[$k].Item
+                    if ($sgdbWebSt.Shown.ContainsKey($k)) {
+                        $pit = $sgdbWebSt.Shown[$k].Item
                         $ptu = ''
                         if ($null -ne $pit.PSObject.Properties['thumb']) { $ptu = [string]$pit.PSObject.Properties['thumb'].Value }
                         if ([string]::IsNullOrWhiteSpace($ptu) -and $null -ne $pit.PSObject.Properties['grid_url_thumbnail']) { $ptu = [string]$pit.PSObject.Properties['grid_url_thumbnail'].Value }
                         $script:sgdbChooserPickedThumbUrl = $ptu
                     }
                 } catch {}
-                if ($st.Own.ContainsKey($k)) { $picked = [string]$st.Own[$k] }
-                elseif ($st.Exe.ContainsKey($k)) { $picked = [string]$st.Exe[$k] }
-                elseif ($st.Shown.ContainsKey($k)) { $picked = [string]$st.Shown[$k].Url }
+                if ($sgdbWebSt.Own.ContainsKey($k)) { $picked = [string]$sgdbWebSt.Own[$k] }
+                elseif ($sgdbWebSt.Exe.ContainsKey($k)) { $picked = [string]$sgdbWebSt.Exe[$k] }
+                elseif ($sgdbWebSt.Shown.ContainsKey($k)) { $picked = [string]$sgdbWebSt.Shown[$k].Url }
                 if (-not [string]::IsNullOrWhiteSpace($picked)) {
-                    $st.Result = $picked
+                    $sgdbWebSt.Result = $picked
                     $dlg.DialogResult = [System.Windows.Forms.DialogResult]::OK
                     $dlg.Close()
                 }
             }
             'preview' {
                 # Окно просмотра модальное и открывается изнутри обработчика: пока оно открыто, очередь действий не должна стоять (подгрузка следующих страниц).
-                $st.Busy = $false
+                $sgdbWebSt.Busy = $false
                 try {
-                    if ($st.Own.ContainsKey($k)) {
-                        Show-SgdbFullPreview $dlg ([string]$st.Own[$k]) $null $false $null $null
-                    } elseif ($st.Exe.ContainsKey($k)) {
-                        Show-SgdbFullPreview $dlg ([string]$st.Exe[$k]) $null $false $null $null
-                    } elseif ($st.Shown.ContainsKey($k)) {
+                    if ($sgdbWebSt.Own.ContainsKey($k)) {
+                        Show-SgdbFullPreview $dlg ([string]$sgdbWebSt.Own[$k]) $null $false $null $null
+                    } elseif ($sgdbWebSt.Exe.ContainsKey($k)) {
+                        Show-SgdbFullPreview $dlg ([string]$sgdbWebSt.Exe[$k]) $null $false $null $null
+                    } elseif ($sgdbWebSt.Shown.ContainsKey($k)) {
                         $pvThumb = ''
                         try {
-                            $pvIt = $st.Shown[$k].Item
+                            $pvIt = $sgdbWebSt.Shown[$k].Item
                             if ($null -ne $pvIt.PSObject.Properties['thumb']) { $pvThumb = [string]$pvIt.PSObject.Properties['thumb'].Value }
                             if ([string]::IsNullOrWhiteSpace($pvThumb) -and $null -ne $pvIt.PSObject.Properties['grid_url_thumbnail']) { $pvThumb = [string]$pvIt.PSObject.Properties['grid_url_thumbnail'].Value }
                         } catch {}
-                        if ([string]::IsNullOrWhiteSpace($pvThumb)) { $pvThumb = [string]$st.Shown[$k].Url }
-                        Show-SgdbFullPreview $dlg ([string]$st.Shown[$k].Url) $null $false ($st.Shown[$k].Item) $null $true $pvThumb
+                        if ([string]::IsNullOrWhiteSpace($pvThumb)) { $pvThumb = [string]$sgdbWebSt.Shown[$k].Url }
+                        Show-SgdbFullPreview $dlg ([string]$sgdbWebSt.Shown[$k].Url) $null $false ($sgdbWebSt.Shown[$k].Item) $null $true $pvThumb
                     }
                 } catch {}
             }
@@ -51450,77 +51597,77 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
                 } catch {} finally { $ofd.Dispose() }
             }
             'ownrm' {
-                if ($st.Own.ContainsKey($k)) {
-                    try { Remove-Item -LiteralPath ([string]$st.Own[$k]) -Force -ErrorAction SilentlyContinue } catch {}
-                    $st.Own.Remove($k)
+                if ($sgdbWebSt.Own.ContainsKey($k)) {
+                    try { Remove-Item -LiteralPath ([string]$sgdbWebSt.Own[$k]) -Force -ErrorAction SilentlyContinue } catch {}
+                    $sgdbWebSt.Own.Remove($k)
                     & $send @{ t = 'ownrm'; k = $k }
                 }
             }
             'more' {
-                if ($st.LoadingMore) { return }
-                if ($st.Pending.Count -gt 0) {
+                if ($sgdbWebSt.LoadingMore) { return }
+                if ($sgdbWebSt.Pending.Count -gt 0) {
                     $nt0 = @(& $takeTiles 40)
                     & $send @{ t = 'add'; items = $nt0; more = (& $moreFlag) }
                     return
                 }
-                if ([bool]$st.MoreDone -or $null -eq $moreProvider) { & $send @{ t = 'add'; items = @(); more = $false }; return }
-                $st.LoadingMore = $true
-                $st.PrevAbort = [bool]$global:editorLoadAbortRequested
+                if ([bool]$sgdbWebSt.MoreDone -or $null -eq $moreProvider) { & $send @{ t = 'add'; items = @(); more = $false }; return }
+                $sgdbWebSt.LoadingMore = $true
+                $sgdbWebSt.PrevAbort = [bool]$global:editorLoadAbortRequested
                 try {
                     try { $lbl.Text = (T 'sgdb_chooser_more'); $lbl.Refresh() } catch {}
                     $page = $null
                     try { $page = Get-SgdbMorePage $moreProvider } catch { $page = $null }
-                    if (-not $st.Closed) {
-                        if ($null -eq $page) { $st.MoreDone = $true }
+                    if (-not $sgdbWebSt.Closed) {
+                        if ($null -eq $page) { $sgdbWebSt.MoreDone = $true }
                         else {
                             & $enqueueItems @($page.Items)
-                            if ([bool]$page.Done) { $st.MoreDone = $true }
+                            if ([bool]$page.Done) { $sgdbWebSt.MoreDone = $true }
                         }
                         try { $lbl.Text = (T 'sgdb_chooser_hint') } catch {}
                     }
                 } finally {
-                    $st.LoadingMore = $false
+                    $sgdbWebSt.LoadingMore = $false
                     # Флаг отмены выставлен закрытием окна только ради текущего запроса - возвращаем прежнее значение.
-                    if ($st.Closed) { $global:editorLoadAbortRequested = [bool]$st.PrevAbort }
+                    if ($sgdbWebSt.Closed) { $global:editorLoadAbortRequested = [bool]$sgdbWebSt.PrevAbort }
                     else {
                         $nt1 = @(& $takeTiles 40)
                         & $send @{ t = 'add'; items = $nt1; more = (& $moreFlag) }
                     }
                 }
-                if (-not $st.Closed -and [bool]$st.MoreDone -and $st.Pending.Count -eq 0 -and [int]$st.ShownCount -eq 0 -and $st.Own.Count -eq 0) { try { $lbl.Text = (Get-SgdbEmptyHintText) } catch {} }
+                if (-not $sgdbWebSt.Closed -and [bool]$sgdbWebSt.MoreDone -and $sgdbWebSt.Pending.Count -eq 0 -and [int]$sgdbWebSt.ShownCount -eq 0 -and $sgdbWebSt.Own.Count -eq 0) { try { $lbl.Text = (Get-SgdbEmptyHintText) } catch {} }
             }
             'menu' {
-                if ($st.LoadingMore) { return }
+                if ($sgdbWebSt.LoadingMore) { return }
                 $mk = [string]$a.K
                 if ($barBtn.ContainsKey($mk)) { & $showFilterMenu $barBtn[$mk] $mk }
             }
             'applysort' {
                 $mode = [string]$a.K
-                if ($mode -eq [string]$st.SortMode -or $st.LoadingMore) { return }
-                $st.LoadingMore = $true
-                $st.PrevAbort = [bool]$global:editorLoadAbortRequested
+                if ($mode -eq [string]$sgdbWebSt.SortMode -or $sgdbWebSt.LoadingMore) { return }
+                $sgdbWebSt.LoadingMore = $true
+                $sgdbWebSt.PrevAbort = [bool]$global:editorLoadAbortRequested
                 try {
                     # Для глобальной сортировки нужны все варианты: догружаем оставшиеся страницы.
                     if ($mode -ne 'pop') { & $loadAllPages }
-                    if (-not $st.Closed) { & $rebuild $mode }
+                    if (-not $sgdbWebSt.Closed) { & $rebuild $mode }
                 } finally {
-                    $st.LoadingMore = $false
-                    if ($st.Closed) { $global:editorLoadAbortRequested = [bool]$st.PrevAbort }
+                    $sgdbWebSt.LoadingMore = $false
+                    if ($sgdbWebSt.Closed) { $global:editorLoadAbortRequested = [bool]$sgdbWebSt.PrevAbort }
                     else { try { $wv.Focus() } catch {} }
                 }
             }
             'applyfilters' {
-                $st.FilterQueued = $false
-                if ($st.LoadingMore) { return }
-                $st.LoadingMore = $true
-                $st.PrevAbort = [bool]$global:editorLoadAbortRequested
+                $sgdbWebSt.FilterQueued = $false
+                if ($sgdbWebSt.LoadingMore) { return }
+                $sgdbWebSt.LoadingMore = $true
+                $sgdbWebSt.PrevAbort = [bool]$global:editorLoadAbortRequested
                 try {
                     # Как фильтр на сайте - по всем обложкам: если фильтр не сброшен, догружаем все страницы.
                     if (-not (& $isDefaultFilter)) { & $loadAllPages }
-                    if (-not $st.Closed) { & $rebuild ([string]$st.SortMode) }
+                    if (-not $sgdbWebSt.Closed) { & $rebuild ([string]$sgdbWebSt.SortMode) }
                 } finally {
-                    $st.LoadingMore = $false
-                    if ($st.Closed) { $global:editorLoadAbortRequested = [bool]$st.PrevAbort }
+                    $sgdbWebSt.LoadingMore = $false
+                    if ($sgdbWebSt.Closed) { $global:editorLoadAbortRequested = [bool]$sgdbWebSt.PrevAbort }
                 }
             }
         }
@@ -51548,31 +51695,36 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
                 } catch {}
                 return
             }
-            if ($mt -eq 'hb') { $st.HbAt = [datetime]::Now; return }
+            if ($mt -eq 'hb') { $sgdbWebSt.HbAt = [datetime]::Now; return }
             if ($mt -eq 'blank') {
                 # Сторож страницы: сетка пустая или плитки не рисуются - отправляем первые плитки заново (не чаще раза в 3 с, до 6 раз).
                 try { Write-SgdbWvLog ('watchdog blank: ' + [string]$m.k) } catch {}
-                if ($null -ne $st.InitObj -and -not $st.Closed -and [int]$st.BlankTries -lt 6 -and ($null -eq $st.BlankAt -or ([datetime]::Now - [datetime]$st.BlankAt).TotalSeconds -gt 3)) {
-                    $st.BlankTries = [int]$st.BlankTries + 1; $st.BlankAt = [datetime]::Now
-                    $st.InitAck = $false; $st.InitTries = 1; $st.InitAt = [datetime]::Now
-                    & $send $st.InitObj
+                if ($null -ne $sgdbWebSt.InitObj -and -not $sgdbWebSt.Closed -and [int]$sgdbWebSt.BlankTries -lt 6 -and ($null -eq $sgdbWebSt.BlankAt -or ([datetime]::Now - [datetime]$sgdbWebSt.BlankAt).TotalSeconds -gt 3)) {
+                    $sgdbWebSt.BlankTries = [int]$sgdbWebSt.BlankTries + 1; $sgdbWebSt.BlankAt = [datetime]::Now
+                    $sgdbWebSt.InitAck = $false; $sgdbWebSt.InitTries = 1; $sgdbWebSt.InitAt = [datetime]::Now
+                    & $send $sgdbWebSt.InitObj
                 }
                 return
             }
-            if ($mt -eq 'inited') { $st.InitAck = $true; return }
-            if ($mt -eq 'ready') { $st.Ready = $true; $st.HbAt = [datetime]::Now }
+            if ($mt -eq 'inited') { $sgdbWebSt.InitAck = $true; return }
+            if ($mt -eq 'pagedown') {
+                foreach ($openMenu in @($sortMenu, $sgdbWebSt.LastMenu)) {
+                    # MenuKind сбрасывается, чтобы следующий щелчок по кнопке сразу открыл меню.
+                    try { if ($null -ne $openMenu -and $openMenu.Visible) { $openMenu.Close(); $sgdbWebSt.MenuKind = '' } } catch {}
+                }
+                return
+            }
+            if ($mt -eq 'ready') { $sgdbWebSt.Ready = $true; $sgdbWebSt.HbAt = [datetime]::Now }
             if ($mt -eq 'jserr') { try { & $status ('ошибка JS: ' + [string]$m.k) } catch {} }
-            if ($mt -ne 'warm') { try { Write-SgdbWvLog ('msg ' + $mt + ' ' + [string]$m.k) } catch {} }
-            $st.Actions.Enqueue(@{ T = $mt; K = [string]$m.k })
-        } catch {}
+            $sgdbWebSt.Actions.Enqueue(@{ T = $mt; K = [string]$m.k })
+        } catch { try { Write-SgdbWvLog ('onMsg failed: ' + $_.Exception.Message + ' @' + [string]$_.InvocationInfo.ScriptLineNumber) } catch {} }
     }
 
     $wv.Add_CoreWebView2InitializationCompleted({
         param($s, $e)
         try {
-            try { Write-SgdbWvLog ('init completed ok=' + [string]$e.IsSuccess + ' err=' + [string]$e.InitializationException.Message) } catch {}
             try { & $status ('инициализация завершена, успех=' + [string]$e.IsSuccess + ' ' + [string]$e.InitializationException.Message) } catch {}
-            if (-not $e.IsSuccess) { $st.InitFailed = $true; return }
+            if (-not $e.IsSuccess) { $sgdbWebSt.InitFailed = $true; return }
             $core = $s.CoreWebView2
             try {
                 $core.Settings.AreDefaultContextMenusEnabled = $false
@@ -51589,7 +51741,7 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
             }
             $core.Add_WebMessageReceived($onMsg)
             $core.Add_NewWindowRequested({ param($a, $b) try { $b.Handled = $true } catch {} })
-            $core.Add_NavigationCompleted({ param($a, $b) try { Write-SgdbWvLog ('navigation ok=' + [string]$b.IsSuccess + ' status=' + [string]$b.WebErrorStatus); & $status ('страница загружена, успех=' + [string]$b.IsSuccess + ' ' + [string]$b.WebErrorStatus) } catch {} })
+            $core.Add_NavigationCompleted({ param($a, $b) try { & $status ('страница загружена, успех=' + [string]$b.IsSuccess + ' ' + [string]$b.WebErrorStatus) } catch {} })
             $core.Add_ProcessFailed({ param($a, $b)
                 try {
                     $pk = [string]$b.ProcessFailedKind
@@ -51607,20 +51759,19 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
                         try { $det += ' scProcMem=' + [int]([System.Diagnostics.Process]::GetCurrentProcess().WorkingSet64 / 1MB) + 'MB' } catch {}
                         Write-SgdbWvLog ('process failed details:' + $det)
                     } catch {}
-                    if ($st.Closed) { return }
+                    if ($sgdbWebSt.Closed) { return }
                     if ($pk -eq 'BrowserProcessExited') {
                         # Процесс браузера завершился: Reload здесь не работает, окно нужно создать заново (см. таймер и Show-SgdbAssetChooser).
-                        $st.Restart = $true
-                    } elseif ([int]$st.Reloads -lt 3) {
-                        $st.Reloads = [int]$st.Reloads + 1
+                        $sgdbWebSt.Restart = $true
+                    } elseif ([int]$sgdbWebSt.Reloads -lt 3) {
+                        $sgdbWebSt.Reloads = [int]$sgdbWebSt.Reloads + 1
                         try { Write-SgdbWvLog 'watchdog: reload after process failure' } catch {}
                         $a.Reload()
                     }
                 } catch {}
             })
-            try { Write-SgdbWvLog ('navigate html len=' + [string]$html.Length) } catch {}
             $core.NavigateToString($html)
-        } catch { try { Write-SgdbWvLog ('init handler failed: ' + $_.Exception.Message + ' @' + [string]$_.InvocationInfo.ScriptLineNumber) } catch {}; $st.InitFailed = $true }
+        } catch { try { Write-SgdbWvLog ('init handler failed: ' + $_.Exception.Message + ' @' + [string]$_.InvocationInfo.ScriptLineNumber) } catch {}; $sgdbWebSt.InitFailed = $true }
     })
 
     # Действия страницы (выбор, окна, догрузка) выполняются из таймера, а не прямо в обработчике сообщения браузера.
@@ -51628,44 +51779,44 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     $timer.Interval = 25
     $timer.Add_Tick({
         try {
-            if ($st.Closed) { return }
-            if (-not $st.Ready -and ([datetime]::Now - [datetime]$st.Started).TotalSeconds -gt 25) { $st.InitFailed = $true }
-            if ($st.Restart -and -not $st.Closed) { try { Write-SgdbWvLog 'watchdog: browser process exited, reopening window' } catch {}; $timer.Stop(); $dlg.Close(); return }
-            if ($st.InitFailed) { try { Write-SgdbWvLog ('fallback to old window, ready=' + [string]$st.Ready) } catch {}; $timer.Stop(); $dlg.Close(); return }
+            if ($sgdbWebSt.Closed) { return }
+            if (-not $sgdbWebSt.Ready -and ([datetime]::Now - [datetime]$sgdbWebSt.Started).TotalSeconds -gt 25) { $sgdbWebSt.InitFailed = $true }
+            if ($sgdbWebSt.Restart -and -not $sgdbWebSt.Closed) { try { Write-SgdbWvLog 'watchdog: browser process exited, reopening window' } catch {}; $timer.Stop(); $dlg.Close(); return }
+            if ($sgdbWebSt.InitFailed) { try { Write-SgdbWvLog ('fallback to old window, ready=' + [string]$sgdbWebSt.Ready) } catch {}; $timer.Stop(); $dlg.Close(); return }
             # Страница перестала присылать сигнал «жива» (зависла): перезагружаем, плитки отправятся заново при её «ready».
-            if ($st.Ready -and $null -ne $st.HbAt -and -not $st.Busy -and -not $st.LoadingMore -and ([datetime]::Now - [datetime]$st.HbAt).TotalSeconds -gt 30 -and [int]$st.Reloads -lt 3) {
-                $st.Reloads = [int]$st.Reloads + 1; $st.HbAt = [datetime]::Now
+            if ($sgdbWebSt.Ready -and $null -ne $sgdbWebSt.HbAt -and -not $sgdbWebSt.Busy -and -not $sgdbWebSt.LoadingMore -and ([datetime]::Now - [datetime]$sgdbWebSt.HbAt).TotalSeconds -gt 30 -and [int]$sgdbWebSt.Reloads -lt 3) {
+                $sgdbWebSt.Reloads = [int]$sgdbWebSt.Reloads + 1; $sgdbWebSt.HbAt = [datetime]::Now
                 try { Write-SgdbWvLog 'watchdog: no heartbeat, reload' } catch {}
                 try { $wv.CoreWebView2.Reload() } catch {}
             }
-            if ($null -ne $st.InitObj -and -not [bool]$st.InitAck -and [int]$st.InitTries -lt 6 -and ([datetime]::Now - [datetime]$st.InitAt).TotalSeconds -gt 2.5) {
-                $st.InitTries = [int]$st.InitTries + 1; $st.InitAt = [datetime]::Now
-                try { Write-SgdbWvLog ('init not acknowledged, resend #' + [string]$st.InitTries) } catch {}
-                & $send $st.InitObj
+            if ($null -ne $sgdbWebSt.InitObj -and -not [bool]$sgdbWebSt.InitAck -and [int]$sgdbWebSt.InitTries -lt 6 -and ([datetime]::Now - [datetime]$sgdbWebSt.InitAt).TotalSeconds -gt 2.5) {
+                $sgdbWebSt.InitTries = [int]$sgdbWebSt.InitTries + 1; $sgdbWebSt.InitAt = [datetime]::Now
+                try { Write-SgdbWvLog ('init not acknowledged, resend #' + [string]$sgdbWebSt.InitTries) } catch {}
+                & $send $sgdbWebSt.InitObj
             }
-            if ($st.Busy -or $st.Actions.Count -eq 0) { return }
-            $act = $st.Actions.Dequeue()
-            $st.Busy = $true
-            try { & $handleAction $act } catch { try { Write-SgdbWvLog ('action ' + [string]$act.T + ' failed: ' + $_.Exception.Message + ' @' + [string]$_.InvocationInfo.ScriptLineNumber) } catch {} } finally { $st.Busy = $false }
-        } catch {}
+            if ($sgdbWebSt.Busy -or $sgdbWebSt.Actions.Count -eq 0) { return }
+            $act = $sgdbWebSt.Actions.Dequeue()
+            $sgdbWebSt.Busy = $true
+            try { & $handleAction $act } catch { try { Write-SgdbWvLog ('action ' + [string]$act.T + ' failed: ' + $_.Exception.Message + ' @' + [string]$_.InvocationInfo.ScriptLineNumber) } catch {} } finally { $sgdbWebSt.Busy = $false }
+        } catch { if (-not $sgdbWebSt.ErrLogged) { $sgdbWebSt.ErrLogged = $true; try { Write-SgdbWvLog ('timer failed: ' + $_.Exception.Message + ' @' + [string]$_.InvocationInfo.ScriptLineNumber) } catch {} } }
     })
     $dlg.Add_Shown({
-        try { $st.Started = [datetime]::Now; $timer.Start() } catch {}
+        try { $sgdbWebSt.Started = [datetime]::Now; $timer.Start() } catch {}
         try { & $status 'запуск…' } catch {}
         # Запуск браузерного ядра явно (не надеемся на неявный запуск при показе окна).
-        try { [void]$wv.EnsureCoreWebView2Async($null) } catch { try { Write-SgdbWvLog ('EnsureCoreWebView2Async failed: ' + $_.Exception.Message) } catch {}; $st.InitFailed = $true }
+        try { [void]$wv.EnsureCoreWebView2Async($null) } catch { try { Write-SgdbWvLog ('EnsureCoreWebView2Async failed: ' + $_.Exception.Message) } catch {}; $sgdbWebSt.InitFailed = $true }
         try { $wv.Focus() } catch {}
     })
     $dlg.Add_FormClosing({
         try {
-            $st.Closed = $true
-            if ($st.LoadingMore) { $global:editorLoadAbortRequested = $true }
+            $sgdbWebSt.Closed = $true
+            if ($sgdbWebSt.LoadingMore) { $global:editorLoadAbortRequested = $true }
         } catch {}
     })
     $dlg.Add_FormClosed({
-        $st.Closed = $true
+        $sgdbWebSt.Closed = $true
         try { $timer.Stop(); $timer.Dispose() } catch {}
-        try { foreach ($om in @($st.OldMenus)) { try { $om.Dispose() } catch {} }; if ($null -ne $st.LastMenu) { $st.LastMenu.Dispose() }; $sortMenu.Dispose() } catch {}
+        try { foreach ($om in @($sgdbWebSt.OldMenus)) { try { $om.Dispose() } catch {} }; if ($null -ne $sgdbWebSt.LastMenu) { $sgdbWebSt.LastMenu.Dispose() }; $sortMenu.Dispose() } catch {}
         try { $wv.Dispose() } catch {}
     })
     $dlg.KeyPreview = $true
@@ -51682,9 +51833,9 @@ function Show-SgdbAssetChooserWeb ($title, [array]$items, [int]$thumbWidth, [int
     try { Initialize-FormForSmallScreen -Form $dlg -Owner $owner } catch {}
     try { Enable-SCCascadeClose $dlg $true } catch {}
     $dlg.ShowDialog($owner) | Out-Null
-    $res.Restart = ([bool]$st.Restart -and $null -eq $st.Result)
-    $res.Shown = (-not [bool]$st.InitFailed -and -not [bool]$res.Restart)
-    $res.Result = $st.Result
+    $res.Restart = ([bool]$sgdbWebSt.Restart -and $null -eq $sgdbWebSt.Result)
+    $res.Shown = (-not [bool]$sgdbWebSt.InitFailed -and -not [bool]$res.Restart)
+    $res.Result = $sgdbWebSt.Result
     return $res
 }
 
@@ -52595,6 +52746,7 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
         })
         [void]$sortMenu.Items.Add($smi)
     }
+    Attach-MenuClickEater $sortMenu
     $btnSort.Add_Click({
         try {
             foreach($smItem in @($sortMenu.Items)){ $smItem.Checked=([string]$smItem.Tag -eq [string]$dialogState.SortMode) }
@@ -52793,6 +52945,7 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
         })
         try { $menu.MinimumSize=New-Object System.Drawing.Size([int]$btn.Width,0) } catch {}   # не уже своей кнопки
         Enable-MenuFitInWindow $menu $btn 18 2
+        Attach-MenuClickEater $menu
         $menu.Show($btn,(New-Object System.Drawing.Point(0,$btn.Height)))
     }
     $btnDim.Add_Click({ param($s,$ea) try { & $showFilterMenu $s 'Dim' } catch {} })
@@ -52929,7 +53082,7 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
                 $ownBadge.SizeMode=[System.Windows.Forms.PictureBoxSizeMode]::Normal
                 $ownBadge.BackColor=[System.Drawing.Color]::FromArgb(13,20,28)
                 $ownBmp=$null
-                try { $ownBmp=$(if ($labelKey -eq 'custom_label_lib') { Get-EmbeddedLauncherIconBitmap ([string]$customStore.LibLauncher) 20 } else { Get-LocalSourceIconBitmap }) } catch {}
+                try { $ownBmp=$(if ($labelKey -eq 'custom_label_steam') { Get-SteamSourceIconBitmap 20 } elseif ($labelKey -eq 'custom_label_lib') { Get-EmbeddedLauncherIconBitmap ([string]$customStore.LibLauncher) 20 } else { Get-LocalSourceIconBitmap }) } catch {}
                 if ($null -ne $ownBmp) {
                     $ownBadge.Image=$ownBmp
                     $ownBadge.Size=New-Object System.Drawing.Size($ownBmp.Width,$ownBmp.Height)
@@ -52942,7 +53095,7 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
                 $ownBadge.BringToFront()
                 try {
                     if ($null -ne $dialogState.Tip) {
-                        $dialogState.Tip.SetToolTip($ownBadge,(T $(if ($labelKey -eq 'custom_label_lib') { 'custom_label_lib' } else { 'custom_label_tip' })))
+                        $dialogState.Tip.SetToolTip($ownBadge,$(if ($labelKey -eq 'custom_label_steam') { 'Steam' } else { T $(if ($labelKey -eq 'custom_label_lib') { 'custom_label_lib' } else { 'custom_label_tip' }) }))
                     }
                 } catch {}
             }
@@ -53095,6 +53248,7 @@ function Show-SgdbAssetChooser ($title, [array]$items, [int]$thumbWidth, [int]$t
         [void]$allCards.Add($pickCard)
         $dialogState.SgdbCount=[int]$allCards.Count
 
+        if([string]$customStore.SteamCover){ [void](& $addCustomCard ([string]$customStore.SteamCover) $false 'custom_label_steam') }
         if([string]$customStore.LibCover){ [void](& $addCustomCard ([string]$customStore.LibCover) $false 'custom_label_lib') }
 
         # Иконки EXE игры в лучшем качестве — автоматически, первыми среди своих плиток
@@ -53980,6 +54134,23 @@ function Get-EditorExecutableCandidates ($gamePath) {
 # Совпадение с расширением, указанным у выбранного эмулятора, повышает
 # уверенность и даёт приоритет автоматическому выбору. v0 считается базовой
 # версией и получает дополнительный приоритет среди подходящих ROM.
+# Подпись пункта списка «ROM»: для файла из подпапки игры - путь от папки игры («CUSA03173\eboot.bin»),
+# иначе одинаковые имена (eboot.bin игры и обновления) в списке не различить.
+function Get-RomCandidateLabel($cand, [string]$gamePath) {
+    $name = [string]$cand.Name
+    try {
+        $full = [string]$cand.FullName
+        $leaf = [System.IO.Path]::GetFileName($full)
+        # Пункты с особым названием (файл внутри архива, мультидиск) не трогаем.
+        if (-not [string]::Equals($name, $leaf, [System.StringComparison]::OrdinalIgnoreCase)) { return $name }
+        $root = $gamePath
+        if (Test-Path -LiteralPath $root -PathType Leaf) { $root = [System.IO.Path]::GetDirectoryName($root) }
+        $root = $root.TrimEnd('\') + '\'
+        if ($full.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { return $full.Substring($root.Length) }
+    } catch {}
+    return $name
+}
+
 function Get-EditorRomCandidates ($gamePath, [string]$preferredExtensions = '', [bool]$includeArchives = $false, [string[]]$coreExtensions = @()) {
     if ([string]::IsNullOrWhiteSpace($gamePath) -or -not (Test-Path -LiteralPath $gamePath)) { return @() }
 
@@ -54161,7 +54332,8 @@ function Get-EditorRomCandidates ($gamePath, [string]$preferredExtensions = '', 
 
     # Сначала нормальные кандидаты (v0 первым), затем файлы, которые оставлены
     # в списке только для ручного выбора (DLC/patch/v1+).
-    return @($result | Sort-Object @{Expression={ [int]$_.RomPriority }}, Name)
+    # При равных именах первым идёт файл с более коротким путём: сама игра, а не папка «...-UPDATE» / «...-patch».
+    return @($result | Sort-Object @{Expression={ [int]$_.RomPriority }}, Name, @{Expression={ ([string]$_.FullName).Length }})
 }
 
 
@@ -59094,7 +59266,8 @@ function Load-EditorSgdbPreviews($gameName, $steamAppId, $slots, $statusLabel, $
             $searchQueries = @(Get-SgdbSearchQueryVariants $name)
 
             foreach($searchQuery in $searchQueries) {
-                if ($searchReq -ne $null -and $searchReq.Success) { break }
+                # Пустой ответ не останавливает перебор: следующий вариант запроса (без пометки об издании) может найти игру.
+                if ($searchReq -ne $null -and $searchReq.Success -and @($searchReq.Data | Where-Object { $null -ne $_ }).Count -gt 0) { break }
 
                 $searchUrl = "https://www.steamgriddb.com/api/v2/search/autocomplete/" + [System.Uri]::EscapeDataString([string]$searchQuery)
                 $searchReq = Invoke-SgdbApiRequest $searchUrl $headers 12
@@ -59840,6 +60013,8 @@ function Get-KnownEmulatorPresets {
         [PSCustomObject]@{ Name = 'BizHawk';             Platforms = @('NES / Famicom', 'SNES / Super Famicom', 'Nintendo 64', 'Game Boy / Color', 'Game Boy Advance', 'Nintendo DS', 'PlayStation (PS1)', 'Sega Genesis / Mega Drive', 'Sega Master System', 'Sega Game Gear', 'Sega Saturn', 'PC Engine / TurboGrafx-16', 'Atari 2600', 'Atari 7800', 'Atari Lynx'); Args = '--fullscreen {rom}' }
         [PSCustomObject]@{ Name = 'BlastEm';             Platforms = @('Sega Genesis / Mega Drive', 'Sega Master System', 'Sega Game Gear');                         Args = '-f {rom}' }
         [PSCustomObject]@{ Name = 'bsnes';               Platforms = @('SNES / Super Famicom');                                                                      Args = '--fullscreen {rom}' }
+        # bsnes-classic (форк v073) открывает игру только при единственном аргументе — пути к рому; ключа --fullscreen у него нет.
+        [PSCustomObject]@{ Name = 'bsnes-classic';       Platforms = @('SNES / Super Famicom');                                                                      Args = '{rom}' }
         [PSCustomObject]@{ Name = 'Cemu';                Platforms = @('Wii U');                                                                      Args = '-f -g {rom}' }
         [PSCustomObject]@{ Name = 'Citra';               Platforms = @('Nintendo 3DS');                                                                              Args = '-f {rom}' }
         [PSCustomObject]@{ Name = 'Citron';              Platforms = @('Nintendo Switch');                                                            Args = '-f -g {rom}' }
@@ -59871,7 +60046,7 @@ function Get-KnownEmulatorPresets {
         [PSCustomObject]@{ Name = 'RPCS3';               Platforms = @('PlayStation 3');                                                                              Args = '' }
         [PSCustomObject]@{ Name = 'Ryubing';             Platforms = @('Nintendo Switch');                                                                           Args = '-f {rom}' }
         [PSCustomObject]@{ Name = 'Ryujinx';             Platforms = @('Nintendo Switch');                                                                           Args = '-f {rom}' }
-        [PSCustomObject]@{ Name = 'shadPS4';             Platforms = @('PlayStation 4');                                                                              Args = '' }
+        [PSCustomObject]@{ Name = 'shadPS4';             Platforms = @('PlayStation 4');                                                                              Args = '-d -g {rom}' }
         [PSCustomObject]@{ Name = 'snes9x';              Platforms = @('SNES / Super Famicom');                                                       Args = '' }
         [PSCustomObject]@{ Name = 'Stella';              Platforms = @('Atari 2600');                                                                                Args = '-fullscreen 1 {rom}' }
         [PSCustomObject]@{ Name = 'Sudachi';             Platforms = @('Nintendo Switch');                                                            Args = '-f -g {rom}' }
@@ -60698,8 +60873,39 @@ function Show-EmulatorEditDialog ($owner, $existing = $null) {
     & $addEmuField $txtArgs $emuColX 138 ((460 + $emuDw) - $emuColX)
     [void](Add-TextBoxClearButton $txtArgs)
 
-    $lblArgsHint = New-Object System.Windows.Forms.Label
+    # «{rom}» в подсказке - ссылка: щелчок вставляет плейсхолдер туда, где стоит курсор в поле «Аргументы»
+    # (выделенный текст заменяется). Если курсор в поле не ставили, {rom} дописывается в конец.
+    $lblArgsHint = New-Object System.Windows.Forms.LinkLabel
+    $lblArgsHint.UseMnemonic = $false
     $lblArgsHint.Text = (T 'emu_args_hint')
+    $lblArgsHint.LinkColor = $steamUi.Accent
+    $lblArgsHint.ActiveLinkColor = $steamUi.Accent2
+    $lblArgsHint.VisitedLinkColor = $steamUi.Accent
+    $lblArgsHint.LinkBehavior = [System.Windows.Forms.LinkBehavior]::HoverUnderline
+    $lblArgsHint.Links.Clear()
+    # Ссылкой делается только первое «{rom}»; второе, в примере, остаётся обычным текстом.
+    $romAt = $lblArgsHint.Text.IndexOf('{rom}')
+    if ($romAt -ge 0) { [void]$lblArgsHint.Links.Add($romAt, 5) }
+    $argsCaret = @{ Placed = $false }
+    $txtArgs.Add_Enter({ $argsCaret.Placed = $true }.GetNewClosure())
+    # Текст заменён не вручную (выбор эмулятора, кнопка очистки) - прежняя позиция курсора больше не действует.
+    $txtArgs.Add_TextChanged({ param($s, $e) if (-not $s.Focused) { $argsCaret.Placed = $false } }.GetNewClosure())
+    $lblArgsHint.Add_LinkClicked({
+        try {
+            if (-not $argsCaret.Placed) { $txtArgs.Select($txtArgs.TextLength, 0) }
+            $start = $txtArgs.SelectionStart
+            $length = $txtArgs.SelectionLength
+            $before = $txtArgs.Text.Substring(0, $start)
+            $after = $txtArgs.Text.Substring($start + $length)
+            $ins = '{rom}'
+            if ($before -and $before -notmatch '[\s"=:]$') { $ins = ' ' + $ins }
+            if ($after -and $after -notmatch '^[\s"]') { $ins = $ins + ' ' }
+            [void]$txtArgs.Focus()
+            $txtArgs.Select($start, $length)
+            $txtArgs.SelectedText = $ins
+            $argsCaret.Placed = $true
+        } catch {}
+    }.GetNewClosure())
     $lblArgsHint.Location = New-Object System.Drawing.Point($emuColX, 168)
     $lblArgsHint.Size = New-Object System.Drawing.Size(((460 + $emuDw) - $emuColX), 28)
     $lblArgsHint.ForeColor = $steamUi.Muted
@@ -71502,6 +71708,16 @@ function Remove-RomDumpTags([string]$t) {
 }
 
 # Дополнительные варианты запроса для SteamGridDB: без тегов дампа; без любых скобок вообще; первые слова.
+# «Bloodborne Game of the Year Edition» -> «Bloodborne»: в SteamGridDB игра обычно записана без пометки об издании,
+# и по полному названию поиск её не находит. Пометка убирается только в конце названия (или перед скобками).
+function Remove-SgdbEditionSuffix([string]$name) {
+    $x = ([string]$name) -replace '[\u2122\u00AE\u00A9]', ''
+    $pattern = '(?i)[\s:_,\-\u2013\u2014]+(?:(?:the\s+)?game\s+of\s+the\s+year(?:\s+edition)?|goty(?:\s+edition)?|(?:complete|definitive|deluxe|digital\s+deluxe|ultimate|gold|premium|standard|legendary|enhanced)\s+edition)(?=\s*(?:[(\[]|$))'
+    $y = (($x -replace $pattern, '') -replace '\s+', ' ').Trim()
+    if ($y.Length -lt 2) { return ([string]$name).Trim() }
+    return $y
+}
+
 function Get-SgdbSearchQueryVariants([string]$name) {
     $list = New-Object System.Collections.Generic.List[string]
     $q0 = ([string]$name).Trim()
@@ -71512,6 +71728,9 @@ function Get-SgdbSearchQueryVariants([string]$name) {
     if ($q1) { [void]$list.Add($q1) }
     $q2 = (($q1 -replace '\([^)]*\)|\[[^\]]*\]', ' ') -replace '\s+', ' ').Trim()
     if ($q2 -and -not $list.Contains($q2)) { [void]$list.Add($q2) }
+    # Название без пометки об издании (GOTY, Complete Edition ...).
+    $qEd = Remove-SgdbEditionSuffix $q2
+    if ($qEd -and -not $list.Contains($qEd)) { [void]$list.Add($qEd) }
     # Основное название без подзаголовка: «Dune - The Battle for Arrakis» -> «Dune».
     $qMain = ''
     if ($q2 -match '^(.{3,}?)\s+-\s+.+$' -or $q2 -match '^(.{3,}?):\s+.+$') { $qMain = ([string]$Matches[1]).Trim() }
@@ -71565,6 +71784,8 @@ function Get-SgdbMatchTokens([string]$s) {
 # «The Jungle» для «Jungle Book, The», «Dune of the Desert» для «Dune - The Battle for Arrakis» и
 # «High School Overdrive» для «High School Soccer - Kunio Kun» этого не проходят.
 function Test-SgdbConfidentMatch([string]$query, [string]$candName) {
+    $query = Remove-SgdbEditionSuffix $query
+    $candName = Remove-SgdbEditionSuffix $candName
     $qt = @(Get-SgdbMatchTokens $query)
     $ct = @(Get-SgdbMatchTokens $candName)
     if ($qt.Count -eq 0 -or $ct.Count -eq 0) { return $false }
@@ -71592,6 +71813,7 @@ function Select-SgdbConfidentCandidate([string]$query, $candidates) {
 function Get-EditorSgdbCandidates([string]$query, [string]$steamAppId = "") {
     # Автодополнение названия берём напрямую из SteamGridDB — это та же
     # рабочая логика, которая использовалась в старом picker-е.
+    $global:lastSgdbSearchFailed = $false   # был ли сбой запроса (а не просто «ничего не нашлось»)
     try {
         $q = ([string]$query).Trim()
         if ($q.Length -lt 2) { return @() }
@@ -71620,7 +71842,14 @@ function Get-EditorSgdbCandidates([string]$query, [string]$steamAppId = "") {
             $url = 'https://www.steamgriddb.com/api/v2/search/autocomplete/' + [System.Uri]::EscapeDataString($searchQuery)
             $r = Invoke-SgdbApiRequest $url $headers 12
             $reqCount++
-            if ($null -eq $r -or -not $r.Success) { if ($null -eq $req) { $req = $r }; continue }
+            if ($null -eq $r -or -not $r.Success) {
+                # Пустой ответ сервера сбоем не считается: повторять такой поиск незачем.
+                if ($null -eq $r -or $r.ErrorMessage) {
+                    $global:lastSgdbSearchFailed = $true
+                    Write-AppLog 'SGDB' ("поиск названия «$searchQuery»: сбой запроса. $($r.ErrorMessage)") $true
+                }
+                if ($null -eq $req) { $req = $r }; continue
+            }
             $req = $r
             $hit = $false
             foreach ($it in @($r.Data)) {
@@ -71891,6 +72120,27 @@ function Prepare-EditorSgdbAlternativesUnified($slot, [string]$title, [string]$s
     } catch { return $false }
 }
 
+# Официальная картинка Steam для слота окна выбора (1 - вертикальная, 2 - горизонтальная, 3 - фон, 4 - логотип):
+# путь к файлу во временной папке или ''. Значок (слот 5) здесь не берётся.
+function Get-EditorSteamSourceCover ([string]$AppId, [string]$SlotId) {
+    try {
+        $prop = @{ '1' = 'Capsule'; '2' = 'Header'; '3' = 'Hero'; '4' = 'Logo' }[$SlotId]
+        if (-not $prop -or $AppId -notmatch '^\d+$' -or [int64]$AppId -le 0) { return '' }
+        $lang = Get-SteamAssetLanguage
+        $dir = Join-Path $env:TEMP 'SteamCommanderSteamTiles'
+        if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
+        $out = Join-Path $dir ($AppId + '_' + $lang + '_' + $SlotId + $(if ($SlotId -eq '4') { '.png' } else { '.jpg' }))
+        if (Test-Path -LiteralPath $out -PathType Leaf) { return $out }
+        foreach ($getter in @('Get-SteamAssetUrlsViaApi', 'Get-SteamPicsAssetUrls')) {
+            $assets = & $getter $AppId $lang
+            if ($null -eq $assets -or @($assets.$prop).Count -eq 0) { continue }
+            Save-FirstWorkingUrl @($assets.$prop) $out | Out-Null
+            if (Test-Path -LiteralPath $out -PathType Leaf) { return $out }
+        }
+    } catch {}
+    return ''
+}
+
 # Обложка с плитки вкладки лаунчера для этой карточки: JPEG-копия во временной папке или ''.
 function Get-EditorLibraryTileCover ($State) {
     try {
@@ -71958,6 +72208,10 @@ function Show-EditorAlternativeCover($slot, [string]$title) {
                 $customStore = @{ Dir = (Get-CustomCoverStoreDir (Get-GameCoverKey $keySrc)); Slot = $slotId; AutoExes = @() }
                 # Вертикальная: предлагаем и обложку с плитки библиотеки.
                 if ($slotId -eq '1') { $customStore.LibCover = Get-EditorLibraryTileCover $esx; $customStore.LibLauncher = [string]$esx.LauncherId }
+                $steamId = ''
+                try { $steamId = [string]$slot.SgdbSteamAppId } catch {}
+                if ($steamId -notmatch '^[1-9]\d*$') { try { $steamId = [string](& $esx.SteamAppIdResolver) } catch {} }
+                $customStore.SteamCover = Get-EditorSteamSourceCover $steamId $slotId
                 # Для иконки автоматически предлагаем иконку(и) EXE этой игры.
                 if ($slotId -eq '5') {
                     $exeList = @()
@@ -73547,8 +73801,32 @@ namespace SCLauncherNS
         }
     }
 
+    // Штатная активация приложений из Microsoft Store (метод ActivateApplication стоит в таблице первым).
+    [ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IApplicationActivationManager
+    {
+        [PreserveSig]
+        int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string aumid, [MarshalAs(UnmanagedType.LPWStr)] string args, int options, out uint pid);
+    }
+
+    [ComImport, Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")]
+    class ApplicationActivationManager { }
+
     public static class Program
     {
+        // Штатный запуск приложения из Store. false - не вышло, тогда ссылка открывается обычным путём.
+        static bool ActivateStoreApp(string aumid)
+        {
+            try
+            {
+                object mgr = new ApplicationActivationManager();
+                uint pid;
+                int hr = ((IApplicationActivationManager)mgr).ActivateApplication(aumid, null, 0, out pid);
+                return hr >= 0;
+            }
+            catch (Exception ex) { Log("activate failed: " + ex.Message); return false; }
+        }
+
         public static volatile bool StopRequested = false;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -73706,6 +73984,29 @@ namespace SCLauncherNS
             return true;
         }
 
+        [DllImport("user32.dll")]
+        static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc cb, IntPtr lp);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
+
+        // UWP-игры (Microsoft Store): окно верхнего уровня принадлежит ApplicationFrameHost.exe,
+        // а процессу игры - только дочернее окно внутри него.
+        static bool IsFrameOfGame(IntPtr h, List<int> pids)
+        {
+            StringBuilder cls = new StringBuilder(64);
+            GetClassName(h, cls, cls.Capacity);
+            if (cls.ToString() != "ApplicationFrameWindow") return false;
+            bool found = false;
+            EnumChildWindows(h, delegate (IntPtr child, IntPtr lp)
+            {
+                uint cpid;
+                GetWindowThreadProcessId(child, out cpid);
+                if (pids.Contains((int)cpid)) found = true;
+                return !found;
+            }, IntPtr.Zero);
+            return found;
+        }
+
         static IntPtr FindBestWindow(List<int> pids)
         {
             IntPtr best = IntPtr.Zero;
@@ -73714,7 +74015,7 @@ namespace SCLauncherNS
             {
                 uint pid;
                 GetWindowThreadProcessId(h, out pid);
-                if (!pids.Contains((int)pid)) return true;
+                if (!pids.Contains((int)pid) && !(pkgFamily.Length > 0 && IsFrameOfGame(h, pids))) return true;
                 if (!IsWindowVisible(h)) return true;
                 if ((GetWindowLong(h, -20) & 0x80) != 0) return true;
                 RECT r;
@@ -73775,6 +74076,8 @@ namespace SCLauncherNS
         // в дерево процессов Steam: иначе Steam считает игру запущенной, пока открыт лаунчер.
         static void LaunchUriDetached(string uri)
         {
+            // Игру из Store создаёт сама Windows (не потомок Steam), обходной запуск через WMI ей не нужен.
+            if (uri.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase) && ActivateStoreApp(uri.Substring(17))) return;
             // Ubisoft Connect: клиент (и игра), запущенные через WMI, работают без пользовательского
             // окружения и теряют доступ к библиотеке игр ("контент недоступен", игра закрывается через 2-5 с).
             // Поэтому ссылку отдаём оболочке: explorer.exe передаёт её уже работающему Explorer,
@@ -74029,8 +74332,17 @@ namespace SCLauncherNS
             if (pids.Count == 0) return;
             Log("closing game, pids=" + pids.Count);
             PostCloseToWindows(pids);
+            double wait = 6;
+            if (pkgFamily.Length > 0)
+            {
+                // Игра из Store: у UWP просьбу закрыться нужно слать окну-рамке. Если видимого окна не найдено,
+                // закрываться самой игре не по чему, поэтому долго не ждём.
+                IntPtr win = FindBestWindow(pids);
+                if (win != IntPtr.Zero) PostMessage(win, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                else wait = 1;
+            }
             DateTime t0 = DateTime.UtcNow;
-            while ((DateTime.UtcNow - t0).TotalSeconds < 6)
+            while ((DateTime.UtcNow - t0).TotalSeconds < wait)
             {
                 Thread.Sleep(300);
                 pids = FindGamePids(dir, self);
@@ -74497,6 +74809,61 @@ namespace SCLauncherNS
                 catch (Exception ex) { Log("ea kill " + id + ": " + ex.Message); }
             }
             Log("ea: client killed");
+        }
+
+        delegate void WinEventProc(IntPtr hook, uint ev, IntPtr h, int idObject, int idChild, uint thread, uint time);
+        [DllImport("user32.dll")]
+        static extern IntPtr SetWinEventHook(uint evMin, uint evMax, IntPtr module, WinEventProc proc, uint pid, uint thread, uint flags);
+        [DllImport("user32.dll")]
+        static extern bool UnhookWinEvent(IntPtr hook);
+        [DllImport("user32.dll")]
+        static extern IntPtr GetAncestor(IntPtr h, uint flags);
+
+        // Прячет окна Battle.net в момент появления: опрос по таймеру успевает показать их на экране.
+        static void StartBnetWindowHider(int seconds)
+        {
+            Thread t = new Thread(delegate ()
+            {
+                try
+                {
+                    WinEventProc proc = delegate (IntPtr hook, uint ev, IntPtr h, int idObject, int idChild, uint thread, uint time)
+                    {
+                        try
+                        {
+                            // Только сами окна верхнего уровня, не их элементы.
+                            if (h == IntPtr.Zero || idObject != 0 || GetAncestor(h, 2) != h) return;
+                            uint pid;
+                            GetWindowThreadProcessId(h, out pid);
+                            using (Process p = Process.GetProcessById((int)pid))
+                            {
+                                string n = p.ProcessName;
+                                if (n.Equals("Battle.net", StringComparison.OrdinalIgnoreCase)
+                                    || n.Equals("Battle.net Launcher", StringComparison.OrdinalIgnoreCase))
+                                    ShowWindow(h, 0);
+                            }
+                        }
+                        catch { }
+                    };
+                    // 0x8002 = EVENT_OBJECT_SHOW
+                    IntPtr hk = SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, proc, 0, 0, 0);
+                    // Уже созданное окно может всплыть и без него: выход на передний план (3) и разворачивание (0x17).
+                    IntPtr hkFg = SetWinEventHook(0x0003, 0x0003, IntPtr.Zero, proc, 0, 0, 0);
+                    IntPtr hkMin = SetWinEventHook(0x0017, 0x0017, IntPtr.Zero, proc, 0, 0, 0);
+                    System.Windows.Forms.Timer stop = new System.Windows.Forms.Timer();
+                    stop.Interval = seconds * 1000;
+                    stop.Tick += delegate (object s, EventArgs e) { stop.Stop(); Application.ExitThread(); };
+                    stop.Start();
+                    Application.Run();
+                    if (hk != IntPtr.Zero) UnhookWinEvent(hk);
+                    if (hkFg != IntPtr.Zero) UnhookWinEvent(hkFg);
+                    if (hkMin != IntPtr.Zero) UnhookWinEvent(hkMin);
+                    GC.KeepAlive(proc);
+                }
+                catch (Exception ex) { Log("bnet hider: " + ex.Message); }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.IsBackground = true;
+            t.Start();
         }
 
         static void QuietBnetWindows(bool forceHide)
@@ -75050,10 +75417,11 @@ namespace SCLauncherNS
         {
             [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
             static extern bool PlaySound(string file, IntPtr module, uint flags);
-            public const string Move = "deck_ui_misc_10.wav", Launch = "deck_ui_hide_modal.wav", Back = "deck_ui_hide_modal.wav";
+            public const string Move = "deck_ui_misc_10.wav", Launch = "deck_ui_hide_modal.wav", Back = "deck_ui_hide_modal.wav",
+                End = "deck_ui_bumper_end_02.wav";
             static string dir;
 
-            // wait - дождаться конца звука (когда окно закрывается и программа может сразу выйти).
+            // wait - окно закрывается и программа может сразу выйти: ждём, пока звук доиграет.
             public static void Play(string name, bool wait)
             {
                 try
@@ -75065,8 +75433,10 @@ namespace SCLauncherNS
                     }
                     if (dir.Length == 0) return;
                     string file = System.IO.Path.Combine(dir, name);
-                    // SND_FILENAME | SND_NODEFAULT, без ожидания ещё SND_ASYNC.
-                    if (System.IO.File.Exists(file)) PlaySound(file, IntPtr.Zero, 0x00020002u | (wait ? 0u : 1u));
+                    // SND_FILENAME | SND_NODEFAULT, без ожидания ещё SND_ASYNC. С ожиданием вызов вернётся после конца звука
+                    // (окно к этому времени уже скрыто).
+                    if (!System.IO.File.Exists(file)) return;
+                    PlaySound(file, IntPtr.Zero, wait ? 0x00020002u : 0x00020002u | 1u);
                 }
                 catch { }
             }
@@ -75104,6 +75474,39 @@ namespace SCLauncherNS
             }
             public static int P(float v) { return (int)Math.Round(v * K); }
 
+            // Motiva Sans из папки Steam, без установки в систему. null - файла нет, тогда обычный выбор шрифта.
+            [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+            static extern int AddFontResourceEx(string file, uint flags, IntPtr reserved);
+            static System.Drawing.Text.PrivateFontCollection steamFonts;
+            static bool steamFontTried;
+            public static FontFamily SteamFont()
+            {
+                if (!steamFontTried)
+                {
+                    steamFontTried = true;
+                    try
+                    {
+                        string steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+                        foreach (string sub in new string[] { "clientui", "resource", "public", "steamui" })
+                        {
+                            if (string.IsNullOrEmpty(steam)) break;
+                            string dir = System.IO.Path.Combine(steam.Replace('/', '\\'), sub);
+                            if (!System.IO.Directory.Exists(dir)) continue;
+                            string[] files = System.IO.Directory.GetFiles(dir, "MotivaSans-Regular.ttf", System.IO.SearchOption.AllDirectories);
+                            if (files.Length == 0) continue;
+                            AddFontResourceEx(files[0], 0x10, IntPtr.Zero);   // FR_PRIVATE: для TextRenderer (GDI)
+                            steamFonts = new System.Drawing.Text.PrivateFontCollection();
+                            steamFonts.AddFontFile(files[0]);
+                            string bold = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(files[0]), "MotivaSans-Bold.ttf");
+                            if (System.IO.File.Exists(bold)) { AddFontResourceEx(bold, 0x10, IntPtr.Zero); steamFonts.AddFontFile(bold); }
+                            break;
+                        }
+                    }
+                    catch { }
+                }
+                return steamFonts != null && steamFonts.Families.Length > 0 ? steamFonts.Families[0] : null;
+            }
+
             static Rectangle area;
             // Монитор, на котором открыт Big Picture (определяется в Init). Пока не определён - основной.
             public static Rectangle Area { get { return area.IsEmpty ? Screen.PrimaryScreen.Bounds : area; } }
@@ -75130,6 +75533,30 @@ namespace SCLauncherNS
             struct WinRect { public int Left, Top, Right, Bottom; }
             [DllImport("user32.dll")]
             static extern bool GetWindowRect(IntPtr h, out WinRect r);
+
+            // Окно Steam в режиме Big Picture (видимое, во весь экран Area): ему «принадлежат» окна лаунчера. Zero - не найдено.
+            public static IntPtr SteamHandle()
+            {
+                System.Collections.Generic.List<uint> pids = new System.Collections.Generic.List<uint>();
+                foreach (string n in new string[] { "steam", "steamwebhelper" })
+                    foreach (Process p in Process.GetProcessesByName(n)) using (p) pids.Add((uint)p.Id);
+                IntPtr front = GetForegroundWindow(), best = IntPtr.Zero;
+                long bestSize = 0;
+                Rectangle scr = Area;
+                EnumWindows(delegate (IntPtr h, IntPtr l)
+                {
+                    uint pid;
+                    GetWindowThreadProcessId(h, out pid);
+                    WinRect r;
+                    if (!pids.Contains(pid) || !IsWindowVisible(h) || IsIconic(h) || !GetWindowRect(h, out r)) return true;
+                    int w = r.Right - r.Left, ht = r.Bottom - r.Top;
+                    if (w < scr.Width - 16 || ht < scr.Height - 16 || !scr.Contains(r.Left + w / 2, r.Top + ht / 2)) return true;
+                    long size = h == front ? long.MaxValue : (long)w * ht;
+                    if (size > bestSize) { bestSize = size; best = h; }
+                    return true;
+                }, IntPtr.Zero);
+                return best;
+            }
 
             static Rectangle steamWin;   // окно Steam в обычном режиме; пусто - свёрнуто или не найдено
 
@@ -75297,8 +75724,11 @@ namespace SCLauncherNS
                         g.DrawImageUnscaled(header, shot.Width - header.Width, 0);
                         if (!headerClock.IsEmpty) { ClockAt = headerClock; ClockAt.Offset(shot.Width - header.Width, 0); }
                     }
-                    using (SolidBrush b = new SolidBrush(shot.GetPixel(shot.Width - 4, shot.Height - 4)))
-                        g.FillRectangle(b, 0, shot.Height - h, shot.Width, h);
+                    int line = Math.Max(1, (int)Math.Round(k)), top = shot.Height - h - line;
+                    using (SolidBrush b = new SolidBrush(Color.FromArgb(4, 4, 5)))
+                        g.FillRectangle(b, 0, top, shot.Width, h + line);
+                    using (SolidBrush b = new SolidBrush(Color.FromArgb(16, 16, 17)))
+                        g.FillRectangle(b, 0, top - line, shot.Width, line);
                 }
             }
 
@@ -75482,6 +75912,14 @@ namespace SCLauncherNS
                 return new Font(fam, size * K, GraphicsUnit.Pixel);
             }
 
+            // Жирный белый текст как заголовки настроек Steam (Motiva Sans Bold; нет файла - Segoe UI).
+            public static void Title(Graphics g, string text, float size, Rectangle r, TextFormatFlags flags)
+            {
+                FontFamily fam = SteamFont();
+                using (Font f = fam != null ? new Font(fam, size * K, FontStyle.Bold, GraphicsUnit.Pixel) : new Font("Segoe UI", size * K, FontStyle.Bold, GraphicsUnit.Pixel))
+                    TextRenderer.DrawText(g, text, f, r, Color.White, flags | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            }
+
             public static void Text(Graphics g, string text, float size, Color color, Rectangle r, TextFormatFlags flags)
             {
                 using (Font f = Px(size)) TextRenderer.DrawText(g, text, f, r, color, flags | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
@@ -75507,14 +75945,21 @@ namespace SCLauncherNS
             readonly string cancelText, okHint, backHint;
             readonly float k;
             Bitmap back;
-            int sel, top, rowW;
+            int sel, off, rowW;
+            readonly int def0;
+            readonly string headText;
+            bool moved;
             bool armed;
             ushort lastBtn;
-            int lastDir, holdTicks;
-            Point lastMouse;
-            readonly int Visible_ = 10;   // сколько строк помещается при текущем масштабе, не больше 10
+            readonly int page = 1;         // на сколько строк листают LB / RB
             System.Windows.Forms.Timer tm;
+            // Подсветка под курсором: только цвет, без звука и без переноса выделения. (-1, -1) - мышь не трогали.
+            Point hoverAt = new Point(-1, -1), lastMouse;
             Font titleFont, rowFont;
+            // Удерживаемая кнопка мыши: что под ней нажали. 0..Count-1 - строка списка, SubBase + j - строка меню справа.
+            const int NoPress = -2, Outside = -1, Dead = -3, SubBase = 100000, PressMs = 140;
+            int press = NoPress, pressTick;
+            System.Windows.Forms.Timer pressTm;
 
             [DllImport("user32.dll")]
             static extern bool SetForegroundWindow(IntPtr h);
@@ -75524,7 +75969,22 @@ namespace SCLauncherNS
             int subSel = -1, titleIdx;
             readonly string[] subText;
             int CancelIdx { get { return Count - 1; } }
-            int Shown_ { get { return Math.Min(Visible_, names.Count); } }
+            // Как в Steam: прокручивается всё меню вместе с «Отменой», без полосы; края обрезаются по пикселям.
+            int RowH { get { return P(69); } }
+            int Total { get { return Count * RowH + P(3); } }
+            bool Scrolls { get { return (ClientSize.Height - Total) / 2 + P(5) < P(124); } }
+            int MaxOff { get { return Scrolls ? Math.Max(0, P(124) + Total - (ClientSize.Height - P(58) - P(57))) : 0; } }
+            int ListTop { get { return Scrolls ? P(124) - off : (ClientSize.Height - Total) / 2 + P(5); } }
+            // Область меню - 70% ширины экрана; по высоте при прокрутке - от заголовка до нижней полосы.
+            Rectangle View
+            {
+                get
+                {
+                    int w = ClientSize.Width * 7 / 10, t = Scrolls ? P(102) : 0;
+                    int bt = Scrolls ? ClientSize.Height - P(58) : ClientSize.Height;
+                    return new Rectangle((ClientSize.Width - w) / 2, t, w, bt - t);
+                }
+            }
             int P(float v) { return (int)Math.Round(v * k); }
 
             protected override void OnHandleCreated(EventArgs e)
@@ -75536,32 +75996,40 @@ namespace SCLauncherNS
             public BigPickForm(string title, List<RomPicker.Item> items, int def, string lang, bool showRem, bool preRem)
             {
                 int li = 1;
-                switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; }
+                switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; case "fr": li = 6; break; case "it": li = 7; break; case "pl": li = 8; break; case "tr": li = 9; break; case "uk": li = 10; break; case "ja": li = 11; break; case "ko": li = 12; break; }
                 subText = new string[][] {
                     new string[] { "Больше не спрашивать", "Спрашивать каждый раз" },
                     new string[] { "Don't ask again", "Always ask" },
                     new string[] { "不再询问", "每次询问" },
                     new string[] { "No volver a preguntar", "Preguntar siempre" },
                     new string[] { "Não perguntar novamente", "Perguntar sempre" },
-                    new string[] { "Nicht mehr fragen", "Jedes Mal fragen" } }[li];
-                cancelText = new string[] { "Отмена", "Cancel", "取消", "Cancelar", "Cancelar", "Abbrechen" }[li];
-                okHint = new string[] { "ВЫБРАТЬ", "SELECT", "选择", "SELECCIONAR", "SELECIONAR", "AUSWÄHLEN" }[li];
-                backHint = new string[] { "НАЗАД", "BACK", "返回", "ATRÁS", "VOLTAR", "ZURÜCK" }[li];
+                    new string[] { "Nicht mehr fragen", "Jedes Mal fragen" },
+                    new string[] { "Ne plus demander", "Toujours demander" },
+                    new string[] { "Non chiedere più", "Chiedi sempre" },
+                    new string[] { "Nie pytaj ponownie", "Zawsze pytaj" },
+                    new string[] { "Bir daha sorma", "Her zaman sor" },
+                    new string[] { "Більше не питати", "Питати щоразу" },
+                    new string[] { "今後確認しない", "毎回確認する" },
+                    new string[] { "다시 묻지 않기", "항상 묻기" } }[li];
+                cancelText = new string[] { "Отмена", "Cancel", "取消", "Cancelar", "Cancelar", "Abbrechen", "Annuler", "Annulla", "Anuluj", "İptal", "Скасувати", "キャンセル", "취소" }[li];
+                okHint = new string[] { "ВЫБРАТЬ", "SELECT", "选择", "SELECCIONAR", "SELECIONAR", "WÄHLEN", "SÉLECTIONNER", "SELEZIONA", "WYBIERZ", "SEÇ", "ОБРАТИ", "選択", "선택" }[li];
+                backHint = new string[] { "НАЗАД", "BACK", "返回", "ATRÁS", "VOLTAR", "ZURÜCK", "RETOUR", "INDIETRO", "WSTECZ", "GERİ", "НАЗАД", "戻る", "뒤로" }[li];
+                headText = string.Format(new string[] { "Выберите вариант запуска {0}", "Select a launch option for {0}", "选择 {0} 的启动选项", "Selecciona una opción de lanzamiento para {0}", "Selecione uma opção de inicialização para {0}", "Wähle eine Startoption für {0}", "Choisissez une option de lancement pour {0}", "Seleziona un'opzione di avvio per {0}", "Wybierz opcję uruchomienia dla {0}", "{0} için bir başlatma seçeneği seçin", "Виберіть варіант запуску {0}", "{0} の起動オプションを選択", "{0}의 실행 옵션을 선택하세요" }[li], System.Text.RegularExpressions.Regex.Replace(title, @"\.(zip|7z|rar)(?= \+\d+$|$)", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
                 foreach (RomPicker.Item it in items) names.Add(it.Text);
                 this.showRem = showRem;
                 Remember = preRem;
                 sel = (def >= 0 && def < names.Count) ? def : 0;
+                def0 = sel;
                 k = BigLook.K;
-                Visible_ = Math.Max(1, Math.Min(10, (BigLook.Area.Height - P(250)) / Math.Max(1, P(69)) - 1));
-                Keep();
-
                 Rectangle scr = BigLook.Area;
+                page = Math.Max(1, (scr.Height - P(160)) / Math.Max(1, P(69)) - 1);
                 back = BigLook.Dim(scr);
 
                 string fam = "Segoe UI";
                 try { foreach (FontFamily ff in FontFamily.Families) { if (ff.Name == "Motiva Sans") { fam = "Motiva Sans"; break; } } } catch { }
-                titleFont = new Font(fam, 26f * k, GraphicsUnit.Pixel);
-                rowFont = new Font(fam, 23f * k, GraphicsUnit.Pixel);
+                FontFamily steamFam = fam == "Segoe UI" ? BigLook.SteamFont() : null;
+                titleFont = steamFam != null ? new Font(steamFam, 26f * k, GraphicsUnit.Pixel) : new Font(fam, 26f * k, GraphicsUnit.Pixel);
+                rowFont = steamFam != null ? new Font(steamFam, 23f * k, GraphicsUnit.Pixel) : new Font(fam, 23f * k, GraphicsUnit.Pixel);
                 // Ширина меню как в Steam: по самой длинной строке.
                 int longest = TextRenderer.MeasureText(cancelText, rowFont, new Size(P(2000), P(69)), TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
                                 foreach (string t in names) longest = Math.Max(longest, TextRenderer.MeasureText(t, rowFont, new Size(P(2000), P(69)), TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width);
@@ -75571,6 +76039,7 @@ namespace SCLauncherNS
                 FormBorderStyle = FormBorderStyle.None;
                 StartPosition = FormStartPosition.Manual;
                 Bounds = scr;
+                Keep();
                 TopMost = true;
                 BackColor = Color.Black;
                 DoubleBuffered = true;
@@ -75586,15 +76055,26 @@ namespace SCLauncherNS
                     try { PadTick(); } catch { }
                 };
                 tm.Start();
-                FormClosed += delegate (object s, FormClosedEventArgs e) { tm.Stop(); if (back != null) back.Dispose(); back = null; };
+                // Плавное побеление нажатой строки.
+                pressTm = new System.Windows.Forms.Timer();
+                pressTm.Interval = 15;
+                pressTm.Tick += delegate (object s, EventArgs e)
+                {
+                    if (unchecked(Environment.TickCount - pressTick) >= PressMs) pressTm.Stop();
+                    Invalidate();
+                };
+                Deactivate += delegate (object s, EventArgs e) { CancelPress(); };
+                FormClosed += delegate (object s, FormClosedEventArgs e) { tm.Stop(); pressTm.Stop(); pressTm.Dispose(); if (back != null) back.Dispose(); back = null; };
             }
 
-            // Прокрутка списка файлов, чтобы выбранный был виден.
+            // Прокрутка, чтобы выбранная строка не прижималась к краю.
             void Keep()
             {
-                if (sel >= names.Count) return;
-                if (sel < top) top = sel;
-                if (sel >= top + Shown_) top = sel - Shown_ + 1;
+                int y = ListTop + sel * RowH + (sel == CancelIdx ? P(3) : 0);
+                Rectangle v = View;
+                if (y + RowH + P(82) > v.Bottom) off += y + RowH + P(82) - v.Bottom;
+                else if (y - P(82) < v.Top) off -= v.Top - (y - P(82));
+                off = Math.Max(0, Math.Min(MaxOff, off));
             }
 
             void Step(int d)
@@ -75602,7 +76082,8 @@ namespace SCLauncherNS
                 if (subSel >= 0) { SubStep(d > 0 ? 1 : 0); return; }
                 int was = sel;
                 sel = Math.Max(0, Math.Min(Count - 1, sel + d));
-                if (sel != was) BigSound.Play(BigSound.Move, false);
+                if (sel != was) BumpMove();
+                else BumpEnd();
                 Keep();
                 Invalidate();
             }
@@ -75623,11 +76104,25 @@ namespace SCLauncherNS
                 Close();
             }
 
+            // Как в Steam: при удержании подсветка идёт каждые 50 мс, а звуки - не чаще раза в 100 мс (через шаг).
+            // Дальше листать некуда - отдельный звук с той же частотой. 85 мс - с запасом на неровный шаг таймера.
+            readonly Stopwatch soundClock = Stopwatch.StartNew();
+            long movePlayed = -1000, endPlayed = -1000;
+            void BumpMove() { PlayPaced(BigSound.Move, ref movePlayed); }
+            void BumpEnd() { PlayPaced(BigSound.End, ref endPlayed); }
+            void PlayPaced(string name, ref long played)
+            {
+                long now = soundClock.ElapsedMilliseconds;
+                if (now - played < 85) return;
+                played = now;
+                BigSound.Play(name, false);
+            }
+
             void SubStep(int j)
             {
-                if (j == subSel) return;
+                if (j == subSel) { BumpEnd(); return; }
                 subSel = j;
-                BigSound.Play(BigSound.Move, false);
+                BumpMove();
                 Invalidate();
             }
 
@@ -75648,8 +76143,7 @@ namespace SCLauncherNS
             // Как в Steam: справа от списка на постоянной высоте экрана (верх 504 px при 1080p), какая бы строка ни была выбрана.
             Rectangle SubRect(int j)
             {
-                Rectangle first = RowRect(top);
-                return new Rectangle(Math.Min(first.Right, ClientSize.Width - P(398)), ClientSize.Height / 2 - P(36) + j * P(68), P(398), P(68 + j));
+                return new Rectangle(RowRect(0).Right, ClientSize.Height / 2 - P(36) + j * P(68), P(398), P(68 + j));
             }
 
             // Отмена любым способом: прячем окно и даём звуку доиграть.
@@ -75661,61 +76155,112 @@ namespace SCLauncherNS
 
             Rectangle RowRect(int i)
             {
-                int w = rowW, h = P(69);
-                int total = (Shown_ + 1) * h + P(3);
+                int w = rowW, h = RowH;
                 int x = (ClientSize.Width - w) / 2;
-                int y = (ClientSize.Height - total) / 2 + P(5);
-                if (i == CancelIdx) return new Rectangle(x, y + Shown_ * h + P(3), w, h);
-                if (i < top || i >= top + Shown_) return Rectangle.Empty;
-                return new Rectangle(x, y + (i - top) * h, w, h);
+                // Открытое меню справа: пара центрируется, а если не помещается - прижимается к правому краю области.
+                if (subSel >= 0)
+                {
+                    int pair = w + P(398);
+                    x = pair <= View.Width ? (ClientSize.Width - pair) / 2 : View.Right - pair;
+                }
+                return new Rectangle(x, ListTop + i * h + (i == CancelIdx ? P(3) : 0), w, h);
             }
 
             int HitTest(Point p)
             {
+                if (!View.Contains(p)) return -1;
                 for (int i = 0; i < Count; i++) if (RowRect(i).Contains(p)) return i;
                 return -1;
             }
 
+            // Наведение мыши, как в Steam, не переносит выделение и не звучит: выбор - щелчком.
             protected override void OnMouseMove(MouseEventArgs e)
             {
                 base.OnMouseMove(e);
                 if (Cursor.Position == lastMouse) return;
                 lastMouse = Cursor.Position;
-                if (subSel >= 0)
-                {
-                    for (int j = 0; j < 2; j++) if (SubRect(j).Contains(e.Location)) SubStep(j);
-                    return;
-                }
-                int i = HitTest(e.Location);
-                if (i >= 0 && i != sel) { sel = i; BigSound.Play(BigSound.Move, false); Invalidate(); }
+                Hover(e.Location);
             }
 
-            protected override void OnMouseClick(MouseEventArgs e)
+            protected override void OnMouseLeave(EventArgs e)
             {
-                base.OnMouseClick(e);
-                if (subSel >= 0 && e.Button == MouseButtons.Left)
-                {
-                    for (int j = 0; j < 2; j++) if (SubRect(j).Contains(e.Location)) { subSel = j; SubAccept(); return; }
-                    // Щелчок мимо меню закрывает его.
-                    Back();
-                    return;
-                }
-                int i = HitTest(e.Location);
-                if (e.Button == MouseButtons.Left && i >= 0) Activate_(i);
+                base.OnMouseLeave(e);
+                Hover(new Point(-1, -1));
+            }
+
+            void Hover(Point p)
+            {
+                int row = HotRow(), sub = HotSub();
+                hoverAt = p;
+                if (row != HotRow() || sub != HotSub()) Invalidate();
+            }
+
+            // Строки списка подсвечиваются и при открытом меню справа.
+            int HotRow() { return HitTest(hoverAt); }
+            int HotSub()
+            {
+                if (subSel >= 0) for (int j = 0; j < 2; j++) if (SubRect(j).Contains(hoverAt)) return j;
+                return -1;
+            }
+
+            int Target(Point p)
+            {
+                if (subSel >= 0) for (int j = 0; j < 2; j++) if (SubRect(j).Contains(p)) return SubBase + j;
+                int i = HitTest(p);
+                if (i >= 0) return i;
+                // Щель над «Отменой» - ещё меню, а не «мимо».
+                Rectangle list = Rectangle.Union(RowRect(0), RowRect(CancelIdx));
+                return View.Contains(p) && list.Contains(p) ? Dead : Outside;
+            }
+
+            // Как в Steam: пока кнопка удерживается, в меню справа выделения нет, нажатая строка белеет
+            // рядом с прежней. Выбор переходит только при отпускании над той же строкой.
+            protected override void OnMouseDown(MouseEventArgs e)
+            {
+                base.OnMouseDown(e);
+                if (e.Button != MouseButtons.Left || e.Clicks > 1) return;
+                press = Target(e.Location);
+                pressTick = Environment.TickCount;
+                pressTm.Start();
+                Invalidate();
+            }
+
+            protected override void OnMouseUp(MouseEventArgs e)
+            {
+                base.OnMouseUp(e);
+                if (e.Button != MouseButtons.Left || press == NoPress) return;
+                int was = press;
+                CancelPress();
+                if (Target(e.Location) != was || was == Dead) return;
+                // Щелчок мимо меню закрывает окно целиком, открыто меню справа или нет.
+                if (was == Outside) { Close(); return; }
+                if (was >= SubBase) { subSel = was - SubBase; SubAccept(); return; }
+                Activate_(was);
+            }
+
+            void CancelPress()
+            {
+                if (press == NoPress) return;
+                press = NoPress;
+                pressTm.Stop();
+                Invalidate();
+            }
+
+            // Цвет на пути от подсветки под курсором к выделению нажатой строки.
+            Color PressMix(Color from, Color to)
+            {
+                float t = Math.Max(0f, Math.Min(1f, unchecked(Environment.TickCount - pressTick) / (float)PressMs));
+                return Color.FromArgb((int)(from.R + (to.R - from.R) * t), (int)(from.G + (to.G - from.G) * t), (int)(from.B + (to.B - from.B) * t));
             }
 
             protected override void OnMouseWheel(MouseEventArgs e)
             {
                 base.OnMouseWheel(e);
                 if (subSel >= 0) return;
-                int max = names.Count - Shown_;
-                if (max <= 0) { Step(e.Delta > 0 ? -1 : 1); return; }
-                // Колесо двигает сам список, а выделение остаётся под курсором: тогда движение мыши ничего не откатывает.
-                top = Math.Max(0, Math.Min(max, top + (e.Delta > 0 ? -3 : 3)));
-                int i = HitTest(e.Location);
-                if (i >= 0) sel = i;
-                else if (sel < names.Count) sel = Math.Max(top, Math.Min(top + Shown_ - 1, sel));
-                lastMouse = Cursor.Position;
+                if (MaxOff <= 0) { Step(e.Delta > 0 ? -1 : 1); return; }
+                // Колесо двигает сам список, выделение остаётся на своей строке.
+                off = Math.Max(0, Math.Min(MaxOff, off - e.Delta * RowH / 120));
+                hoverAt = e.Location;
                 Invalidate();
             }
 
@@ -75724,8 +76269,9 @@ namespace SCLauncherNS
                 PadLog("key " + keyData + " -> keyboard icons");
                 SetPadLost(false);
                 SetPadKind(0);
-                if (keyData == Keys.Up) { Step(-1); return true; }
-                if (keyData == Keys.Down) { Step(1); return true; }
+                CancelPress();
+                Hover(new Point(-1, -1));
+                if (keyData == Keys.Up || keyData == Keys.Down) { ArrowDown(keyData, (msg.LParam.ToInt64() & 0x40000000L) != 0); return true; }
                 if (keyData == Keys.Enter) { if (subSel >= 0) SubAccept(); else Activate_(sel); return true; }
                 if (keyData == Keys.Right && subSel < 0 && showRem && sel < names.Count) { Activate_(sel); return true; }
                 if (keyData == Keys.Left && subSel >= 0) { Back(); return true; }
@@ -75733,33 +76279,66 @@ namespace SCLauncherNS
                 return base.ProcessCmdKey(ref msg, keyData);
             }
 
+            // Удержание стрелок - с той же скоростью, что и на геймпаде (как в Steam). Системный автоповтор Windows
+            // быстрее (у него своя пауза и частота из настроек клавиатуры), поэтому он пропускается, а шаги отсчитывает свой таймер.
+            System.Windows.Forms.Timer keyTm;
+            readonly Stopwatch keyClock = Stopwatch.StartNew();
+            Keys heldKey;
+            long keyNext;
+
+            [DllImport("user32.dll")]
+            static extern short GetKeyState(int vk);
+
+            void ArrowDown(Keys key, bool autoRepeat)
+            {
+                if (autoRepeat) return;
+                heldKey = key;
+                keyNext = keyClock.ElapsedMilliseconds + HoldDelayMs;
+                if (keyTm == null)
+                {
+                    keyTm = new System.Windows.Forms.Timer();
+                    keyTm.Interval = 10;
+                    keyTm.Tick += delegate (object s, EventArgs e) { KeyTick(); };
+                    Deactivate += delegate (object s, EventArgs e) { keyTm.Stop(); };
+                    FormClosed += delegate (object s, FormClosedEventArgs e) { keyTm.Stop(); keyTm.Dispose(); };
+                }
+                keyTm.Start();
+                Step(key == Keys.Up ? -1 : 1);
+            }
+
+            void KeyTick()
+            {
+                if (GetKeyState((int)heldKey) >= 0) { keyTm.Stop(); return; }   // клавишу отпустили
+                long now = keyClock.ElapsedMilliseconds;
+                if (now < keyNext - 7) return;
+                keyNext += HoldRepeatMs;
+                if (keyNext <= now) keyNext = now + HoldRepeatMs;
+                Step(heldKey == Keys.Up ? -1 : 1);
+            }
+
             protected override void OnPadKindChanged(int kind) { Invalidate(); }
 
             void PadTick()
             {
+                if (SteamMinimized()) { HoldStep(0, tm); armed = false; return; }
                 PadMouseCheck();
                 ushort b = ReadPad();
                 // Кнопка, которой запустили игру, ещё может быть нажата: ждём, пока всё отпустят.
-                if (!armed) { if (b == 0) armed = true; lastBtn = b; return; }
+                if (!armed) { HoldStep(0, tm); if (b == 0) armed = true; lastBtn = b; return; }
                 ushort pressed = (ushort)(b & ~lastBtn);
                 lastBtn = b;
+                if (pressed != 0) { CancelPress(); Hover(new Point(-1, -1)); }
                 int dir = 0;
                 if ((b & 0x0001) != 0) dir = -1; else if ((b & 0x0002) != 0) dir = 1;
-                if (dir != 0)
-                {
-                    if (dir != lastDir) { holdTicks = 0; Step(dir); }
-                    else { holdTicks++; if (holdTicks >= 8 && (holdTicks - 8) % 3 == 0) Step(dir); }
-                }
-                else holdTicks = 0;
-                lastDir = dir;
+                if (HoldStep(dir, tm)) Step(dir);
                 // Вправо - войти в меню справа, влево - выйти, как в Steam. По диагонали не срабатывает.
                 if (dir == 0)
                 {
                     if ((pressed & 0x0008) != 0 && subSel < 0 && showRem && sel < names.Count) Activate_(sel);
                     else if ((pressed & 0x0004) != 0 && subSel >= 0) Back();
                 }
-                if ((pressed & 0x0100) != 0) Step(-Visible_);
-                if ((pressed & 0x0200) != 0) Step(Visible_);
+                if ((pressed & 0x0100) != 0) Step(-page);
+                if ((pressed & 0x0200) != 0) Step(page);
                 if ((pressed & 0x1000) != 0 || (pressed & 0x0010) != 0) { if (subSel >= 0) SubAccept(); else Activate_(sel); return; }
                 if ((pressed & 0x2000) != 0 || (pressed & 0x0020) != 0) Back();
             }
@@ -75774,20 +76353,24 @@ namespace SCLauncherNS
             {
                 Graphics g = e.Graphics;
                 TextFormatFlags tf = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
-                Rectangle first = RowRect(top);
-                // Заголовок, как в Steam, - название выделенной строки.
+                // Заголовок, как в Steam: сначала «Выберите вариант запуска», после перемещения - название строки.
+                if (sel != def0) moved = true;
                 if (sel < names.Count) titleIdx = sel;
-                string head = names.Count > 0 ? names[titleIdx] : ScCard.Title;
-                TextRenderer.DrawText(g, head, titleFont, new Rectangle(P(40), first.Y - P(60), ClientSize.Width - P(80), P(48)), Color.FromArgb(220, 222, 223), tf | TextFormatFlags.HorizontalCenter);
+                string head = moved && names.Count > 0 ? names[titleIdx] : headText;
+                int headY = (Scrolls ? P(124) : ListTop) - P(60);
+                TextRenderer.DrawText(g, head, titleFont, new Rectangle(P(40), headY, ClientSize.Width - P(80), P(48)), Color.FromArgb(220, 222, 223), tf | TextFormatFlags.HorizontalCenter);
+                g.SetClip(View);
+                TextFormatFlags rowTf = tf | TextFormatFlags.PreserveGraphicsClipping;
                 for (int i = 0; i < Count; i++)
                 {
                     Rectangle r = RowRect(i);
-                    if (r.IsEmpty) continue;
                     bool on = i == sel;
-                    using (SolidBrush bg = new SolidBrush(on ? Color.White : Color.FromArgb(35, 38, 46))) g.FillRectangle(bg, r);
-                    Color fg = on ? Color.FromArgb(35, 38, 46) : Color.FromArgb(184, 188, 191);
+                    bool down = !on && i == press;
+                    Color fill = on ? Color.White : down ? PressMix(Color.FromArgb(61, 68, 80), Color.White) : i == HotRow() ? Color.FromArgb(61, 68, 80) : Color.FromArgb(35, 38, 46);
+                    using (SolidBrush bg = new SolidBrush(fill)) g.FillRectangle(bg, r);
+                    Color fg = on ? Color.FromArgb(35, 38, 46) : down ? PressMix(Color.FromArgb(184, 188, 191), Color.FromArgb(35, 38, 46)) : Color.FromArgb(184, 188, 191);
                     string text = i == CancelIdx ? cancelText : names[i];
-                    TextRenderer.DrawText(g, text, rowFont, new Rectangle(r.X + P(20), r.Y, r.Width - P(60), r.Height), fg, tf);
+                    TextRenderer.DrawText(g, text, rowFont, new Rectangle(r.X + P(20), r.Y, r.Width - P(60), r.Height), fg, rowTf);
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     if (i < names.Count)
                     {
@@ -75798,25 +76381,30 @@ namespace SCLauncherNS
                         }
                     }
                 }
-                // Тонкая полоса прокрутки, когда файлы не помещаются.
-                if (names.Count > Shown_)
-                {
-                    int trackH = Shown_ * P(69), x = first.Right + P(8);
-                    using (SolidBrush tb = new SolidBrush(Color.FromArgb(35, 38, 46))) g.FillRectangle(tb, x, first.Y, P(6), trackH);
-                    using (SolidBrush th = new SolidBrush(Color.FromArgb(139, 146, 152))) g.FillRectangle(th, x, first.Y + trackH * top / names.Count, P(6), trackH * Shown_ / names.Count);
-                }
+                g.ResetClip();
                 if (subSel >= 0)
                 {
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                    Rectangle first = SubRect(0), last = SubRect(1);
+                    int shade = P(24);
+                    for (int d = 0; d < shade; d++)
+                    {
+                        float fade = 1f - (float)d / shade;
+                        using (SolidBrush sh = new SolidBrush(Color.FromArgb((int)(62 * fade * fade), 0, 0, 0)))
+                            g.FillRectangle(sh, first.X - d - 1, first.Y, 1, last.Bottom - first.Y);
+                    }
                     for (int j = 0; j < 2; j++)
                     {
                         Rectangle r = SubRect(j);
-                        using (SolidBrush bg = new SolidBrush(j == subSel ? Color.White : Color.FromArgb(35, 38, 46))) g.FillRectangle(bg, r);
-                        TextRenderer.DrawText(g, subText[j], rowFont, new Rectangle(r.X + P(20), r.Y, r.Width - P(30), r.Height), j == subSel ? Color.FromArgb(35, 38, 46) : Color.FromArgb(184, 188, 191), tf);
+                        bool on = press == NoPress && j == subSel, down = press == SubBase + j;
+                        Color fill = on ? Color.White : down ? PressMix(Color.FromArgb(61, 68, 80), Color.White) : j == HotSub() ? Color.FromArgb(61, 68, 80) : Color.FromArgb(35, 38, 46);
+                        using (SolidBrush bg = new SolidBrush(fill)) g.FillRectangle(bg, r);
+                        Color fg = on ? Color.FromArgb(35, 38, 46) : down ? PressMix(Color.FromArgb(184, 188, 191), Color.FromArgb(35, 38, 46)) : Color.FromArgb(184, 188, 191);
+                        TextRenderer.DrawText(g, subText[j], rowFont, new Rectangle(r.X + P(20), r.Y, r.Width - P(30), r.Height), fg, tf);
                     }
                 }
                 // Нижние подсказки справа, точно поверх таких же подсказок Steam.
-                int right = ClientSize.Width - P(42.5f), cy = ClientSize.Height - P(28.5f);
+                int right = ClientSize.Width - P(padKind == 0 && !padLost ? 43f : 42.5f), cy = ClientSize.Height - P(28.5f);
                 // Закрываем размытый след подсказок на снимке экрана цветом самой полосы.
                 if (back != null)
                 {
@@ -75834,6 +76422,60 @@ namespace SCLauncherNS
         {
             System.Windows.Forms.Timer clockTm;
             string clockShown;
+
+            // Big Picture: окно лаунчера делаем дочерним для окна Steam (как меню самого Steam): своей кнопки на панели
+            // задач нет, меню видно в превью Steam, сворачивается и возвращается вместе с ним.
+            IntPtr steamOwner;
+            [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+            static extern IntPtr SetOwner64(IntPtr h, int index, IntPtr value);
+            [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+            static extern int SetOwner32(IntPtr h, int index, int value);
+            [DllImport("user32.dll", EntryPoint = "IsIconic")]
+            static extern bool OwnerIconic(IntPtr h);
+
+            protected override CreateParams CreateParams
+            {
+                get
+                {
+                    CreateParams cp = base.CreateParams;
+                    if (steamOwner != IntPtr.Zero) cp.ExStyle &= ~0x00040000;   // WS_EX_APPWINDOW
+                    return cp;
+                }
+            }
+
+            void AttachToSteam()
+            {
+                try
+                {
+                    steamOwner = BigLook.SteamHandle();
+                    PadLog("steam owner=0x" + steamOwner.ToInt64().ToString("X"));
+                    if (steamOwner == IntPtr.Zero) return;
+                    UpdateStyles();
+                    if (IntPtr.Size == 8) SetOwner64(Handle, -8, steamOwner);   // GWLP_HWNDPARENT
+                    else SetOwner32(Handle, -8, steamOwner.ToInt32());
+                }
+                catch (Exception ex) { PadLog("steam owner: " + ex.Message); }
+            }
+
+            // Steam свёрнут - меню скрыто вместе с ним, и нажатия геймпада принимать нельзя.
+            protected bool SteamMinimized() { return steamOwner != IntPtr.Zero && OwnerIconic(steamOwner); }
+
+            // Перед скрытием меню активным делаем окно Steam: если прятать активное окно, «принадлежащее» чужому
+            // процессу, Windows может свернуть и развернуть Steam.
+            [DllImport("user32.dll", EntryPoint = "SetForegroundWindow")]
+            static extern bool FrontOwner(IntPtr h);
+            // Только если активно само окно лаунчера. AllowSetForegroundWindow: игра или эмулятор после этого
+            // всё равно смогут выйти на передний план.
+            [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")]
+            static extern IntPtr FrontNow();
+            [DllImport("user32.dll", EntryPoint = "AllowSetForegroundWindow")]
+            static extern bool AllowFront(int pid);
+            protected void ActivateSteam()
+            {
+                if (steamOwner == IntPtr.Zero || OwnerIconic(steamOwner) || FrontNow() != Handle) return;
+                AllowFront(-1);   // ASFW_ANY
+                FrontOwner(steamOwner);
+            }
 
             protected override void OnShown(EventArgs e)
             {
@@ -75864,15 +76506,16 @@ namespace SCLauncherNS
                 if (BigLook.Active) Opacity = 254.0 / 255.0;
                 // Big Picture: значки нужного вида видны сразу, до первого нажатия.
                 if (BigLook.Active) SetPadKind(StartPadKind());
+                if (BigLook.Active) AttachToSteam();
                 shownTick = Environment.TickCount; shown = true;
             }
 
             bool shown; int shownTick;
             static int lastPadKind = -1;   // вид ввода в предыдущем окне этого запуска, -1 - окон ещё не было
 
-            // Запустили с клавиатуры или мышью в этом запуске - клавиши, иначе при подключённом геймпаде его значки.
+            // Управляли с клавиатуры в этом запуске - клавиши, иначе при подключённом геймпаде его значки.
             // По времени последнего ввода Windows это определить нельзя: при запуске с геймпада оно тоже свежее.
-            // Нажатие клавиши или движение мыши сразу переключает на клавиатурные подсказки.
+            // Нажатие клавиши сразу переключает на клавиатурные подсказки.
             static int StartPadKind()
             {
                 if (lastPadKind == 0) return 0;
@@ -75883,7 +76526,7 @@ namespace SCLauncherNS
                 return kind;
             }
 
-            // Какой ввод был последним: 0 - клавиатура/мышь, 1 - Xbox / XInput (цветные A / B / X), 2 - PlayStation (Крест / Круг / Квадрат), 3 - DInput (белые A / B / X).
+            // Какой ввод был последним: 0 - клавиатура, 1 - Xbox / XInput (цветные A / B / X), 2 - PlayStation (Крест / Круг / Квадрат), 3 - DInput (белые A / B / X).
             protected int padKind;
             protected int xiMode;
             int prevXiNote, prevSonyNote, prevOtherNote;
@@ -76237,6 +76880,67 @@ namespace SCLauncherNS
                 return (ushort)buttons;
             }
 
+            // Окно закрывается только после отпускания кнопки выхода: иначе Steam, получив фокус, видит ещё нажатую
+            // B / Esc и заодно уходит со страницы игры. Отпустили - ждём ещё около 100 мс и закрываемся.
+            [DllImport("user32.dll")]
+            static extern short GetAsyncKeyState(int vk);
+            System.Windows.Forms.Timer releaseTm;
+            bool released;
+
+            bool ExitHeld()
+            {
+                // A, B, Start, Back на геймпаде; Esc и Enter на клавиатуре.
+                return (ReadPad() & 0x3030) != 0 || GetAsyncKeyState(0x1B) < 0 || GetAsyncKeyState(0x0D) < 0;
+            }
+
+            protected override void OnFormClosing(FormClosingEventArgs e)
+            {
+                if (!released && e.CloseReason == CloseReason.UserClosing && (releaseTm != null || ExitHeld()))
+                {
+                    e.Cancel = true;
+                    if (releaseTm != null) return;
+                    int quiet = 0;
+                    Stopwatch waited = Stopwatch.StartNew();
+                    releaseTm = new System.Windows.Forms.Timer();
+                    releaseTm.Interval = 20;
+                    releaseTm.Tick += delegate (object s, EventArgs ev)
+                    {
+                        quiet = ExitHeld() ? 0 : quiet + 1;
+                        if (quiet < 5 && waited.ElapsedMilliseconds < 3000) return;
+                        released = true;
+                        releaseTm.Stop();
+                        Close();
+                    };
+                    releaseTm.Start();
+                    return;
+                }
+                if (releaseTm != null) releaseTm.Stop();
+                // Любое окно лаунчера (меню, распаковка, сообщение): до того как оно спрячется, активным делаем Steam.
+                if (!e.Cancel) ActivateSteam();
+                base.OnFormClosing(e);
+            }
+
+            // Повтор при удержании направления - как в меню Steam: пауза 400 мс, дальше шаг каждые 50 мс.
+            // Время меряется по часам, а не по тикам: таймер на 50 мс в Windows срабатывает примерно раз в 62 мс.
+            // Пока направление удерживают, окно опрашивает геймпад чаще, после отпускания - как обычно.
+            protected const int HoldDelayMs = 400, HoldRepeatMs = 50;
+            readonly Stopwatch holdClock = Stopwatch.StartNew();
+            int holdDir;
+            long holdNext;
+
+            // true - на этом тике нужно сделать шаг в направлении dir (0 - ничего не удерживают).
+            protected bool HoldStep(int dir, System.Windows.Forms.Timer t)
+            {
+                int interval = dir == 0 ? 50 : 10;
+                if (t.Interval != interval) t.Interval = interval;
+                long now = holdClock.ElapsedMilliseconds;
+                if (dir != holdDir) { holdDir = dir; holdNext = now + HoldDelayMs; return dir != 0; }
+                if (dir == 0 || now < holdNext - 7) return false;   // 7 мс - половина шага таймера
+                holdNext += HoldRepeatMs;
+                if (holdNext <= now) holdNext = now + HoldRepeatMs;   // окно подвисло - пропущенные шаги не догоняем
+                return true;
+            }
+
             // Кнопки всех подключённых геймпадов XInput; левый стик по вертикали сводится к крестовине.
             // Если XInput-геймпада нет, опрашиваются геймпады DirectInput.
             protected ushort ReadPad()
@@ -76438,11 +77142,11 @@ namespace SCLauncherNS
             protected static int KeyWidth(string key)
             {
                 using (System.Drawing.Drawing2D.GraphicsPath gp = KeyPath(key))
-                    return (int)Math.Round(gp.GetBounds().Width) + BigLook.P(25);
+                    return Math.Max(BigLook.P(42), (int)Math.Round(gp.GetBounds().Width) + BigLook.P(27));
             }
 
             // Расстояние между соседними подсказками.
-            protected static int HintGap(int kind) { return BigLook.P(kind == 0 ? 24f : (kind == 2 ? 24.5f : 25f)); }
+            protected static int HintGap(int kind) { return BigLook.P(kind == 0 ? 25f : (kind == 2 ? 24.5f : 25f)); }
 
             // Наибольшая ширина подсказки при любом виде значка: ею закрывается след подсказки Steam на снимке экрана.
             protected static int HintMaxWidth(string key, string text)
@@ -76490,18 +77194,44 @@ namespace SCLauncherNS
             {
                 int kw = KeyWidth(key);
                 int top = cy - BigLook.P(17), face = BigLook.P(31), full = BigLook.P(34), r = Math.Max(2, BigLook.P(3));
-                using (SolidBrush edge = new SolidBrush(Color.FromArgb(127, 127, 127))) FillRound(g, edge, left, top, kw, full, r);
-                using (SolidBrush white = new SolidBrush(Color.White)) FillRound(g, white, left, top, kw, face, r);
-                using (System.Drawing.Drawing2D.GraphicsPath gp = KeyPath(key))
-                using (System.Drawing.Drawing2D.GraphicsPath cap = KeyPath("E"))
-                using (System.Drawing.Drawing2D.Matrix mx = new System.Drawing.Drawing2D.Matrix())
-                using (SolidBrush fg = new SolidBrush(Color.FromArgb(35, 38, 46)))
+                // Как у Steam: белая клавиша на всю высоту, серая кромка внизу уже неё на 2 px с каждой стороны.
+                System.Drawing.Drawing2D.PixelOffsetMode offset = g.PixelOffsetMode;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;   // края клавиши точно по пикселям
+                using (SolidBrush white = new SolidBrush(Color.White)) FillRound(g, white, left, top, kw, full, r);
+                using (SolidBrush edge = new SolidBrush(Color.FromArgb(127, 127, 127))) g.FillRectangle(edge, left + BigLook.P(2), top + face, kw - 2 * BigLook.P(2), full - face);
+                // F1 - по точкам со снимка Steam: у его единицы есть подставка, у Segoe UI её нет.
+                if (key == "F1")
                 {
-                    RectangleF b = gp.GetBounds(), c = cap.GetBounds();
-                    mx.Translate(left + (kw - b.Width) / 2f - b.X, top + face / 2f - (c.Y + c.Height / 2f));
-                    gp.Transform(mx);
-                    g.FillPath(fg, gp);
+                    float[] f = { 12.7f,10, 20.2f,10, 20.2f,12.2f, 15.5f,12.2f, 15.5f,15.75f, 19.5f,15.75f, 19.5f,18, 15.5f,18, 15.5f,22, 12.7f,22 };
+                    float[] one = { 25.35f,10, 28.1f,10, 28.1f,19.2f, 30.2f,19.2f, 30.2f,22, 22.45f,22, 22.45f,19.2f, 25.35f,19.2f, 25.35f,12.3f, 22.2f,13.6f, 22.2f,12.2f };
+                    using (SolidBrush fg = new SolidBrush(Color.FromArgb(35, 38, 46)))
+                        foreach (float[] shape in new float[][] { f, one })
+                        {
+                            PointF[] pts = new PointF[shape.Length / 2];
+                            for (int i = 0; i < pts.Length; i++)
+                                pts[i] = new PointF(left + shape[2 * i] * BigLook.K, top + shape[2 * i + 1] * BigLook.K);
+                            g.FillPolygon(fg, pts);
+                        }
                 }
+                else
+                {
+                    using (System.Drawing.Drawing2D.GraphicsPath gp = KeyPath(key))
+                    using (System.Drawing.Drawing2D.GraphicsPath cap = KeyPath("E"))
+                    using (System.Drawing.Drawing2D.Matrix mx = new System.Drawing.Drawing2D.Matrix())
+                    using (SolidBrush fg = new SolidBrush(Color.FromArgb(35, 38, 46)))
+                    {
+                        RectangleF b = gp.GetBounds(), c = cap.GetBounds();
+                        // У Steam эти надписи шире, чем у Segoe UI: растягиваем по замерам со снимка.
+                        float sx = key == "Enter" ? 1.054f : (key == "Esc" ? 1.095f : 1f);
+                        float dx = key == "Enter" ? 0.6f * BigLook.K : 0f;
+                        mx.Translate(left + kw / 2f + dx, top + face / 2f + 0.45f * BigLook.K - (c.Y + c.Height / 2f));
+                        mx.Scale(sx, 1f);
+                        mx.Translate(-(b.X + b.Width / 2f), 0f);
+                        gp.Transform(mx);
+                        g.FillPath(fg, gp);
+                    }
+                }
+                g.PixelOffsetMode = offset;
             }
 
             // Значки кнопок берутся из установленного Steam (controller_base\images\api); кадр обрезан по непрозрачным точкам.
@@ -76635,7 +77365,7 @@ namespace SCLauncherNS
             // Big Picture: «(B) НАЗАД» точно поверх такой же подсказки Steam. Возвращает область для щелчка мышью.
             protected static Rectangle DrawBackHint(Graphics g, Size size, Bitmap back, int kind, int menuKind, string text)
             {
-                int right = size.Width - BigLook.P(42.5f), cy = size.Height - BigLook.P(28.5f), tw;
+                int right = size.Width - BigLook.P(kind == 0 ? 43f : 42.5f), cy = size.Height - BigLook.P(28.5f), tw;
                 using (System.Drawing.Drawing2D.GraphicsPath gp = HintPath(text)) tw = (int)Math.Ceiling(gp.GetBounds().Width);
                 Rectangle area = Rectangle.FromLTRB(right - tw - BigLook.P(72), cy - BigLook.P(24), size.Width - BigLook.P(20), cy + BigLook.P(24));
                 // Закрываем размытый след подсказки на снимке экрана цветом самой полосы.
@@ -76694,6 +77424,8 @@ namespace SCLauncherNS
             protected void SetPadKind(int k)
             {
                 lastPadKind = k;
+                // Big Picture: как в Steam, с геймпада курсора мыши нет; клавиатура возвращает его, мышь - в PadMouseCheck.
+                HideCursor(k != 0 && BigLook.Active);
                 if (k == padKind) return;
                 padKind = k;
                 try { OnPadKindChanged(k); } catch { }
@@ -76702,12 +77434,27 @@ namespace SCLauncherNS
 
             protected virtual void OnPadKindChanged(int k) { }
 
-            // Мышь сдвинули - возвращаем вид для клавиатуры и мыши.
+            // Cursor.Hide / Show считают вызовы, поэтому вызываем их только при смене состояния.
+            static bool cursorHidden;
+            static void HideCursor(bool hide)
+            {
+                if (hide == cursorHidden) return;
+                cursorHidden = hide;
+                if (hide) Cursor.Hide(); else Cursor.Show();
+            }
+
+            protected override void OnFormClosed(FormClosedEventArgs e)
+            {
+                HideCursor(false);
+                base.OnFormClosed(e);
+            }
+
+            // Мышь сдвинули - как в Steam, только показываем курсор: значки геймпада меняются на клавиши лишь с клавиатуры.
             protected void PadMouseCheck()
             {
                 Point cp0 = Cursor.Position;
                 if (!curInit) { curInit = true; lastCurPos = cp0; }
-                else if (Math.Abs(cp0.X - lastCurPos.X) + Math.Abs(cp0.Y - lastCurPos.Y) >= 4) { if (padKind != 0) PadLog("mouse " + lastCurPos + " -> " + cp0 + " -> keyboard icons"); lastCurPos = cp0; SetPadLost(false); SetPadKind(0); }
+                else if (Math.Abs(cp0.X - lastCurPos.X) + Math.Abs(cp0.Y - lastCurPos.Y) >= 4) { lastCurPos = cp0; HideCursor(false); }
             }
 
             // Новое нажатие на геймпаде (значение изменилось и не ноль) - показываем значки именно этого геймпада.
@@ -76723,7 +77470,7 @@ namespace SCLauncherNS
             {
                 int gk = padKind == 0 ? 1 : padKind;   // без геймпада показываем значки Xbox, как в нижней панели Steam
                 int d = ScUi.S(22);
-                text = text.ToUpper();
+                text = Program.Up(text);
                 TextFormatFlags tf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
                 Size ts = TextRenderer.MeasureText(e.Graphics, text, b.Font, new Size(ScUi.S(300), ScUi.S(30)), tf);
                 int x0 = (b.Width - (d + ScUi.S(8) + ts.Width)) / 2;
@@ -76932,13 +77679,23 @@ namespace SCLauncherNS
             {
                 TextFormatFlags one = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
                 TextFormatFlags mid = one | TextFormatFlags.HorizontalCenter;
-                BigLook.Text(g, headStr, 23f, Color.FromArgb(139, 146, 152), Row(-150, 36), mid);
-                BigLook.Text(g, ScCard.Title, 40f, Color.White, Row(-105, 60), mid);
+                // Вместо названия - логотип игры из библиотеки Steam; надпись «Распаковка» - под полосой загрузки. Нет логотипа - название.
+                Bitmap logo = ScCard.Logo;
+                if (logo == null)
+                {
+                    BigLook.Text(g, ScCard.Title, 40f, Color.White, Row(-105, 60), mid);
+                }
+                else
+                {
+                    int top = ClientSize.Height / 2 - BigLook.P(35) - logo.Height;
+                    g.DrawImage(logo, (ClientSize.Width - logo.Width) / 2, top, logo.Width, logo.Height);
+                }
                 Rectangle a = StatusArea;
                 int sw = pct >= 0 ? BigLook.P(260) : 0;
-                BigLook.Text(g, fileName, 23f, Color.FromArgb(184, 188, 191), new Rectangle(a.X, a.Y, a.Width - sw, BigLook.P(36)), one);
-                if (pct >= 0) BigLook.Text(g, status, 23f, Color.White, new Rectangle(a.Right - sw, a.Y, sw, BigLook.P(36)), one | TextFormatFlags.Right);
+                BigLook.Title(g, fileName, 23f, new Rectangle(a.X, a.Y, a.Width - sw, BigLook.P(36)), one);
+                if (pct >= 0) BigLook.Title(g, status, 23f, new Rectangle(a.Right - sw, a.Y, sw, BigLook.P(36)), one | TextFormatFlags.Right);
                 PaintBar(g, new Rectangle(a.X, a.Y + BigLook.P(50), a.Width, BigLook.P(10)), BigLook.P(14));
+                BigLook.Title(g, headStr, 34f, Row(90, 50), mid);
                 backArea = DrawBackHint(g, ClientSize, back, padKind, padLost ? 4 : padKind, backStr);
             }
 
@@ -76982,7 +77739,7 @@ namespace SCLauncherNS
 
             void ExtractPadTick()
             {
-                if (WindowState == FormWindowState.Minimized) { armed = false; return; }
+                if (WindowState == FormWindowState.Minimized || SteamMinimized()) { armed = false; return; }
                 PadMouseCheck();
                 ushort b = ReadPad();
                 // Кнопка, которой запустили игру (A в Steam), ещё может быть нажата: ждём, пока всё отпустят.
@@ -76995,12 +77752,12 @@ namespace SCLauncherNS
             public ExtractForm(string archiveName, string lang)
             {
                 int li = 1;
-                switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; }
-                string[] sub = new string[] { "\u0417\u0430\u043f\u0443\u0441\u043a \u0438\u0433\u0440\u044b", "Launching game", "\u542f\u52a8\u6e38\u620f", "Iniciando juego", "Iniciando jogo", "Spiel wird gestartet" };
-                string[] head = new string[] { "\u0420\u0410\u0421\u041f\u0410\u041a\u041e\u0412\u041a\u0410", "UNPACKING", "\u6b63\u5728\u89e3\u538b", "EXTRAYENDO", "EXTRAINDO", "ENTPACKEN" };
-                string[] cancel = new string[] { "\u041e\u0442\u043c\u0435\u043d\u0430", "Cancel", "\u53d6\u6d88", "Cancelar", "Cancelar", "Abbrechen" };
+                switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; case "fr": li = 6; break; case "it": li = 7; break; case "pl": li = 8; break; case "tr": li = 9; break; case "uk": li = 10; break; case "ja": li = 11; break; case "ko": li = 12; break; }
+                string[] sub = new string[] { "\u0417\u0430\u043f\u0443\u0441\u043a \u0438\u0433\u0440\u044b", "Launching game", "\u542f\u52a8\u6e38\u620f", "Iniciando juego", "Iniciando jogo", "Spiel wird gestartet", "Lancement du jeu", "Avvio del gioco", "Uruchamianie gry", "Oyun başlatılıyor", "Запуск гри", "ゲームを起動中", "게임 실행 중" };
+                string[] head = new string[] { "Распаковка", "Unpacking", "正在解压", "Extrayendo", "Extraindo", "Entpacken", "Extraction", "Estrazione", "Rozpakowywanie", "Ayıklanıyor", "Розпакування", "展開中", "압축 푸는 중" };
+                string[] cancel = new string[] { "\u041e\u0442\u043c\u0435\u043d\u0430", "Cancel", "\u53d6\u6d88", "Cancelar", "Cancelar", "Abbrechen", "Annuler", "Annulla", "Anuluj", "İptal", "Скасувати", "キャンセル", "취소" };
                 subStr = sub[li]; headStr = head[li]; fileName = archiveName;
-                backStr = new string[] { "\u041d\u0410\u0417\u0410\u0414", "BACK", "\u8fd4\u56de", "ATR\u00c1S", "VOLTAR", "ZUR\u00dcCK" }[li];
+                backStr = new string[] { "\u041d\u0410\u0417\u0410\u0414", "BACK", "\u8fd4\u56de", "ATR\u00c1S", "VOLTAR", "ZUR\u00dcCK", "RETOUR", "INDIETRO", "WSTECZ", "GERİ", "НАЗАД", "戻る", "뒤로" }[li];
 
                 Text = ScCard.Title;
                 FormBorderStyle = FormBorderStyle.None;
@@ -77046,7 +77803,7 @@ namespace SCLauncherNS
                 FormClosing += delegate (object s, FormClosingEventArgs ev)
                 {
                     if (ev.CloseReason == CloseReason.UserClosing && !ExtractUi.Finished) Program.StopRequested = true;
-                    if (big && Program.StopRequested && !ExtractUi.Finished) { Hide(); BigSound.Play(BigSound.Back, true); }
+                    if (big && Program.StopRequested) { Hide(); BigSound.Play(BigSound.Back, true); }
                 };
                 Shown += delegate (object s, EventArgs ev) { try { Activate(); } catch { } };
 
@@ -77592,6 +78349,7 @@ namespace SCLauncherNS
                 if (found == null) return;
                 name = Get(found, "AppName").Trim();
                 LoadCover(Get(found, "appid"), foundUser);
+                LoadLogo(Get(found, "appid"), foundUser);
                 LoadIcon(found, foundUser);
             }
 
@@ -77608,6 +78366,30 @@ namespace SCLauncherNS
                     if (!File.Exists(f)) continue;
                     try { using (Image im = Image.FromStream(new MemoryStream(File.ReadAllBytes(f)))) cover = new Bitmap(im, ScUi.S(148), ScUi.S(222)); return; }
                     catch (Exception ex) { Log("card cover: " + ex.Message); }
+                }
+            }
+
+            // Логотип из библиотеки Steam (grid\<appid>_logo), вписанный в 500 x 180 точек Big Picture.
+            static Bitmap logo;
+            public static Bitmap Logo { get { Load(); return logo; } }
+            static void LoadLogo(string appid, string user)
+            {
+                long id;
+                if (user == null || !long.TryParse(appid, out id)) return;
+                foreach (string ext in new string[] { ".png", ".jpg", ".jpeg" })
+                {
+                    string f = Path.Combine(user, "config\\grid\\" + unchecked((uint)id) + "_logo" + ext);
+                    if (!File.Exists(f)) continue;
+                    try
+                    {
+                        using (Image im = Image.FromStream(new MemoryStream(File.ReadAllBytes(f))))
+                        {
+                            float z = Math.Min((float)BigLook.P(500) / im.Width, (float)BigLook.P(180) / im.Height);
+                            logo = new Bitmap(im, Math.Max(1, (int)(im.Width * z)), Math.Max(1, (int)(im.Height * z)));
+                        }
+                        return;
+                    }
+                    catch (Exception ex) { Log("card logo: " + ex.Message); }
                 }
             }
 
@@ -77946,8 +78728,6 @@ namespace SCLauncherNS
             System.Windows.Forms.Timer tm;
             bool armed;
             ushort lastBtn;
-            int lastDir;
-            int holdTicks;
             bool remember;
             bool remHover;
             Label lblHint;
@@ -78094,26 +78874,16 @@ namespace SCLauncherNS
             void PadTick()
             {
                 // Мышь сдвинули - возвращаем подсказки для клавиатуры и мыши.
-                if (WindowState == FormWindowState.Minimized) { armed = false; return; }
+                if (WindowState == FormWindowState.Minimized || SteamMinimized()) { HoldStep(0, tm); armed = false; return; }
                 PadMouseCheck();
                 ushort b = ReadPad();
                 if (b != padLastLogged) { padLastLogged = b; PadLog("PadTick b=0x" + b.ToString("X4") + " armed=" + armed + " xiMode=" + xiMode + " rawDevs=" + RawPadCount); }
                 // Кнопка, которой запустили игру (A в Steam), ещё может быть нажата: ждём, пока всё отпустят.
-                if (!armed) { if (b == 0) armed = true; lastBtn = b; return; }
+                if (!armed) { HoldStep(0, tm); if (b == 0) armed = true; lastBtn = b; return; }
                 ushort pressed = (ushort)(b & ~lastBtn);
                 int dir = 0;
                 if ((b & 0x0001) != 0) dir = -1; else if ((b & 0x0002) != 0) dir = 1;
-                if (dir != 0)
-                {
-                    if (dir != lastDir) { holdTicks = 0; StepSel(dir); }
-                    else
-                    {
-                        holdTicks++;
-                        if (holdTicks >= 8 && (holdTicks - 8) % 3 == 0) StepSel(dir);
-                    }
-                }
-                else holdTicks = 0;
-                lastDir = dir;
+                if (HoldStep(dir, tm)) StepSel(dir);
                 if ((pressed & 0x0100) != 0) StepSel(-4);
                 if ((pressed & 0x0200) != 0) StepSel(4);
                 if ((pressed & 0x4000) != 0 && pnlRem != null && pnlRem.Visible) Remember = !remember; // X - «Запомнить выбор»
@@ -78125,14 +78895,14 @@ namespace SCLauncherNS
             public PickForm(string archiveName, List<RomPicker.Item> items, int defIndex, string lang, bool showRem, bool preRem)
             {
                 int li = 1;
-                switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; }
-                string[] title = new string[] { "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u0430\u0439\u043b \u0434\u043b\u044f \u0437\u0430\u043f\u0443\u0441\u043a\u0430", "Choose a file to start", "\u9009\u62e9\u8981\u542f\u52a8\u7684\u6587\u4ef6", "Elige el archivo que iniciar", "Escolha o arquivo para iniciar", "Datei zum Starten w\u00e4hlen" };
-                string[] hint = new string[] { "\u2191 \u2193 \u2014 \u0432\u044b\u0431\u043e\u0440   Enter / A \u2014 \u0437\u0430\u043f\u0443\u0441\u043a   Esc / B \u2014 \u043e\u0442\u043c\u0435\u043d\u0430", "\u2191 \u2193 \u2014 choose   Enter / A \u2014 start   Esc / B \u2014 cancel", "\u2191 \u2193 \u2014 \u9009\u62e9   Enter / A \u2014 \u542f\u52a8   Esc / B \u2014 \u53d6\u6d88", "\u2191 \u2193 \u2014 elegir   Enter / A \u2014 iniciar   Esc / B \u2014 cancelar", "\u2191 \u2193 \u2014 escolher   Enter / A \u2014 iniciar   Esc / B \u2014 cancelar", "\u2191 \u2193 \u2014 w\u00e4hlen   Enter / A \u2014 starten   Esc / B \u2014 abbrechen" };
-                string[] okText = new string[] { "\u0418\u0433\u0440\u0430\u0442\u044c", "Play", "\u5f00\u59cb\u6e38\u620f", "Jugar", "Jogar", "Spielen" };
-                string[] resetText = new string[] { "\u0427\u0442\u043e\u0431\u044b \u0438\u0437\u043c\u0435\u043d\u0438\u0442\u044c \u0437\u0430\u043f\u043e\u043c\u043d\u0435\u043d\u043d\u044b\u0439 \u0432\u044b\u0431\u043e\u0440, \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0435 \u0438\u0433\u0440\u0443 \u0441 \u0437\u0430\u0436\u0430\u0442\u044b\u043c Shift \u0438\u043b\u0438 RB \u043d\u0430 \u0433\u0435\u0439\u043c\u043f\u0430\u0434\u0435.", "To change a remembered choice, start the game while holding Shift or RB on the gamepad.", "\u8981\u66f4\u6539\u5df2\u8bb0\u4f4f\u7684\u9009\u62e9\uff0c\u8bf7\u6309\u4f4f Shift \u6216\u624b\u67c4 RB \u542f\u52a8\u6e38\u620f\u3002", "Para cambiar la elecci\u00f3n, inicia el juego manteniendo Shift o RB.", "Para mudar a escolha, inicie o jogo segurando Shift ou RB.", "Um die Auswahl zu \u00e4ndern, beim Start Shift oder RB gedr\u00fcckt halten." };
-                string[] remText = new string[] { "\u0412\u0441\u0435\u0433\u0434\u0430 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u044c \u044d\u0442\u043e\u0442 \u0432\u0430\u0440\u0438\u0430\u043d\u0442", "Always use this option", "\u59cb\u7ec8\u4f7f\u7528\u6b64\u9009\u9879", "Usar siempre esta opci\u00f3n", "Sempre usar esta op\u00e7\u00e3o", "Diese Option immer verwenden" };
-                string[] remHint = new string[] { "   Space / X \u2014 \u0437\u0430\u043f\u043e\u043c\u043d\u0438\u0442\u044c", "   Space / X \u2014 remember", "   Space / X \u2014 \u8bb0\u4f4f", "   Space / X \u2014 recordar", "   Space / X \u2014 lembrar", "   Space / X \u2014 merken" };
-                string[] cancelText = new string[] { "\u041e\u0442\u043c\u0435\u043d\u0430", "Cancel", "\u53d6\u6d88", "Cancelar", "Cancelar", "Abbrechen" };
+                switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; case "fr": li = 6; break; case "it": li = 7; break; case "pl": li = 8; break; case "tr": li = 9; break; case "uk": li = 10; break; case "ja": li = 11; break; case "ko": li = 12; break; }
+                string[] title = new string[] { "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u0430\u0439\u043b \u0434\u043b\u044f \u0437\u0430\u043f\u0443\u0441\u043a\u0430", "Choose a file to start", "\u9009\u62e9\u8981\u542f\u52a8\u7684\u6587\u4ef6", "Elige el archivo que iniciar", "Escolha o arquivo para iniciar", "Datei zum Starten w\u00e4hlen", "Choisissez le fichier à lancer", "Scegli il file da avviare", "Wybierz plik do uruchomienia", "Başlatılacak dosyayı seçin", "Виберіть файл для запуску", "起動するファイルを選択", "실행할 파일 선택" };
+                string[] hint = new string[] { "\u2191 \u2193 \u2014 \u0432\u044b\u0431\u043e\u0440   Enter / A \u2014 \u0437\u0430\u043f\u0443\u0441\u043a   Esc / B \u2014 \u043e\u0442\u043c\u0435\u043d\u0430", "\u2191 \u2193 \u2014 choose   Enter / A \u2014 start   Esc / B \u2014 cancel", "\u2191 \u2193 \u2014 \u9009\u62e9   Enter / A \u2014 \u542f\u52a8   Esc / B \u2014 \u53d6\u6d88", "\u2191 \u2193 \u2014 elegir   Enter / A \u2014 iniciar   Esc / B \u2014 cancelar", "\u2191 \u2193 \u2014 escolher   Enter / A \u2014 iniciar   Esc / B \u2014 cancelar", "\u2191 \u2193 \u2014 w\u00e4hlen   Enter / A \u2014 starten   Esc / B \u2014 abbrechen", "↑ ↓ — choisir   Enter / A — lancer   Esc / B — annuler", "↑ ↓ — scegli   Enter / A — avvia   Esc / B — annulla", "↑ ↓ — wybór   Enter / A — start   Esc / B — anuluj", "↑ ↓ — seçim   Enter / A — başlat   Esc / B — iptal", "↑ ↓ — вибір   Enter / A — запуск   Esc / B — скасувати", "↑ ↓ — 選択   Enter / A — 起動   Esc / B — キャンセル", "↑ ↓ — 선택   Enter / A — 시작   Esc / B — 취소" };
+                string[] okText = new string[] { "\u0418\u0433\u0440\u0430\u0442\u044c", "Play", "\u5f00\u59cb\u6e38\u620f", "Jugar", "Jogar", "Spielen", "Jouer", "Gioca", "Graj", "Oyna", "Грати", "プレイ", "플레이" };
+                string[] resetText = new string[] { "\u0427\u0442\u043e\u0431\u044b \u0438\u0437\u043c\u0435\u043d\u0438\u0442\u044c \u0437\u0430\u043f\u043e\u043c\u043d\u0435\u043d\u043d\u044b\u0439 \u0432\u044b\u0431\u043e\u0440, \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0435 \u0438\u0433\u0440\u0443 \u0441 \u0437\u0430\u0436\u0430\u0442\u044b\u043c Shift \u0438\u043b\u0438 RB \u043d\u0430 \u0433\u0435\u0439\u043c\u043f\u0430\u0434\u0435.", "To change a remembered choice, start the game while holding Shift or RB on the gamepad.", "\u8981\u66f4\u6539\u5df2\u8bb0\u4f4f\u7684\u9009\u62e9\uff0c\u8bf7\u6309\u4f4f Shift \u6216\u624b\u67c4 RB \u542f\u52a8\u6e38\u620f\u3002", "Para cambiar la elecci\u00f3n, inicia el juego manteniendo Shift o RB.", "Para mudar a escolha, inicie o jogo segurando Shift ou RB.", "Um die Auswahl zu \u00e4ndern, beim Start Shift oder RB gedr\u00fcckt halten.", "Pour changer de choix, lancez le jeu en maintenant Shift ou RB.", "Per cambiare scelta, avvia il gioco tenendo premuto Shift o RB.", "Aby zmienić wybór, uruchom grę, trzymając Shift lub RB.", "Seçimi değiştirmek için oyunu Shift veya RB basılıyken başlatın.", "Щоб змінити вибір, запустіть гру, утримуючи Shift або RB.", "選択を変えるには、Shift か RB を押しながら起動してください。", "선택을 바꾸려면 Shift 또는 RB를 누른 채 실행하세요." };
+                string[] remText = new string[] { "\u0412\u0441\u0435\u0433\u0434\u0430 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u044c \u044d\u0442\u043e\u0442 \u0432\u0430\u0440\u0438\u0430\u043d\u0442", "Always use this option", "\u59cb\u7ec8\u4f7f\u7528\u6b64\u9009\u9879", "Usar siempre esta opci\u00f3n", "Sempre usar esta op\u00e7\u00e3o", "Diese Option immer verwenden", "Toujours utiliser cette option", "Usa sempre quest'opzione", "Zawsze używaj tej opcji", "Her zaman bunu kullan", "Завжди цей варіант", "常にこのオプションを使う", "항상 이 옵션 사용" };
+                string[] remHint = new string[] { "   Space / X \u2014 \u0437\u0430\u043f\u043e\u043c\u043d\u0438\u0442\u044c", "   Space / X \u2014 remember", "   Space / X \u2014 \u8bb0\u4f4f", "   Space / X \u2014 recordar", "   Space / X \u2014 lembrar", "   Space / X \u2014 merken", "   Space / X — mémoriser", "   Space / X — ricorda", "   Space / X — zapamiętaj", "   Space / X — hatırla", "   Space / X — запам’ятати", "   Space / X — 記憶", "   Space / X — 기억" };
+                string[] cancelText = new string[] { "\u041e\u0442\u043c\u0435\u043d\u0430", "Cancel", "\u53d6\u6d88", "Cancelar", "Cancelar", "Abbrechen", "Annuler", "Annulla", "Anuluj", "İptal", "Скасувати", "キャンセル", "취소" };
 
                 Text = ScCard.Title;
                 FormBorderStyle = FormBorderStyle.None;
@@ -78198,7 +78968,7 @@ namespace SCLauncherNS
                 Controls.Add(pnlTitle);
 
                 Label lblHead = new Label();
-                lblHead.Text = title[li].ToUpper();
+                lblHead.Text = Program.Up(title[li]);
                 lblHead.Font = new Font(famBold, ScUi.P(9.5f), FontStyle.Bold);
                 lblHead.ForeColor = Color.FromArgb(220, 222, 223);
                 lblHead.BackColor = Color.Transparent;
@@ -78328,7 +79098,7 @@ namespace SCLauncherNS
                         return;
                     }
                     DrawPadGlyph(e.Graphics, padKind, 2, ScUi.S(30), ScUi.S(3), ScUi.S(22));
-                    TextRenderer.DrawText(e.Graphics, remText[li].ToUpper(), remFont, new Rectangle(ScUi.S(60), 0, ScUi.S(360), ScUi.S(28)), Color.White,
+                    TextRenderer.DrawText(e.Graphics, Program.Up(remText[li]), remFont, new Rectangle(ScUi.S(60), 0, ScUi.S(360), ScUi.S(28)), Color.White,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 };
                 pnlRem.MouseEnter += delegate (object s, EventArgs e) { remHover = true; pnlRem.Invalidate(); };
@@ -78458,6 +79228,7 @@ namespace SCLauncherNS
             // A / Крест, B / Круг, Start или Back закрывают сообщение.
             void MsgPadTick()
             {
+                if (SteamMinimized()) { armed = false; return; }
                 PadMouseCheck();
                 ushort b = ReadPad();
                 // Кнопка, которой запустили игру, ещё может быть нажата: ждём, пока всё отпустят.
@@ -78538,7 +79309,7 @@ namespace SCLauncherNS
                 DoubleBuffered = true;
                 Font = LaunchLook.Px(13f, FontStyle.Regular);
                 ScCard.SetWindowIcon(this);
-                subStr = sub; headStr = head.ToUpper(); msg = text;
+                subStr = sub; headStr = Program.Up(head); msg = text;
 
                 Size ts = TextRenderer.MeasureText(text, Font, new Size(ScUi.S(376), ScUi.S(2000)), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
                 textH = Math.Max(ScUi.S(31), Math.Min(ScUi.S(260), ts.Height + ScUi.S(4)));
@@ -78589,8 +79360,49 @@ namespace SCLauncherNS
             }
         }
 
-        // Язык интерфейса берётся из config.ini программы (строка language=), он лежит на уровень выше папки launcher.
-        // Если файла или строки нет - остаётся язык из параметров ярлыка (--lang) или английский.
+        // Язык лаунчера - язык клиента Steam (реестр, значение Language: russian, english, schinese и т.д.).
+        // Неподдерживаемый язык Steam - английский. Если Steam не найден, берётся язык из config.ini программы,
+        // а без него - из параметров ярлыка (--lang).
+        // Прописные буквы: в турецком "i" превращается в "İ", а не в "I".
+        public static bool TurkishUi;
+        public static string Up(string text)
+        {
+            return TurkishUi ? text.ToUpper(new System.Globalization.CultureInfo("tr-TR")) : text.ToUpper();
+        }
+
+        static string UiLang(string baseDir, string fallback)
+        {
+            try
+            {
+                string s = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "Language", null) as string;
+                if (!string.IsNullOrEmpty(s))
+                {
+                    switch (s.Trim().ToLowerInvariant())
+                    {
+                        case "russian": return "ru";
+                        case "schinese":
+                        case "tchinese": return "zh";
+                        case "spanish":
+                        case "latam": return "es";
+                        case "portuguese":
+                        case "brazilian": return "pt";
+                        case "german": return "de";
+                        case "french": return "fr";
+                        case "italian": return "it";
+                        case "polish": return "pl";
+                        case "turkish": return "tr";
+                        case "ukrainian": return "uk";
+                        case "japanese": return "ja";
+                        case "koreana": return "ko";
+                        default: return "en";
+                    }
+                }
+            }
+            catch { }
+            return ConfigLang(baseDir, fallback);
+        }
+
+        // Запасной источник: строка language= в config.ini программы (на уровень выше папки launcher).
         static string ConfigLang(string baseDir, string fallback)
         {
             try
@@ -79114,7 +79926,7 @@ namespace SCLauncherNS
         static string RomMsg(string lang, int err, string detail)
         {
             int li = 1;
-            switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; }
+            switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; case "fr": li = 6; break; case "it": li = 7; break; case "pl": li = 8; break; case "tr": li = 9; break; case "uk": li = 10; break; case "ja": li = 11; break; case "ko": li = 12; break; }
             string[] t;
             switch (err)
             {
@@ -79125,7 +79937,7 @@ namespace SCLauncherNS
                         "\u78c1\u76d8\u7a7a\u95f4\u4e0d\u8db3\uff0c\u65e0\u6cd5\u5c06\u538b\u7f29\u5305\u89e3\u538b\u5230\u4e34\u65f6\u6587\u4ef6\u5939\uff08\u9700\u8981\u7ea6 {0} MB\uff0c\u53ef\u7528 {1} MB\uff09\u3002",
                         "No hay espacio suficiente en disco para extraer el archivo en una carpeta temporal (se necesitan unos {0} MB, libres {1} MB).",
                         "N\u00e3o h\u00e1 espa\u00e7o em disco suficiente para extrair o arquivo em uma pasta tempor\u00e1ria (necess\u00e1rio cerca de {0} MB, livres {1} MB).",
-                        "Nicht gen\u00fcgend Speicherplatz, um das Archiv in einen tempor\u00e4ren Ordner zu entpacken (ca. {0} MB n\u00f6tig, {1} MB frei)." };
+                        "Nicht gen\u00fcgend Speicherplatz, um das Archiv in einen tempor\u00e4ren Ordner zu entpacken (ca. {0} MB n\u00f6tig, {1} MB frei).", "Espace disque insuffisant pour extraire l'archive dans un dossier temporaire (environ {0} Mo requis, {1} Mo libres).", "Spazio su disco insufficiente per estrarre l'archivio in una cartella temporanea (servono circa {0} MB, liberi {1} MB).", "Za mało miejsca na dysku, aby rozpakować archiwum do folderu tymczasowego (potrzeba około {0} MB, wolne {1} MB).", "Arşivi geçici klasöre ayıklamak için yeterli disk alanı yok (yaklaşık {0} MB gerekli, {1} MB boş).", "Недостатньо місця на диску, щоб розпакувати архів у тимчасову теку (потрібно близько {0} МБ, вільно {1} МБ).", "アーカイブを一時フォルダーに展開するための空き容量が足りません（約 {0} MB 必要、空き {1} MB）。", "압축 파일을 임시 폴더에 풀 디스크 공간이 부족합니다(약 {0}MB 필요, 여유 {1}MB)." };
                     string[] pr = detail.Split('|');
                     return string.Format(t[li], pr.Length > 0 ? pr[0] : "?", pr.Length > 1 ? pr[1] : "?");
                 case 3:
@@ -79135,7 +79947,7 @@ namespace SCLauncherNS
                         "\u89e3\u538b\u6b64\u538b\u7f29\u5305\u9700\u8981 7-Zip\uff0c\u4f46\u672a\u627e\u5230\u3002",
                         "Se necesita 7-Zip para extraer este archivo, pero no se encontr\u00f3.",
                         "O 7-Zip \u00e9 necess\u00e1rio para extrair este arquivo, mas n\u00e3o foi encontrado.",
-                        "Zum Entpacken dieses Archivs wird 7-Zip ben\u00f6tigt, es wurde aber nicht gefunden." };
+                        "Zum Entpacken dieses Archivs wird 7-Zip ben\u00f6tigt, es wurde aber nicht gefunden.", "7-Zip est nécessaire pour extraire cette archive, mais il est introuvable.", "Per estrarre questo archivio serve 7-Zip, ma non è stato trovato.", "Do rozpakowania tego archiwum potrzebny jest 7-Zip, ale go nie znaleziono.", "Bu arşivi ayıklamak için 7-Zip gerekli, ancak bulunamadı.", "Для розпакування цього архіву потрібен 7-Zip, але його не знайдено.", "このアーカイブの展開には 7-Zip が必要ですが、見つかりません。", "이 압축 파일을 풀려면 7-Zip이 필요하지만 찾을 수 없습니다." };
                     return t[li];
                 case 4:
                     t = new string[] {
@@ -79144,7 +79956,7 @@ namespace SCLauncherNS
                         "\u65e0\u6cd5\u542f\u52a8\u6a21\u62df\u5668\u3002",
                         "No se pudo iniciar el emulador.",
                         "N\u00e3o foi poss\u00edvel iniciar o emulador.",
-                        "Der Emulator konnte nicht gestartet werden." };
+                        "Der Emulator konnte nicht gestartet werden.", "Impossible de lancer l'émulateur.", "Impossibile avviare l'emulatore.", "Nie udało się uruchomić emulatora.", "Emülatör başlatılamadı.", "Не вдалося запустити емулятор.", "エミュレーターを起動できませんでした。", "에뮬레이터를 실행할 수 없습니다." };
                     return t[li];
                 case 2:
                     t = new string[] {
@@ -79153,7 +79965,7 @@ namespace SCLauncherNS
                         "\u672a\u627e\u5230\u538b\u7f29\u5305\u6216\u6a21\u62df\u5668\u6587\u4ef6\u3002",
                         "No se encontr\u00f3 el archivo comprimido o el emulador.",
                         "O arquivo compactado ou o emulador n\u00e3o foi encontrado.",
-                        "Das Archiv oder der Emulator wurde nicht gefunden." };
+                        "Das Archiv oder der Emulator wurde nicht gefunden.", "L'archive ou l'émulateur est introuvable.", "Archivio o emulatore non trovato.", "Nie znaleziono archiwum lub emulatora.", "Arşiv veya emülatör dosyası bulunamadı.", "Файл архіву або емулятора не знайдено.", "アーカイブまたはエミュレーターのファイルが見つかりません。", "압축 파일 또는 에뮬레이터 파일을 찾을 수 없습니다." };
                     return t[li];
                 default:
                     t = new string[] {
@@ -79162,7 +79974,7 @@ namespace SCLauncherNS
                         "\u65e0\u6cd5\u89e3\u538b\u538b\u7f29\u5305\uff1a\u6587\u4ef6\u5df2\u635f\u574f\u6216\u683c\u5f0f\u4e0d\u53d7\u652f\u6301\u3002",
                         "No se pudo extraer el archivo: est\u00e1 da\u00f1ado o su formato no es compatible.",
                         "N\u00e3o foi poss\u00edvel extrair o arquivo: ele est\u00e1 corrompido ou o formato n\u00e3o \u00e9 compat\u00edvel.",
-                        "Das Archiv konnte nicht entpackt werden: Es ist besch\u00e4digt oder das Format wird nicht unterst\u00fctzt." };
+                        "Das Archiv konnte nicht entpackt werden: Es ist besch\u00e4digt oder das Format wird nicht unterst\u00fctzt.", "Impossible d'extraire l'archive : elle est endommagée ou son format n'est pas pris en charge.", "Impossibile estrarre l'archivio: è danneggiato o il formato non è supportato.", "Nie można rozpakować archiwum: jest uszkodzone lub ma nieobsługiwany format.", "Arşiv ayıklanamadı: dosya bozuk veya biçimi desteklenmiyor.", "Не вдалося розпакувати архів: він пошкоджений або формат не підтримується.", "アーカイブを展開できません。破損しているか、対応していない形式です。", "압축을 풀 수 없습니다. 파일이 손상되었거나 지원하지 않는 형식입니다." };
                     return t[li];
             }
         }
@@ -79172,16 +79984,16 @@ namespace SCLauncherNS
         static void ShowMsgWindow(string lang, string text)
         {
             int li = 1;
-            switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; }
-            string[] head = new string[] { "\u041e\u0448\u0438\u0431\u043a\u0430 \u0437\u0430\u043f\u0443\u0441\u043a\u0430", "Launch error", "\u542f\u52a8\u9519\u8bef", "Error de inicio", "Erro ao iniciar", "Startfehler" };
-            string[] ok = new string[] { "\u041e\u0442\u043c\u0435\u043d\u0430", "Cancel", "\u53d6\u6d88", "Cancelar", "Cancelar", "Abbrechen" };
-            string[] sub = new string[] { "\u0417\u0430\u043f\u0443\u0441\u043a \u0438\u0433\u0440\u044b", "Launching game", "\u542f\u52a8\u6e38\u620f", "Iniciando juego", "Iniciando jogo", "Spiel wird gestartet" };
+            switch (lang) { case "ru": li = 0; break; case "zh": li = 2; break; case "es": li = 3; break; case "pt": li = 4; break; case "de": li = 5; break; case "fr": li = 6; break; case "it": li = 7; break; case "pl": li = 8; break; case "tr": li = 9; break; case "uk": li = 10; break; case "ja": li = 11; break; case "ko": li = 12; break; }
+            string[] head = new string[] { "\u041e\u0448\u0438\u0431\u043a\u0430 \u0437\u0430\u043f\u0443\u0441\u043a\u0430", "Launch error", "\u542f\u52a8\u9519\u8bef", "Error de inicio", "Erro ao iniciar", "Startfehler", "Erreur de lancement", "Errore di avvio", "Błąd uruchamiania", "Başlatma hatası", "Помилка запуску", "起動エラー", "실행 오류" };
+            string[] ok = new string[] { "\u041e\u0442\u043c\u0435\u043d\u0430", "Cancel", "\u53d6\u6d88", "Cancelar", "Cancelar", "Abbrechen", "Annuler", "Annulla", "Anuluj", "İptal", "Скасувати", "キャンセル", "취소" };
+            string[] sub = new string[] { "\u0417\u0430\u043f\u0443\u0441\u043a \u0438\u0433\u0440\u044b", "Launching game", "\u542f\u52a8\u6e38\u620f", "Iniciando juego", "Iniciando jogo", "Spiel wird gestartet", "Lancement du jeu", "Avvio del gioco", "Uruchamianie gry", "Oyun başlatılıyor", "Запуск гри", "ゲームを起動中", "게임 실행 중" };
             bool shown = false;
             Thread th = new Thread(delegate ()
             {
                 try
                 {
-                    using (MsgForm f = new MsgForm(sub[li], head[li], text, ok[li], new string[] { "\u041d\u0410\u0417\u0410\u0414", "BACK", "\u8fd4\u56de", "ATR\u00c1S", "VOLTAR", "ZUR\u00dcCK" }[li])) Application.Run(f);
+                    using (MsgForm f = new MsgForm(sub[li], head[li], text, ok[li], new string[] { "\u041d\u0410\u0417\u0410\u0414", "BACK", "\u8fd4\u56de", "ATR\u00c1S", "VOLTAR", "ZUR\u00dcCK", "RETOUR", "INDIETRO", "WSTECZ", "GERİ", "НАЗАД", "戻る", "뒤로" }[li])) Application.Run(f);
                     shown = true;
                 }
                 catch (Exception ex) { Log("msg ui: " + ex.Message); }
@@ -79395,8 +80207,18 @@ namespace SCLauncherNS
                 return 0;
             }
             catch (Exception ex) { Log("rom: " + ex.Message); ShowRomError(lang, 5, ex.Message); return 4; }
-            finally { TryDeleteDir(dir); }
+            finally
+            {
+                // Отменили - выходим сразу, а папку удалит сторож вне дерева Steam после нашего завершения.
+                if (StopRequested) StartRomWatchdog(0, emu, dir);
+                else TryDeleteDir(dir);
+            }
         }
+
+        [DllImport("kernel32.dll")]
+        static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll")]
+        static extern bool TerminateProcess(IntPtr process, uint exitCode);
 
         public static int Main(string[] args)
         {
@@ -79463,7 +80285,15 @@ namespace SCLauncherNS
                 }
                 if (cleanupRoms) { CleanupOrphanRoms(); return 0; }
                 if (romWatchPid > 0) return RunRomWatchdog(romWatchPid, romEmuPid, romEmu, romDirArg);
-                if (romArchive.Length > 0) return RunRomArchive(romArchive, romEmu, romCore, romExts, romSz, romExtra, baseDir, romEntry, romGeneric, romArgs, ConfigLang(baseDir, romLang));
+                if (romArchive.Length > 0) romLang = UiLang(baseDir, romLang);
+                TurkishUi = romLang == "tr";
+                if (romArchive.Length > 0)
+                {
+                    int rc = RunRomArchive(romArchive, romEmu, romCore, romExts, romSz, romExtra, baseDir, romEntry, romGeneric, romArgs, romLang);
+                    // Всё сделано: завершаем процесс сразу, чтобы .NET не тянул с выходом и Steam быстрее вернул кнопку запуска.
+                    TerminateProcess(GetCurrentProcess(), (uint)rc);
+                    return rc;
+                }
                 if (dir.Length == 0) { Log("bad args"); return 2; }
                 dir = dir.Replace('/', '\\').TrimEnd('\\') + "\\";
                 int self = selfPid;
@@ -79531,6 +80361,7 @@ namespace SCLauncherNS
                 bool bnetStartedByUs = false;
                 if (pids.Count == 0 && isBnet)
                     bnetStartedByUs = (FindPidsByName("Battle.net.exe").Count == 0 && FindPidsByName("Battle.net Launcher.exe").Count == 0);
+                if (bnetStartedByUs) StartBnetWindowHider(75);
                 StartWatchdog(dir, egsStartedByUs, gogStartedByUs, ubiStartedByUs, eaStartedByUs, bnetStartedByUs);
                 if (pids.Count == 0)
                 {
@@ -79580,11 +80411,11 @@ namespace SCLauncherNS
                         if (StopRequested) { Log("stop requested before game start"); return 0; }
                         // Только первые секунды после запуска клиента нами: дальше окно, открытое из трея, не трогаем.
                         if (gogStartedByUs && (DateTime.UtcNow - t0).TotalSeconds < 15) HideGalaxyWindows();
-                        // Ubisoft: прячем окно клиента, запущенного нами; после 45 с только сворачиваем,
-                        // чтобы при запросе входа в аккаунт окно можно было открыть с панели задач.
-                        if (ubiStartedByUs) QuietUbiWindows((DateTime.UtcNow - t0).TotalSeconds < 45);
+                        // Ubisoft: прячем окно клиента, запущенного нами. Если за 45 с игра не появилась, окно больше не трогаем:
+                        // возможно, клиент ждёт входа в аккаунт.
+                        if (ubiStartedByUs && (DateTime.UtcNow - t0).TotalSeconds < 45) QuietUbiWindows(true);
                         // Battle.net: окно клиента, запущенного нами, прячем (как у GOG/Ubisoft).
-                        if (bnetStartedByUs && (DateTime.UtcNow - t0).TotalSeconds < 40) QuietBnetWindows(true);
+                        if (bnetStartedByUs && (DateTime.UtcNow - t0).TotalSeconds < 75) QuietBnetWindows(true);
                         pids = FindGamePids(dir, self);
                         if (pids.Count > 0)
                         {
@@ -79630,6 +80461,13 @@ namespace SCLauncherNS
                         }
                     }
                     if (pids.Count == 0) { Log("game process not found"); return 1; }
+                }
+                // UWP: после закрытия игры её процесс может остаться в фоне приостановленным, без окна.
+                // Это не запущенная игра: ссылку отправляем всегда (открытую игру Windows просто покажет).
+                else if (pkgFamily.Length > 0)
+                {
+                    try { LaunchUriDetached(uri); }
+                    catch (Exception ex) { Log("uri start failed: " + ex.Message); return 3; }
                 }
                 Log("game running, pids=" + pids.Count);
                 if (gogStartedByUs) MinimizeGalaxyWindows();
@@ -80125,6 +80963,57 @@ function Get-LauncherManifestExe ($Entry) {
     } catch { return $null }
 }
 
+# EXE самой игры для уже добавленного ярлыка через SCLauncher.exe (служебная обёртка, пользователю она не показывается):
+# --exe из параметров, exe от лаунчера, для Xbox / Microsoft Store - из MicrosoftGame.Config или манифеста пакета.
+# Возвращает полный путь или '' (тогда действуют обычные правила выбора exe из папки игры).
+function Get-WrappedShortcutGameExe([string]$LaunchOptions, [string]$GameDir, $Entry) {
+    try {
+        $m = [regex]::Match($LaunchOptions, '--exe\s+"([^"]+)"')
+        if ($m.Success -and (Test-Path -LiteralPath $m.Groups[1].Value -PathType Leaf)) { return $m.Groups[1].Value }
+        $mf = Get-LauncherManifestExe $Entry
+        if ($null -ne $mf) { return [string]$mf.FullName }
+        $u = [regex]::Match($LaunchOptions, '--uri\s+"shell:AppsFolder\\([^"!]+)!([^"]+)"')
+        if (-not $u.Success) { return '' }
+        $family = $u.Groups[1].Value; $appId = $u.Groups[2].Value
+        $dirs = New-Object System.Collections.Generic.List[string]
+        if ($GameDir) { [void]$dirs.Add($GameDir); [void]$dirs.Add((Join-Path $GameDir 'Content')) }
+        foreach ($d in $dirs) {
+            if (-not (Test-Path -LiteralPath $d -PathType Container)) { continue }
+            $cfg = Get-XboxGameConfig $d
+            if ($null -ne $cfg -and $cfg.ExeName) {
+                $x = Join-Path $d ([string]$cfg.ExeName)
+                if (Test-Path -LiteralPath $x -PathType Leaf) { return $x }
+            }
+        }
+        $pkg = @(Get-AppxPackage -Name ($family -replace '_[^_]+$', '') -ErrorAction Stop) | Where-Object { [string]$_.PackageFamilyName -eq $family } | Select-Object -First 1
+        if ($null -eq $pkg) { return '' }
+        $man = Get-AppxPackageManifest -Package ([string]$pkg.PackageFullName) -ErrorAction Stop
+        $app = @($man.Package.Applications.Application) | Where-Object { [string]$_.Id -eq $appId } | Select-Object -First 1
+        $rel = [string]$app.Executable
+        # GameLaunchHelper.exe - общий загрузчик GDK, а не сама игра.
+        if (-not $rel -or $rel -match '(?i)GameLaunchHelper\.exe$') { return '' }
+        if ($pkg.InstallLocation) { [void]$dirs.Add([string]$pkg.InstallLocation) }
+        foreach ($d in $dirs) {
+            $x = Join-Path $d $rel
+            if (Test-Path -LiteralPath $x -PathType Leaf) { return $x }
+        }
+    } catch { try { Write-LauncherLog ('wrapped shortcut exe: ' + $_.Exception.Message) } catch {} }
+    return ''
+}
+
+# Запись игры в лаунчере по папке установки - для карточки уже добавленной игры, открытой не из библиотеки.
+function Find-LauncherEntryByDir ([string]$LauncherId, [string]$Dir) {
+    try {
+        $key = Get-NormalizedGamePathKey $Dir
+        $fn = @{ epic = 'Get-EpicLauncherSource'; gog = 'Get-GogLauncherSource'; ubisoft = 'Get-UbisoftLauncherSource'; ea = 'Get-EaLauncherSource'; battlenet = 'Get-BattleNetLauncherSource'; xbox = 'Get-XboxLauncherSource' }[$LauncherId]
+        if (-not $key -or -not $fn) { return $null }
+        foreach ($g in @((& $fn @()).Games)) {
+            if ((Get-NormalizedGamePathKey ([string]$g.Path)) -eq $key) { return $g }
+        }
+    } catch { Write-LauncherLog ('launcher entry by dir: ' + $_.Exception.Message) }
+    return $null
+}
+
 # Выбор EXE среди кандидатов (без учёта кэша/ярлыка — их проверяет вызывающий код).
 # Index — позиция в $Candidates или -1; Source: 'manifest' | 'single' | 'none'.
 function Resolve-LauncherExeChoice ($Entry, $Candidates) {
@@ -80418,6 +81307,28 @@ function Get-UbisoftLauncherSource ($SteamShortcuts) {
     return (New-LauncherSourceObject 'ubisoft' 'Ubisoft' 'U' @(0, 112, 255) @($exes.ToArray()) @($games.ToArray()))
 }
 
+# EXE игры EA app из её файла установки __Installer\installerdata.xml (runtime/launcher/filePath, вида
+# "[HKEY_LOCAL_MACHINE\...\Install Dir]Game.exe"). Пробные версии пропускаются. '' - файла или записи нет.
+function Get-EaInstalledGameExe ([string]$Dir) {
+    try {
+        $xmlPath = Join-Path $Dir '__Installer\installerdata.xml'
+        if (-not (Test-Path -LiteralPath $xmlPath -PathType Leaf)) { return '' }
+        $doc = New-Object System.Xml.XmlDocument
+        $doc.Load($xmlPath)
+        foreach ($l in @($doc.SelectNodes('//runtime/launcher'))) {
+            $trial = $l.SelectSingleNode('trial')
+            if ($null -ne $trial -and [string]$trial.InnerText -match '^(1|true)$') { continue }
+            $node = $l.SelectSingleNode('filePath')
+            if ($null -eq $node) { continue }
+            $rel = (([string]$node.InnerText) -replace '^\s*\[[^\]]*\]', '').Trim().TrimStart('\', '/')
+            if (-not $rel) { continue }
+            $full = Join-Path $Dir $rel
+            if (Test-Path -LiteralPath $full -PathType Leaf) { return $full }
+        }
+    } catch { Write-LauncherLog ('ea installerdata (' + $Dir + '): ' + $_.Exception.Message) }
+    return ''
+}
+
 function Get-EaLauncherSource ($SteamShortcuts) {
     $exes = New-Object System.Collections.Generic.List[string]
     foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
@@ -80439,7 +81350,7 @@ function Get-EaLauncherSource ($SteamShortcuts) {
                 if ($seen.ContainsKey($dupKey)) { continue }
                 $seen[$dupKey] = $true
                 $offerIds = Get-EaOfferIdsFromInstallDir $dir
-                [void]$games.Add((New-LauncherGameEntry 'ea' 'EA app' ([string]$k.PSChildName) $name $dir '' $SteamShortcuts $offerIds))
+                [void]$games.Add((New-LauncherGameEntry 'ea' 'EA app' ([string]$k.PSChildName) $name $dir (Get-EaInstalledGameExe $dir) $SteamShortcuts $offerIds))
             } catch {}
         }
     }
@@ -80461,7 +81372,7 @@ function Get-EaLauncherSource ($SteamShortcuts) {
                 if ($seen.ContainsKey($dupKey)) { continue }
                 $seen[$dupKey] = $true
                 $offerIds = Get-EaOfferIdsFromInstallDir $dir
-                [void]$games.Add((New-LauncherGameEntry 'ea' 'EA app' ([string]$k.PSChildName) $name $dir '' $SteamShortcuts $offerIds))
+                [void]$games.Add((New-LauncherGameEntry 'ea' 'EA app' ([string]$k.PSChildName) $name $dir (Get-EaInstalledGameExe $dir) $SteamShortcuts $offerIds))
                 $eaViaUninstall++
             } catch {}
         }
@@ -84176,6 +85087,7 @@ function Backup-SteamCollectionFiles ([string]$root, [string]$stamp) {
 function Write-CollFileAtomic ([string]$path, [byte[]]$bytes) {
     $tmp = $path + '.sctmp'
     $script:steamFilesDirty = $true
+    try { Write-LauncherLog ('collections write: ' + $path + ' | ' + ((@(Get-PSCallStack | Select-Object -Skip 1 -First 5 | ForEach-Object { $_.FunctionName })) -join ' < ')) } catch {}
     [System.IO.File]::WriteAllBytes($tmp, $bytes)
     try { [System.IO.File]::Copy($tmp, $path, $true) } finally { try { [System.IO.File]::Delete($tmp) } catch {} }
 }
@@ -85114,11 +86026,33 @@ function Read-SteamCollectionsSnapshot {
     return $res
 }
 
+# Диагностика пропажи игр из коллекций: сравнивает состав с прошлым чтением и пишет в лог, какие ярлыки из какой коллекции исчезли.
+function Write-CollectionsLossLog ([hashtable]$now) {
+    if ($null -eq $now -or $now.Count -eq 0) { return }
+    $dir = Join-Path $env:APPDATA 'Steam Commander'
+    $file = Join-Path $dir 'collections_state.txt'
+    if ([System.IO.File]::Exists($file)) {
+        $when = [System.IO.File]::GetLastWriteTime($file).ToString('yyyy-MM-dd HH:mm:ss')
+        foreach ($line in [System.IO.File]::ReadAllLines($file)) {
+            $cid, $ids = $line.Split([char]'|', 2)
+            if (-not $ids) { continue }
+            $cur = @{}
+            foreach ($id in @($now[$cid])) { if ($id) { $cur[[string]$id] = $true } }
+            $lost = @($ids.Split([char]',') | Where-Object { $_ -and -not $cur.ContainsKey($_) })
+            if ($lost.Count -gt 0) { Write-LauncherLog ('collections lost: ' + $cid + ' с ' + $when + ': ' + ($lost -join ',')) }
+        }
+    }
+    $out = @(foreach ($k in @($now.Keys)) { [string]$k + '|' + (@($now[$k]) -join ',') })
+    [void][System.IO.Directory]::CreateDirectory($dir)
+    [System.IO.File]::WriteAllLines($file, [string[]]$out)
+}
+
 function Read-SteamCollectionsSnapshotCore {
     $map = @{}
     $list = New-Object System.Collections.Generic.List[object]
     $nameMap = @{}
     $seenCol = @{}
+    $diag = @{}
     $ser = Get-CollSerializer
     $unesc = [System.Text.RegularExpressions.MatchEvaluator]{
         param($m2)
@@ -85137,6 +86071,8 @@ function Read-SteamCollectionsSnapshotCore {
                 if ($cid.StartsWith('from-tag-')) { $cname = $cid.Substring(9) } else { $cname = $cid }
             }
             $ckey = 'col:' + $cid
+            # Диагностика: id ярлыков Non-Steam (старший бит) в этой коллекции, как они лежат в файлах Steam.
+            $diag[$cid] = @(@($addedRaw) | ForEach-Object { ConvertTo-CollUInt32String $_ } | Where-Object { $_ -and [uint32]$_ -ge 2147483648 } | Sort-Object -Unique)
             [void]$list.Add([PSCustomObject]@{ Key = $ckey; Name = $cname })
             if ($cid -ne 'favorite' -and $cid -ne 'hidden') { $nameMap[([string]$cname).Trim().ToLowerInvariant()] = $ckey }
             foreach ($av in @($addedRaw)) {
@@ -85220,6 +86156,7 @@ function Read-SteamCollectionsSnapshotCore {
             } catch {}
         }
     } catch {}
+    try { Write-CollectionsLossLog $diag } catch {}
     # Особый пункт «Библиотека VR»: это не коллекция Steam, а поле OpenVR у ярлыков в shortcuts.vdf. Состав берём оттуда
     # и подмешиваем в общий список под ключом col:__vr, чтобы все меню коллекций (карточка, библиотека, главный экран,
     # контекстное меню) показывали его так же, как «Избранное» и «Скрытые».
@@ -90811,7 +91748,7 @@ function Show-SteamLibraryBrowser {
     $btnLibCancel.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
     $btnLibCancel.Cursor = [System.Windows.Forms.Cursors]::Hand
     $btnLibCancel.TabStop = $false
-    $btnLibCancel.Padding = New-Object System.Windows.Forms.Padding(0)
+    $btnLibCancel.Padding = New-Object System.Windows.Forms.Padding(0, 0, 0, 2)
     $btnLibCancel.Text = (T 'lib_import_cancel')
     $pnlLibProgress.Controls.Add($btnLibCancel)
     $btnLibCancel.BringToFront()
@@ -91802,6 +92739,36 @@ function Show-SteamLibraryBrowser {
     # «Удалить из библиотеки» в меню плитки (красная корзина). Работает по записям библиотеки (ярлыкам Non-Steam игр) и теми же
     # Remove-ShortcutsBatch / Clear-RemovedShortcutLeftovers, что кнопка главного окна: ярлык убирается из всех профилей Steam,
     # файлы игр на диске не трогаются. Если Steam запущен, он закрывается на время записи и потом запускается снова.
+    # После удаления игр на вкладке Steam не осталось ни одной плитки: пустое окно не показываем, а по очереди сбрасываем
+    # то, что их прячет (галочки «Фильтра», выбранную коллекцию, строку поиска) - как для опустевшей «Без категории».
+    $resetEmptyLibView = {
+        try {
+            if ([string]$script:libActiveTab -ne 'steam') { return }
+            $all = @($script:libBrowserEntries | Where-Object { $null -ne $_ })
+            if ($all.Count -eq 0) { return }
+            $anyShown = {
+                $q = ([string]$txtSearch.Text).Trim().ToLowerInvariant()
+                foreach ($en in $all) {
+                    if ($q -and -not ([string]$en.Name).ToLowerInvariant().Contains($q)) { continue }
+                    if (& $passesLibFilter $en) { return $true }
+                }
+                return $false
+            }
+            if (& $anyShown) { return }
+            $script:libFilterOff.Clear()
+            $script:libFilterOnlyLibs = $false
+            $script:libFilterOnlyVr = $false
+            $script:libFilterOnlyMerged = $false
+            if (-not (& $anyShown) -and [string]$script:libCollSel) {
+                $script:libCollSel = ''
+                $script:libCollGrouped = [bool]$global:libCollGroupedSaved
+            }
+            # Смена текста поиска сама перестраивает список.
+            if (-not (& $anyShown) -and ([string]$txtSearch.Text).Trim()) { $txtSearch.Text = '' }
+            & $applyLibFilter
+        } catch {}
+    }
+
     $removeLibEntries = {
         param($targets, [bool]$deleteFiles = $false)
         try {
@@ -92080,6 +93047,7 @@ function Show-SteamLibraryBrowser {
             } catch {}
             try { $dlg.Activate() } catch {}
             try { & $clearLibSteamSelectionAfterOp } catch {}
+            if ($null -ne $rmRes -and [int]$rmRes.Done -gt 0) { try { & $resetEmptyLibView } catch {} }
 
             $lines = New-Object System.Collections.Generic.List[string]
             if ($null -ne $rmRes -and [int]$rmRes.Done -gt 0) { [void]$lines.Add((T 'lib_remove_done' @($gameNames.Count))) }
@@ -100400,7 +101368,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
         try { $ep9 = $emuProfiles[$cmbEmulator.SelectedIndex]; Set-EditorOwnerBadge (Get-EmulatorBadgeOwnerForProfile $ep9) ([string]$ep9.FrameKit -eq [string]$script:LauncherBadgeKitId) } catch {}
         & $updateGameCoreVisibility $true
         # Если у игры нет своего значка, значок окна - значок выбранного эмулятора.
-        try { if ($IsRomEntry -and $null -ne $updateRomWindowIcon) { & $updateRomWindowIcon } } catch {}
+        try { if ($IsRomEntry -and $null -ne $updateCardWindowIcon) { & $updateCardWindowIcon } } catch {}
         $romPathForArgs = try { & $getSelectedRomPath } catch { $gamePath }
         & $applyEmulatorArgsTemplate $emuProfiles[$cmbEmulator.SelectedIndex] $romPathForArgs
     })
@@ -100873,7 +101841,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
                 $carIdx = $romCandidates.Count
                 $romCandidates.Add($newCar)
                 $editorState.RomProgrammaticSelect = $true
-                try { [void]$cmbRom.Items.Add([string]$newCar.Name) } finally { $editorState.RomProgrammaticSelect = $false }
+                try { [void]$cmbRom.Items.Add((Get-RomCandidateLabel $newCar $gamePath)) } finally { $editorState.RomProgrammaticSelect = $false }
             }
             $mc = $romCandidates[$carIdx]
             # У одной игры мультидиск включён на одном пункте: с остальных признаки снимаем.
@@ -101430,7 +102398,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
         $editorState.RomProgrammaticSelect = $true
         try {
             $cmbRom.Items.Clear()
-            foreach ($c in $romCandidates) { [void]$cmbRom.Items.Add([string]$c.Name) }
+            foreach ($c in $romCandidates) { [void]$cmbRom.Items.Add((Get-RomCandidateLabel $c $gamePath)) }
             if ($romCandidates.Count -gt 0) {
                 $bestIdx = 0
                 for ($i = 0; $i -lt $romCandidates.Count; $i++) { if ([bool]$romCandidates[$i].IsKnown) { $bestIdx = $i; break } }
@@ -101476,6 +102444,12 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
         if ($cmbEmulator.SelectedIndex -ge 0 -and $cmbEmulator.SelectedIndex -lt $emuProfiles.Count) {
             & $applyEmulatorArgsTemplate $emuProfiles[$cmbEmulator.SelectedIndex] (& $getSelectedRomPath)
         }
+    })
+
+    # Выбор из списка самим пользователем - уверенный, даже если щёлкнули по уже стоящему пункту
+    # (SelectedIndexChanged в этом случае не возникает, и значок оставался красным).
+    $cmbRom.Add_SelectionChangeCommitted({
+        Set-ConfidenceBadge $romConfidenceBadge $true (T 'rom_badge_manual') ''
     })
 
     # Галочка «Мультидисковый»: включить - первый диск игры становится мультидисковым пунктом (m3u или «Спрашивать» по профилю),
@@ -101591,10 +102565,12 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
             $existingIdx = $romCandidates.Count
             foreach ($nc in $newBrowseCands) {
                 $romCandidates.Add($nc)
-                [void]$cmbRom.Items.Add([string]$nc.Name)
+                [void]$cmbRom.Items.Add((Get-RomCandidateLabel $nc $gamePath))
             }
         }
         $cmbRom.SelectedIndex = $existingIdx
+        # Файл указан вручную: значок зелёный и тогда, когда выбран тот же файл, что уже стоял.
+        if ($existingIdx -ge 0) { Set-ConfidenceBadge $romConfidenceBadge $true (T 'rom_badge_manual') '' }
     })
     # --- конец блока ROMs (продолжение выбора по умолчанию — ниже, после
     # определения $status и $editMode/$existingShortcut) -------------------
@@ -101726,6 +102702,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
 
     $commitLaunchOptionResult = {
         try {
+            if ($txtLaunchOptions.ReadOnly) { return }
             if ($launchOptResults.SelectedIndex -lt 0) { return }
             $entries = $launchOptResults.Tag
             if ($entries -eq $null -or $launchOptResults.SelectedIndex -ge @($entries).Count) { return }
@@ -102228,9 +103205,11 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
         }.GetNewClosure())
         try { $slots.Icon.Caption.AutoEllipsis = $true; $slots.Icon.Caption.Width = [math]::Max(40, [int]$iconZoom.Left - 10 - 4) } catch {}
     } catch {}
-    # ROM-карточка: значок окна = значок самой игры (слот «Иконка»); если у игры значка нет - значок выбранного эмулятора.
-    $updateRomWindowIcon = {
-        if (-not $IsRomEntry) { return }
+    # Значок окна карточки = значок самой игры (слот «Иконка»). Если в слоте пусто: у ROM-карточки - значок выбранного
+    # эмулятора, у уже добавленной игры - значок выбранного EXE, иначе - значок программы.
+    # Своё имя переменной для окна: блок вызывается и из чужих функций, где может быть другой $dlg.
+    $cardWindow = $dlg
+    $updateCardWindowIcon = {
         try {
             $newWinIco = $null
             $iconImg = $null
@@ -102254,33 +103233,27 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
                 } catch { $newWinIco = $null }
                 finally { try { if ($null -ne $icoBmp) { $icoBmp.Dispose() } } catch {} }
             }
-            if ($null -eq $newWinIco) {
+            if ($null -eq $newWinIco -and $IsRomEntry) {
                 try {
                     if ($cmbEmulator.SelectedIndex -ge 0 -and $cmbEmulator.SelectedIndex -lt $emuProfiles.Count) {
                         $newWinIco = Get-FormIconFromExePath ([string]$emuProfiles[$cmbEmulator.SelectedIndex].ExePath)
                     }
                 } catch { $newWinIco = $null }
             }
+            if ($null -eq $newWinIco -and $editMode -and -not $IsRomEntry) {
+                try { $newWinIco = Get-FormIconFromExePath ([string](& $getEditorExePath)) } catch { $newWinIco = $null }
+            }
             if ($null -eq $newWinIco) { $newWinIco = Get-AppIcon }
-            if ($null -ne $newWinIco) { $dlg.Icon = $newWinIco }
+            if ($null -ne $newWinIco) { $cardWindow.Icon = $newWinIco }
         } catch {}
     }
-    try { $slots.Icon | Add-Member -NotePropertyName OnPreviewChanged -NotePropertyValue $updateRomWindowIcon -Force } catch {}
-    & $updateRomWindowIcon
+    try { $slots.Icon | Add-Member -NotePropertyName OnPreviewChanged -NotePropertyValue $updateCardWindowIcon -Force } catch {}
+    & $updateCardWindowIcon
 
     $cmbExe.Add_SelectedIndexChanged({
         try {
-            # Уже добавленная игра: значок окна карточки = значок выбранного EXE (или программы, если EXE нет).
-            if ($editMode -and -not $IsRomEntry) {
-                try {
-                    $winExe = ''
-                    try { $winExe = [string](& $getEditorExePath) } catch {}
-                    $winIco = $null
-                    try { $winIco = Get-FormIconFromExePath $winExe } catch {}
-                    if ($null -ne $winIco) { $dlg.Icon = $winIco }
-                    else { $appFb = Get-AppIcon; if ($null -ne $appFb) { $dlg.Icon = $appFb } }
-                } catch {}
-            }
+            # Значок окна обновляется и при смене EXE (нужен, когда слот «Иконка» пуст).
+            try { & $updateCardWindowIcon } catch {}
             if ($IsRomEntry) { return }
             if ($slots.Icon.IsLoading) { return }
             # Заменяем иконку, только если сейчас в слоте иконка из EXE (прежнего выбора или сохранённая с пометкой «из EXE»).
@@ -104454,12 +105427,17 @@ $bottomButtonWidth = [int](($bottomRowWidth - $bottomButtonGap*2) / 3)
                 if ($ix -ge $exeCandidates.Count) { $r.Error = (T 'st_exe_gone'); return $r }
                 $exeLive = [string]$exeCandidates[$ix].FullName
             }
-            if ($wrappedLive) {
+            if ($null -ne $scKeep) {
+                $r.Exe = [string]$scKeep.Exe; $r.Args = [string]$scKeep.Args
+                $r.WorkDir = $(if ($exeLive) { [System.IO.Path]::GetDirectoryName($exeLive) } else { [string]$gamePath })
+                $r.Shown = $exeLive
+            } elseif ($wrappedLive) {
                 $planLive = Get-LauncherWrapPlan $LauncherEntry
                 if (-not $planLive.Ok) { $r.Error = [string]$planLive.Reason; return $r }
                 $wdW = ''
                 if ($exeLive) { try { $wdW = [System.IO.Path]::GetDirectoryName($exeLive) } catch {} } else { $wdW = [string]$gamePath }
                 $r.Exe = [string]$planLive.Exe; $r.Args = [string]$planLive.Args; $r.WorkDir = $wdW
+                $r.Shown = $exeLive
             } else {
                 if (-not $exeLive) { $r.Error = (T 'st_pick_exe'); return $r }
                 if (-not (Test-Path -LiteralPath $exeLive)) { $r.Error = (T 'st_exe_bat_gone'); return $r }
@@ -104571,6 +105549,7 @@ $bottomButtonWidth = [int](($bottomRowWidth - $bottomButtonGap*2) / 3)
                 # Что именно запущено — видно в строке состояния (удобно проверять параметры и эмулятор).
                 $shown = if ([string]$lv.Mode -eq 'steam') { ('steam: ' + [string]$lv.AppId) } else { [string]$lv.Exe }
                 if (-not [string]::IsNullOrWhiteSpace([string]$lv.Args)) { $shown += (' ' + [string]$lv.Args) }
+                if ($lv.ContainsKey('Shown')) { $shown = [string]$lv.Shown }
                 $status.Text = ([string][char]0x25B6 + ' ' + $shown)
                 $cardRun.Proc = $script:sdLastProc; $cardRun.Dir = (& $cardLaunchDir $lv); $cardRun.Seen = $false; $cardRun.Since = [datetime]::UtcNow; $cardRun.Running = $true
                 & $applyCardPlayState
@@ -104824,6 +105803,11 @@ $menuD.ShowImageMargin = $false
             } catch {}
             return ,$res.ToArray()
         }.GetNewClosure()
+        $editorState | Add-Member -NotePropertyName SteamAppIdResolver -Force -NotePropertyValue ({
+            $sid = if ([string]$editorState.SearchSource -eq 'Steam') { ([string]$txtId.Text).Trim() } else { '' }
+            if ($sid -notmatch '^[1-9]\d*$') { try { $sid = [string]$editorState.LastSteamAppId } catch {} }
+            $sid
+        }.GetNewClosure())
         $editorState | Add-Member -NotePropertyName ExePathResolver -NotePropertyValue $exeResolverBlock -Force
     } catch {}
     $cmbExe.Items.Clear()
@@ -104846,9 +105830,41 @@ $menuD.ShowImageMargin = $false
     }
     $wrapRestore = $null
     $wrapRestoreGame = ''
+    $scKeep = $null
+    $scEntry = $null
+    $exeLocked = $false
     if($editMode -and $existingShortcut -ne $null){
         $existingExePath=[string]$existingShortcut.Exe
         $existingLaunchOptions=[string]$existingShortcut.LaunchOptions
+        # Ярлык через SCLauncher.exe: в карточке только exe игры. Сама обёртка и её параметры запоминаются
+        # и без изменений возвращаются в ярлык при сохранении и запуске.
+        if (-not $IsRomEntry -and -not $licensedMode) {
+            $scExe = $existingExePath.Trim().Trim('"')
+            if ([System.IO.Path]::GetFileName($scExe) -ieq 'SCLauncher.exe' -and $existingLaunchOptions -match '--uri\s+"') {
+                $scDir = [string]$gamePath
+                if ($existingLaunchOptions -match '--dir\s+"([^"]+)"' -and (Test-Path -LiteralPath $Matches[1] -PathType Container)) { $scDir = $Matches[1] }
+                $scEntry = $LauncherEntry
+                if ($null -eq $scEntry) { $scEntry = Find-LauncherEntryByDir (Get-LauncherIdFromLaunchOptions $existingLaunchOptions) $scDir }
+                $scKeep = @{ Exe = $scExe; Args = $existingLaunchOptions; GameExe = (Get-WrappedShortcutGameExe $existingLaunchOptions $scDir $scEntry) }
+                $existingExePath = [string]$scKeep.GameExe
+                $existingLaunchOptions = ''
+                $txtLaunchOptions.Text = ''
+                $txtLaunchOptions.ReadOnly = $true
+                if ($null -ne $chkWrapper) { $chkWrapper.Visible = $false }
+            }
+        }
+        # Уже добавленная игра лаунчера, открытая не из его вкладки: запоминаем лаунчер и название, чтобы в выборе обложки
+        # была обложка из лаунчера. Для остальных игр никакого поиска нет.
+        if (-not $IsRomEntry -and -not $licensedMode -and $null -eq $LauncherEntry) {
+            try {
+                $tileLid = [string](Get-BulkEntryLauncherId $existingShortcut)
+                if (@('epic', 'gog', 'ubisoft', 'ea', 'battlenet', 'xbox') -contains $tileLid) {
+                    $tileEntry = $scEntry
+                    if ($null -eq $tileEntry) { $tileEntry = Find-LauncherEntryByDir $tileLid ([string]$gamePath) }
+                    if ($null -ne $tileEntry) { $editorState.LauncherId = $tileLid; $editorState.LauncherName = [string]$tileEntry.Name }
+                }
+            } catch {}
+        }
         # Ярлык через враппер запуска: в карточке показываем игру и параметры пользователя, а враппер - галочкой и списком.
         if ($script:WrapperUiEnabled -and -not $IsRomEntry -and $null -ne $chkWrapper) {
             try { $wrapRestore = Find-LaunchWrapperForShortcut $existingExePath $existingLaunchOptions } catch { $wrapRestore = $null }
@@ -104925,6 +105941,34 @@ $menuD.ShowImageMargin = $false
         }
     }
 
+    # Игра из лаунчера: если лаунчер сообщил файл игры, в списке только он (как у лицензионной игры Steam) -
+    # без угадывания по папке и прежних ручных выборов.
+    $launcherExe = ''
+    if (-not $licensedMode) {
+        if ($null -ne $scKeep) { $launcherExe = [string]$scKeep.GameExe }
+        elseif (Test-IsLauncherEntry $LauncherEntry) { $lmf = Get-LauncherManifestExe $LauncherEntry; if ($null -ne $lmf) { $launcherExe = [string]$lmf.FullName } }
+    }
+    # Лаунчер не назвал файл (старые манифесты EA, Ubisoft), а запуск идёт через него: выбор ни на что не влияет,
+    # поэтому берётся единственный EXE в корне папки игры. Если их там несколько или нет, выбор остаётся.
+    if (-not $launcherExe -and -not $licensedMode -and (($null -ne $scKeep) -or ((-not $editMode) -and (Test-LauncherEntryWrapped $LauncherEntry)))) {
+        $rootDir = $gamePath.TrimEnd('\')
+        $rootExes = @($exeCandidates | Where-Object { $null -ne $_ -and $_.Extension -ieq '.exe' -and ([string]$_.DirectoryName).TrimEnd('\') -ieq $rootDir })
+        if ($rootExes.Count -eq 1) { $launcherExe = [string]$rootExes[0].FullName }
+    }
+    if ($launcherExe -and (Test-Path -LiteralPath $launcherExe -PathType Leaf)) {
+        $lxItem = Get-Item -LiteralPath $launcherExe
+        $lxRel = [string]$lxItem.FullName
+        if ($lxRel.StartsWith($gamePath.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)) { $lxRel = $lxRel.Substring($gamePath.TrimEnd('\').Length + 1) }
+        $lxIco = $null
+        try { $lxIco = [System.Drawing.Icon]::ExtractAssociatedIcon($lxItem.FullName) } catch {}
+        $exeCandidates.Clear(); $exeDisplay.Clear(); $cmbExe.Items.Clear()
+        [void]$exeCandidates.Add($lxItem)
+        [void]$exeDisplay.Add([PSCustomObject]@{ Text = $lxRel; Image = $lxIco })
+        [void]$cmbExe.Items.Add($lxRel)
+        $exeLocked = $true
+        try { $global:exeSelectionCache[$gamePath.ToUpper()] = [string]$lxItem.FullName } catch {}
+    }
+
     $cmbExe.Tag = $exeDisplay.ToArray()
     $cmbExe.DropDownHeight = 128
     $cmbExe.IntegralHeight = $false
@@ -104955,6 +105999,7 @@ $menuD.ShowImageMargin = $false
         }
         if($editMode -and $existingShortcut -ne $null -and $existingShortcut.Exe){
             $pickExistingExe = [string]$existingShortcut.Exe
+            if ($null -ne $scKeep) { $pickExistingExe = [string]$scKeep.GameExe }
             if ($null -ne $wrapRestore) { $pickExistingExe = [string]$wrapRestore.Game }
             elseif ($wrapRestoreGame) { $pickExistingExe = $wrapRestoreGame }
             for($i=0;$i -lt $exeCandidates.Count;$i++){
@@ -104973,6 +106018,7 @@ $menuD.ShowImageMargin = $false
         $exeConfidentInitial = ($idx -ge 0) -or ($exeCandidates.Count -le 1)
         # Запуск через SCLauncher.exe: выбор файла на запуск не влияет — поле всегда определено.
         $exeViaWrapper = (-not $IsRomEntry) -and (-not $editMode) -and (Test-LauncherEntryWrapped $LauncherEntry)
+        if($null -ne $scKeep){ $exeViaWrapper = $true }
         if($exeViaWrapper){ $exeConfidentInitial = $true }
         $editorState.ExeConfirmed = $exeConfidentInitial
         if($idx -lt 0){ $idx=0 }
@@ -104985,13 +106031,35 @@ $menuD.ShowImageMargin = $false
         } else {
             Set-ConfidenceBadge $exeConfidenceBadge $exeConfidentInitial (T 'badge_exe_ok') (T 'badge_exe_multi')
         }
-    } elseif((-not $IsRomEntry) -and (-not $editMode) -and (Test-LauncherEntryWrapped $LauncherEntry)){
+    } elseif($null -ne $scKeep -or ((-not $IsRomEntry) -and (-not $editMode) -and (Test-LauncherEntryWrapped $LauncherEntry))){
         # Через SCLauncher.exe файл не нужен: рабочей папкой станет папка игры.
         $editorState.ExeConfirmed = $true
         Set-ConfidenceBadge $exeConfidenceBadge $true (T 'badge_exe_wrapped') ''
     } else {
         $status.Text=(T 'st_no_exe')
         Set-ConfidenceBadge $exeConfidenceBadge $false (T 'badge_exe_ok') (T 'badge_exe_none')
+    }
+    # Игра, запускаемая через свой лаунчер: выбор файла на запуск не влияет. Поле только для просмотра,
+    # когда файл игры сообщил сам лаунчер ($exeLocked выставлен выше).
+    $viaLauncher = (-not $IsRomEntry) -and (-not $licensedMode) -and (($null -ne $scKeep) -or ((-not $editMode) -and (Test-LauncherEntryWrapped $LauncherEntry)))
+    if ($viaLauncher) {
+        # Параметры и враппер при запуске через лаунчер в ярлык не попадают.
+        $txtLaunchOptions.ReadOnly = $true
+        if ($null -ne $chkWrapper) { $chkWrapper.Visible = $false }
+    }
+    if ($exeLocked) {
+        # Locked, а не Enabled=false: иначе Windows рисует отключённый ComboBox светлым поверх тёмной темы.
+        try { $cmbExe.Locked = $true } catch {}
+        $cmbExe.TabStop = $false
+        $cmbExe.BackColor = $steamUi.Panel
+        $cmbExe.ForeColor = $steamUi.Muted
+        try { $cmbExe.BorderColor = $steamUi.Panel } catch {}
+        try { $pnlExe.BackColor = $steamUi.Panel } catch {}
+        try { $cmbExe.Invalidate() } catch {}
+        # «Обзор...» не меняет EXE, а открывает папку с ним.
+        if ($null -eq $script:browseIconTip) { $script:browseIconTip = New-SCToolTip }
+        $script:browseIconTip.SetToolTip($btnBrowseExe, (T 'sdet_open_folder'))
+        Set-ConfidenceBadge $exeConfidenceBadge $true (T 'badge_exe_locked') ''
     }
     # Лицензионная игра: EXE только для просмотра, поэтому зелёная отметка
     # сразу при открытии карточки. ExeConfirmed не трогаем — подсказка Steam
@@ -105135,7 +106203,7 @@ $menuD.ShowImageMargin = $false
                             $idx = $romCandidates.Count
                             $romCandidates.Add($car)
                             $editorState.RomProgrammaticSelect = $true
-                            try { [void]$cmbRom.Items.Add([string]$car.Name) } finally { $editorState.RomProgrammaticSelect = $false }
+                            try { [void]$cmbRom.Items.Add((Get-RomCandidateLabel $car $gamePath)) } finally { $editorState.RomProgrammaticSelect = $false }
                         }
                         foreach ($old in $romCandidates) { Clear-MultiDiscActive $old }
                         Set-MultiDiscActive $romCandidates[$idx] $files $false $main $false
@@ -105286,7 +106354,7 @@ $menuD.ShowImageMargin = $false
     $btnBrowseExe.Add_Click({
         try {
             # Лицензионная игра: EXE менять нельзя, поэтому кнопка просто открывает папку выбранного EXE (или папку игры).
-            if ($licensedMode) {
+            if ($licensedMode -or $exeLocked) {
                 $openDir = ''
                 try {
                     if ($cmbExe.SelectedIndex -ge 0 -and $cmbExe.SelectedIndex -lt $exeCandidates.Count) {
@@ -105904,11 +106972,23 @@ $menuD.ShowImageMargin = $false
                     $pickInitial = $candidates[0]
                     # Ром: подставляем только надёжное совпадение; иначе имя из файла остаётся, список вариантов — для ручного выбора.
                     if($IsRomEntry){ $pickInitial = Select-SgdbConfidentCandidate $txtTitle.Text.Trim() $candidates }
-                    if($null -ne $pickInitial){
-                        $txtId.Text=[string]$pickInitial.Id
-                        $txtTitle.Text=[string]$pickInitial.Name
-                        $editorState.AutoTitle=[string]$pickInitial.Name
+                }
+                # Первый запрос при открытии карточки мог не дать результата из-за временного сбоя SteamGridDB
+                # (тот же поиск из выпадающего списка потом игру находит), поэтому пробуем ещё раз.
+                if($null -eq $pickInitial -and $global:lastSgdbSearchFailed -and -not $global:editorLoadAbortRequested -and -not $dlg.IsDisposed){
+                    $queryRetry = $txtTitle.Text.Trim()
+                    Write-AppLog 'SGDB' ("карточка «$queryRetry»: игра не определена (вариантов: $(@($candidates).Count)), повторный поиск") $true
+                    $candidates=@(Get-EditorSgdbCandidates $queryRetry '')
+                    if(@($candidates).Count -gt 0){
+                        $pickInitial = $candidates[0]
+                        if($IsRomEntry){ $pickInitial = Select-SgdbConfidentCandidate $queryRetry $candidates }
                     }
+                    Write-AppLog 'SGDB' ("карточка «$queryRetry»: после повтора вариантов $(@($candidates).Count), выбрано «$($pickInitial.Name)». $global:lastSgdbEditorError") $true
+                }
+                if($null -ne $pickInitial){
+                    $txtId.Text=[string]$pickInitial.Id
+                    $txtTitle.Text=[string]$pickInitial.Name
+                    $editorState.AutoTitle=[string]$pickInitial.Name
                 }
             }
         } catch {} finally {
@@ -106527,7 +107607,7 @@ $menuD.ShowImageMargin = $false
                 return
             }
             $global:folderDisplayNameCache[$gamePath.ToUpper()]=$name
-        } elseif ($isWrappedEntry -and $cmbExe.SelectedIndex -lt 0) {
+        } elseif (($isWrappedEntry -or $null -ne $scKeep) -and $cmbExe.SelectedIndex -lt 0) {
             # Запуск через SCLauncher.exe: exe не выбран (в папке не найден) — рабочая папка = папка игры.
             if([string]::IsNullOrWhiteSpace([string]$gamePath) -or -not (Test-Path -LiteralPath $gamePath -PathType Container)){
                 $status.Text=(T 'st_no_workdir')
@@ -106555,6 +107635,7 @@ $menuD.ShowImageMargin = $false
         # (ссылка запуска + папка игры). StartDir остаётся папкой настоящего exe.
         $wrapExe = ''
         $wrapArgs = ''
+        if ($null -ne $scKeep) { $wrapExe = [string]$scKeep.Exe; $wrapArgs = [string]$scKeep.Args }
         if ($isWrappedEntry) {
             $wrapPlan = Get-LauncherWrapPlan $LauncherEntry
             if (-not $wrapPlan.Ok) { $status.Text=[string]$wrapPlan.Reason; return }
