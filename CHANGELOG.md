@@ -6,6 +6,36 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.5.2] - 2026-12-25
+
+### Added
+* **bsnes-classic** is in the emulator list (SNES / Super Famicom).
+* **Official Steam art in the cover choice.** The Steam picture for the cover, horizontal cover, background or logo is offered as a separate variant.
+* **Game logo in the Big Picture unpacking window.** The logo from the Steam library replaces the game name, with the unpacking caption under the progress bar. Without a logo the name stays.
+* **Clickable `{rom}` in the hint of the *Arguments* field.** A click inserts the placeholder at the cursor or appends it at the end.
+* **Diagnostics of games missing from collections.** The log records which shortcuts disappeared from which collection.
+
+### Changed
+* **Subfolders are shown in the ROM list**, so files with the same name can be told apart (`CUSA03173\eboot.bin`). Of equal names, the file with the shorter path comes first.
+* **Launcher games take the game file from the launcher.** When the launcher reports the exe, the field is read-only and *Browse...* opens its folder.
+* **Shortcuts that start through `SCLauncher.exe` show only the game exe** in the card. The wrapper and its arguments are kept on save and start.
+* **The language of the launcher windows follows the Steam client**, with `config.ini` and the shortcut parameter as fallbacks.
+* **The file menu of the launcher is closer to Steam** in Big Picture: scrolling, mouse and hold behaviour, repeat speed of the gamepad and arrow keys, key prompts.
+* **The full-size cover preview keeps the proportions of the picture**, also when resized or maximized.
+* **Faster check of frame transparency.** Thumbnails are downloaded in parallel with `curl.exe`, with the previous method as a fallback.
+* **The card window shows the icon of the game**, or of the emulator or exe when the *Icon* slot is empty.
+
+### Fixed
+* **Games were not found on SteamGridDB because of an edition suffix** such as *Game of the Year Edition*.
+* **The cover choice window could stay empty** while the frame list was updating in the background.
+* **Frames with faint noise inside the window were detected wrongly.**
+* **The red badge stayed after picking the already selected file** by hand. It now turns green.
+* **A click on the page did not close the filter and sorting menus** of the cover choice.
+* **An empty Steam tab after deleting games.** The filter, collection or search that hides everything is reset.
+* **Battle.net windows flashed on screen** when a game was started.
+
+---
+
 ## [2.5.1] - 2026-12-23
 
 ### Added
