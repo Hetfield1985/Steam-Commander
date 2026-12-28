@@ -6,6 +6,51 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.5.3] - 2026-12-29
+
+### Added
+* **Covers in the library backup.** A manual backup holds all pictures of the `grid` folder, automatic ones keep the icons and logo positions. Restore brings them back. Pictures are stored once in a shared `covers` folder, unused ones are removed with the backup.
+* **Progress and *Cancel* for library backups**, the number of new pictures after a backup is created, and a *Delete* button next to *Create backup*.
+* **List of files to launch for ordinary games.** The *Launch* field of the card offers several EXE / BAT files for the launch menu, with *Select all* / *Clear all*, adding several files at once and a cross to hide an unwanted one.
+* **One *ROM* list for merged games.** The versions and their files are in one tree with archives, folders, checkboxes and *Ask at launch*. Discs can be reordered, and each version can start as one m3u or as separate discs.
+* **Disc list in the ROM card.** Discs are added with the folder button, removed with the cross, excluded from the m3u with a checkbox and reordered for the m3u.
+* **Multi-disc marks.** A stack of discs is shown on the library tiles and in the card, and the *Disc counter* item of the frame menu puts it on the Steam covers.
+* **Check of WebView2 Runtime at start.** If it is missing, the program explains what it is for and installs it after your consent.
+* **Progress of merging and splitting games** on the progress bar of the main window and the library.
+
+### Changed
+* **The launch option window is closer to Steam:** title, fonts (Motiva Sans from the Steam folder), radio buttons, smooth scrolling and no flicker on hover. File names are shown instead of full paths.
+* **The launch option window opened from the program** shows the name and icon of the game.
+* ***Ask at launch* is a row of the *Launch* / *ROM* list.** A choice remembered in the launch menu is shown in the card at once and can be reset there.
+* **The wrapper is applied to whichever file is picked** with *Ask at launch*.
+* **A game counts as merged only when it was merged with the button.** A multi-disc game alone has no chain icon or split item. Splitting keeps the discs together, the marks of each game and the Steam collections.
+* **Frame menu:** *No frame* removes the frame, the badge and the disc counter; those three can be combined with each other.
+* ***Change emulator* menu of the library** has the same core submenu as the card and the main window, and shows the cores in use.
+* **The core menu of the card** is the same as on the main window.
+* **The emulator, frame and wrapper menus of the library** are aligned to the right edge of their buttons and stay inside the window.
+* **Faster start.** Missing components are downloaded on the loading window, FFmpeg only when it is needed.
+* **The progress bar appears at once** when adding, moving, removing and updating games.
+* **Unified icons:** thin crosses for clearing and a green plus without a circle.
+
+### Fixed
+* **A RetroArch core could not be picked in the *Change emulator* menu:** the choice was lost, the menu closed before *Apply*, and another emulator could be marked at the same time.
+* **Removal from the library left data behind.** The launch list, hidden files, remembered choice and frame records are erased, the original upscaler DLLs are restored.
+* **Games without a record in `localconfig.vdf` and changed collections** are written so that Steam keeps them and sends them to the cloud. The *circular reference* error on saving collections is fixed.
+* **Changing the core in the ROM card** updates the ROM list at once and keeps the chosen file and discs.
+* **A removed disc came back** when the card was opened again.
+* **The launcher did not finish after the file menu was cancelled**, and the button in the card stayed *Stop*.
+* **The cover source turned into *own*** after picking a Steam cover.
+* ***Collapse all* missed the groups** that were still loading.
+* **The library record of the program itself could not be ticked.**
+* **The window stuttered while being dragged** during the background warm-up.
+* **The Steam loading icon showed behind the launcher windows** in Big Picture.
+* **The folder picker did not show files** and asked for an existing one.
+
+### Removed
+* **Diagnostics of games missing from collections**, added in 2.5.2.
+
+---
+
 ## [2.5.2] - 2026-12-25
 
 ### Added
