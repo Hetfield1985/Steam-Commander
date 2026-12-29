@@ -6,6 +6,36 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.5.4] - 2026-12-30
+
+### Added
+* ***Add…* row in the *Launch* and *ROM* lists.** It is always at the bottom of the open list, also when the list has a single entry. In merged games the *ROM* list has it too.
+* **Removal of added ROM files.** Files added to a game now have the same cross as the discs. The file stays on the disk, the main ROM cannot be removed.
+* **Number of discs on the disc stack** in the library, the ROM card and on Steam covers.
+* ***Multi-disc* caption** next to the disc stack in the card.
+
+### Changed
+* **The folder button only opens the folder.** Files are added with the *Add…* row. In the ROM card the chosen files, or the folders that hold them, are selected in Explorer.
+* **Adding ROM files:** several files can be picked for any game, and the files already in the list are selected in the dialog. Disc images form a multi-disc set; other files are added to the list and no longer replace the ROM.
+* ***Arguments* show the file chosen in the *ROM* list**, such as another disc or version. With *Ask at launch* and two or more ticked files `{rom}` is shown instead. The main file is still the one saved.
+* **RetroArch core from the profile:** the item is named `From profile: <core>` and is offered only when the profile arguments contain `-L`.
+* **RetroArch in the *Change emulator* menu** has a single check mark without core names; cores are marked in the submenu only.
+* **The list of versions and discs is wider**, so long names with disc numbers fit.
+* **The merged-game icon on library tiles** moved to the top left corner, next to the disc stack.
+* **The disc stack stays in place** when the tile check box appears over it.
+* **No library bar on tiles without libraries** (*N/A*).
+* **The frame and collection menus of the launcher tabs** open under their buttons, aligned to the right edge.
+* **The plus of *Create collection*** is grey. It turns green only on hover while the name is being typed.
+
+### Fixed
+* **A new merge erased the records of earlier ones**, and their merged-game icon disappeared.
+* **With *One m3u* a previously picked disc stayed** in the arguments and the shortcut.
+* **The `-L` core of the profile was erased** when the core from the profile was picked.
+* **The core menu of the main window could not be opened** when no core was selected.
+* **Cores in use were not marked** in the library core submenu for several selected games.
+
+---
+
 ## [2.5.3] - 2026-12-29
 
 ### Added
