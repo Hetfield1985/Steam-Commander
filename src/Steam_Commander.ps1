@@ -4834,11 +4834,49 @@ internal sealed class SCDropHeadRow : Control
     }
 }
 
+// Строка «Добавить…» под списком: всегда внизу, не прокручивается и не входит в Items.
+internal sealed class SCDropAddRow : Control
+{
+    SmartExeComboBox cb;
+    bool hot;
+    public SCDropAddRow(SmartExeComboBox c)
+    {
+        cb = c;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        TabStop = false;
+        Height = Math.Max(1, c.ItemHeight) + 1;
+        Dock = DockStyle.Bottom;
+    }
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hot = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hot = false; Invalidate(); }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button == MouseButtons.Left) cb.PopupAdd();
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        using (SolidBrush back = new SolidBrush(hot ? cb.HeadSelectColor : cb.BackColor)) g.FillRectangle(back, ClientRectangle);
+        using (Pen line = new Pen(cb.PopupBorderColor)) g.DrawLine(line, 0, 0, Width, 0);
+        Color fg = hot ? Color.White : cb.ForeColor;
+        int cx = 15, cy = 1 + (Height - 1) / 2;
+        using (Pen plus = new Pen(fg, 2f))
+        {
+            g.DrawLine(plus, cx - 5, cy, cx + 5, cy);
+            g.DrawLine(plus, cx, cy - 5, cx, cy + 5);
+        }
+        TextRenderer.DrawText(g, cb.AddText, cb.Font, new Rectangle(30, 1, Math.Max(10, Width - 34), Height - 1),
+            fg, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    }
+}
+
 internal sealed class SCDropForm : Form
 {
     public SCDropList List;
     public SCDropAllRow AllRow;
     public SCDropHeadRow HeadRow;
+    public SCDropAddRow AddRow;
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
 
@@ -4852,6 +4890,11 @@ internal sealed class SCDropForm : Form
         List = new SCDropList(cb);
         List.Dock = DockStyle.Fill;
         Controls.Add(List);
+        if (cb.HasAddRow)
+        {
+            AddRow = new SCDropAddRow(cb);
+            Controls.Add(AddRow);
+        }
         bool head = !string.IsNullOrEmpty(cb.HeadText);
         if ((cb.Checkable || head) && cb.FirstCheckRow == 0)
         {
@@ -5474,6 +5517,17 @@ public class SmartExeComboBox : ComboBox
     // Щелчок по заголовку группы (имени архива): список закрывается, обработчик выбирает файл.
     public event EventHandler GroupClick;
     public Color HeadSelectColor = Color.SteelBlue;
+    // Строка «Добавить…» внизу открытого списка: пустой AddText - строки нет. С ней список раскрывается и при одном пункте.
+    public event EventHandler AddClick;
+    public string AddText = "";
+    public bool HasAddRow { get { return !string.IsNullOrEmpty(AddText); } }
+    internal void PopupAdd()
+    {
+        ClosePopup();
+        if (AddClick == null) return;
+        // Окно выбора файлов открывается после того, как список закрыт и его форма освобождена.
+        BeginInvoke((MethodInvoker)delegate { if (AddClick != null) AddClick(this, EventArgs.Empty); });
+    }
     internal void PopupHead()
     {
         if ((HeadOn && !HeadBox) || HeadClick == null) { ClosePopup(); return; }
@@ -5534,7 +5588,7 @@ public class SmartExeComboBox : ComboBox
         SCDropForm f = popupForm;
         if (f == null || f.IsDisposed) return;
         // Осталась одна строка - выбирать не из чего, список закрывается.
-        if (Items.Count <= 1) { ClosePopup(); return; }
+        if (Items.Count <= 1 && !HasAddRow) { ClosePopup(); return; }
         int ih = Math.Max(1, ItemHeight);
         // Полоса «Отметить/Снять все» между строками занимает ещё одну строку.
         int rows = Items.Count + BandRows + SubAt.Length;
@@ -5548,6 +5602,7 @@ public class SmartExeComboBox : ComboBox
             f.AllRow.Invalidate();
         }
         if (f.HeadRow != null) head += f.HeadRow.Height;
+        if (f.AddRow != null) head += f.AddRow.Height;
         int h = viewH + head + 2;
         int w = Math.Max(Width, DropDownWidth);
         Point origin = PointToScreen(new Point(0, 0));
@@ -5663,7 +5718,7 @@ public class SmartExeComboBox : ComboBox
 
     public bool ArrowHidden
     {
-        get { return Items.Count <= 1 || Locked; }
+        get { return Locked || (Items.Count <= 1 && !HasAddRow); }
     }
 
     private void PaintChrome()
@@ -5894,12 +5949,12 @@ public class SmartExeComboBox : ComboBox
         if (h == Handle) return true;
         SCDropForm f = popupForm;
         if (f == null || f.IsDisposed) return false;
-        return h == f.Handle || h == f.List.Handle || (f.AllRow != null && h == f.AllRow.Handle) || (f.HeadRow != null && h == f.HeadRow.Handle);
+        return h == f.Handle || h == f.List.Handle || (f.AllRow != null && h == f.AllRow.Handle) || (f.HeadRow != null && h == f.HeadRow.Handle) || (f.AddRow != null && h == f.AddRow.Handle);
     }
 
     private void OpenPopup()
     {
-        if (!CustomActive || Items.Count == 0) return;
+        if (!CustomActive || (Items.Count == 0 && !HasAddRow)) return;
         if (popupForm != null && !popupForm.IsDisposed) return;
         if (ExternalDropDown != null)
         {
@@ -5914,7 +5969,7 @@ public class SmartExeComboBox : ComboBox
         // Без «обрезанной» строки сверху/снизу: высота окна списка кратна высоте строки.
         if (viewH < rows * ih) viewH = Math.Max(ih, (viewH / ih) * ih);
         // Ширина: как у DropDownWidth (у части списков она шире самого поля), но не выходим за экран.
-        Size sz = new Size(Math.Max(Width, DropDownWidth), viewH + (Checkable && FirstCheckRow == 0 ? ih + 1 : 0) + (string.IsNullOrEmpty(HeadText) ? 0 : ih) + 2);
+        Size sz = new Size(Math.Max(Width, DropDownWidth), viewH + (Checkable && FirstCheckRow == 0 ? ih + 1 : 0) + (string.IsNullOrEmpty(HeadText) ? 0 : ih) + (HasAddRow ? ih + 1 : 0) + 2);
         Point p = PointToScreen(new Point(0, Height));
         Rectangle wa = Screen.FromControl(this).WorkingArea;
         if (PopupAlignRight) p.X = PointToScreen(new Point(Width, 0)).X - sz.Width;
@@ -7305,7 +7360,7 @@ Set-SplashProgress 0.52
 # здесь при выпуске новой версии.
 # ВАЖНО: НЕ МЕНЯТЬ номер версии без прямой просьбы автора! Это относится к любым правкам,
 # в том числе к правкам, которые делает ИИ-помощник.
-$global:appVersion = "2.5.3"
+$global:appVersion = "2.5.4"
 $global:appTitle = "Steam Commander"
 # Ссылки на исходный код и поддержку автора (окно «Поддержать» в настройках). Меняйте только здесь.
 $global:appRepoUrl = "https://github.com/Hetfield1985/Steam-Commander"
@@ -8271,7 +8326,7 @@ lib_btn_romlink = 'Объединить в одну игру / разделит�
         rom_swap_no_rom = 'файл ROM не найден'
         rom_swap_mismatch = 'Расширение ROM не входит в список расширений эмулятора «{1}» (игр: {0}). Всё равно сменить эмулятор?'
         rom_swap_confirm = 'Назначить эмулятор «{1}» играм: {0}? Steam будет закрыт и запущен заново.'
-        rom_swap_core_profile = 'Ядро из аргументов профиля'
+        rom_swap_core_profile = 'Из профиля: {0}'
         emu_lbl_name = 'Название:'
         emu_lbl_exe = 'Файл эмулятора:'
         emu_ofd_title = 'Выбор эмулятора (.exe)'
@@ -8310,6 +8365,7 @@ lib_btn_romlink = 'Объединить в одну игру / разделит�
         rom_btn_discs_n2 = '{0} диска'
         rom_btn_discs_n5 = '{0} дисков'
         rom_btn_discs_tip = 'Список дисков игры: добавить, убрать, изменить порядок'
+        rom_lbl_multidisc = 'Мультидиск'
         rom_discs_title = 'Диски игры'
         rom_discs_add = 'Добавить…'
         rom_discs_remove = 'Убрать'
@@ -9394,7 +9450,7 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         rom_swap_no_rom = 'ROM file not found'
         rom_swap_mismatch = 'The ROM extension is not in the extension list of emulator "{1}" (games: {0}). Change the emulator anyway?'
         rom_swap_confirm = 'Assign emulator "{1}" to {0} game(s)? Steam will be closed and started again.'
-        rom_swap_core_profile = 'Core from profile arguments'
+        rom_swap_core_profile = 'From profile: {0}'
         emu_lbl_name = 'Name:'
         emu_lbl_exe = 'Emulator file:'
         emu_ofd_title = 'Select emulator (.exe)'
@@ -9433,6 +9489,7 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         rom_btn_discs_n2 = '{0} discs'
         rom_btn_discs_n5 = '{0} discs'
         rom_btn_discs_tip = 'Game discs: add, remove, change order'
+        rom_lbl_multidisc = 'Multi-disc'
         rom_discs_title = 'Game discs'
         rom_discs_add = 'Add...'
         rom_discs_remove = 'Remove'
@@ -10253,7 +10310,7 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         rom_swap_no_rom = '未找到 ROM 文件'
         rom_swap_mismatch = 'ROM 扩展名不在模拟器“{1}”的扩展名列表中（游戏数：{0}）。仍要更换模拟器吗？'
         rom_swap_confirm = '将模拟器“{1}”分配给 {0} 个游戏？Steam 将被关闭并重新启动。'
-        rom_swap_core_profile = '使用配置中的核心参数'
+        rom_swap_core_profile = '配置中的核心：{0}'
         emu_lbl_name = '名称：'
         emu_lbl_exe = '模拟器文件：'
         emu_ofd_title = '选择模拟器 (.exe)'
@@ -10521,6 +10578,7 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         rom_btn_discs_n2 = '{0} 张光盘'
         rom_btn_discs_n5 = '{0} 张光盘'
         rom_btn_discs_tip = '游戏光盘：添加、删除、调整顺序'
+        rom_lbl_multidisc = '多光盘'
         rom_discs_title = '游戏光盘'
         rom_discs_add = '添加…'
         rom_discs_remove = '删除'
@@ -11340,7 +11398,7 @@ frames_underlay = '底图'
         rom_swap_no_rom = 'no se encontró el archivo ROM'
         rom_swap_mismatch = 'La extensión de la ROM no está en la lista de extensiones del emulador «{1}» (juegos: {0}). ¿Cambiar el emulador de todos modos?'
         rom_swap_confirm = '¿Asignar el emulador «{1}» a {0} juego(s)? Steam se cerrará y se iniciará de nuevo.'
-        rom_swap_core_profile = 'Núcleo de los argumentos del perfil'
+        rom_swap_core_profile = 'Del perfil: {0}'
         emu_lbl_name = 'Nombre:'
         emu_lbl_exe = 'Archivo del emulador:'
         emu_ofd_title = 'Seleccionar emulador (.exe)'
@@ -11608,6 +11666,7 @@ frames_underlay = '底图'
         rom_btn_discs_n2 = '{0} discos'
         rom_btn_discs_n5 = '{0} discos'
         rom_btn_discs_tip = 'Discos del juego: añadir, quitar, cambiar el orden'
+        rom_lbl_multidisc = 'Multidisco'
         rom_discs_title = 'Discos del juego'
         rom_discs_add = 'Añadir...'
         rom_discs_remove = 'Quitar'
@@ -12427,7 +12486,7 @@ frames_underlay = 'Fondo de muestra'
         rom_swap_no_rom = 'arquivo ROM não encontrado'
         rom_swap_mismatch = 'A extensão da ROM não está na lista de extensões do emulador «{1}» (jogos: {0}). Trocar o emulador mesmo assim?'
         rom_swap_confirm = 'Atribuir o emulador «{1}» a {0} jogo(s)? O Steam será fechado e iniciado novamente.'
-        rom_swap_core_profile = 'Núcleo dos argumentos do perfil'
+        rom_swap_core_profile = 'Do perfil: {0}'
         emu_lbl_name = 'Nome:'
         emu_lbl_exe = 'Arquivo do emulador:'
         emu_ofd_title = 'Selecionar emulador (.exe)'
@@ -12695,6 +12754,7 @@ frames_underlay = 'Fondo de muestra'
         rom_btn_discs_n2 = '{0} discos'
         rom_btn_discs_n5 = '{0} discos'
         rom_btn_discs_tip = 'Discos do jogo: adicionar, remover, alterar a ordem'
+        rom_lbl_multidisc = 'Multidisco'
         rom_discs_title = 'Discos do jogo'
         rom_discs_add = 'Adicionar...'
         rom_discs_remove = 'Remover'
@@ -13514,7 +13574,7 @@ frames_underlay = 'Fundo de amostra'
         rom_swap_no_rom = 'ROM-Datei nicht gefunden'
         rom_swap_mismatch = 'Die ROM-Endung steht nicht in der Endungsliste des Emulators «{1}» (Spiele: {0}). Emulator trotzdem wechseln?'
         rom_swap_confirm = 'Emulator «{1}» {0} Spiel(en) zuweisen? Steam wird geschlossen und neu gestartet.'
-        rom_swap_core_profile = 'Core aus den Profilargumenten'
+        rom_swap_core_profile = 'Aus dem Profil: {0}'
         emu_lbl_name = 'Name:'
         emu_lbl_exe = 'Emulator-Datei:'
         emu_ofd_title = 'Emulator auswählen (.exe)'
@@ -13782,6 +13842,7 @@ frames_underlay = 'Fundo de amostra'
         rom_btn_discs_n2 = '{0} Discs'
         rom_btn_discs_n5 = '{0} Discs'
         rom_btn_discs_tip = 'Spiel-Discs: hinzufügen, entfernen, Reihenfolge ändern'
+        rom_lbl_multidisc = 'Multi-Disc'
         rom_discs_title = 'Spiel-Discs'
         rom_discs_add = 'Hinzufügen...'
         rom_discs_remove = 'Entfernen'
@@ -26256,12 +26317,12 @@ function Start-MainCollInlineEdit($item) {
             $plb.Add_Paint({
                 param($xs, $xe)
                 try {
-                    # Тот же зелёный плюс, что рисует меню у строки «Создать коллекцию…»; под курсором светлее.
+                    # Тот же плюс, что рисует меню у строки «Создать коллекцию…»: серый, зелёный только под курсором (здесь он создаёт коллекцию).
                     $xg = $xe.Graphics
                     $xg.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
                     $pcx = [int][Math]::Floor($xs.Width / 2.0)
                     $pcy = [int][Math]::Floor($xs.Height / 2.0)
-                    $pcol = $(if ($xs.Tag -eq 'hot') { [System.Drawing.Color]::FromArgb(76, 196, 104) } else { [System.Drawing.Color]::FromArgb(52, 168, 83) })
+                    $pcol = $(if ($xs.Tag -eq 'hot') { [System.Drawing.Color]::FromArgb(76, 196, 104) } else { [System.Drawing.Color]::FromArgb(123, 131, 146) })
                     $pp = New-Object System.Drawing.Pen($pcol, 1.6)
                     $xg.DrawLine($pp, ($pcx - 5), $pcy, ($pcx + 5), $pcy)
                     $xg.DrawLine($pp, $pcx, ($pcy - 5), $pcx, ($pcy + 5))
@@ -28039,6 +28100,27 @@ function Draw-ManagerRowIcon ($Graphics, $Bounds, $Item) {
     } catch { return 0 }
 }
 
+# Имя файла ядра из аргументов запуска ("-L cores\genesis_plus_gx_libretro.dll" -> genesis_plus_gx).
+function Get-RetroArchCoreFromArgs([string]$launchArgs) {
+    $m = [regex]::Match([string]$launchArgs, '(?i)-L\s+"?(?:[^"\\/]*[\\/])*(?<c>[^"\\/]+?)_libretro\.dll"?')
+    if ($m.Success) { return [string]$m.Groups['c'].Value }
+    return ''
+}
+
+# Подпись пункта «Из профиля: <ядро>». Пустая строка, если в аргументах профиля нет -L:
+# тогда такой вариант не предлагается вовсе.
+function Get-RetroArchProfileCoreLabel([string]$exePath, [string]$profileArgs) {
+    $core = Get-RetroArchCoreFromArgs $profileArgs
+    if ([string]::IsNullOrWhiteSpace($core)) { return '' }
+    $name = $core
+    try {
+        foreach ($cx in @(Get-RetroArchCoreDisplayListCached $exePath)) {
+            if ([string]::Equals([string]$cx.FileCore, $core, [System.StringComparison]::OrdinalIgnoreCase)) { $name = [string]$cx.DisplayName; break }
+        }
+    } catch {}
+    return ((T 'rom_swap_core_profile') -f $name)
+}
+
 # Обновляет иконку/название на индикаторе под текущий $global:activeEmulatorId
 # и его видимость под текущий $script:romsModeEnabled. Вызывается при
 # переключении тумблера ROMs, при выборе эмулятора (быстрый пик или
@@ -28073,15 +28155,16 @@ function Update-RomEmulatorIndicator {
                     } catch {}
                     if ([string]::IsNullOrWhiteSpace($coreDisp)) { $coreDisp = $coreFile }
                 }
+                # Без выбранного ядра вторая строка остаётся: по ней открывается меню ядер.
                 if ([string]::IsNullOrWhiteSpace($coreDisp)) {
-                    $lblRomEmulatorName.Text = 'RetroArch'
-                } else {
-                    # Один перенос после RetroArch; имя ядра целиком на второй строке (без внутренних переносов).
-                    # Пробелы в имени ядра заменяем неразрывными (U+00A0), чтобы Label не переносил его сам.
-                    $coreOneLine = ([string]$coreDisp).Trim() -replace '\s+', [string][char]0x00A0
-                    # После имени ядра резервируем место (3 неразрывных пробела): там Paint-обработчик метки рисует маленький треугольник - подсказку, что по строке можно выбрать другое ядро.
-                    $lblRomEmulatorName.Text = ('RetroArch' + "`n" + $coreOneLine + (([string][char]0x00A0) * 3))
+                    $coreDisp = Get-RetroArchProfileCoreLabel ([string]$active.ExePath) ([string]$active.Args)
+                    if ([string]::IsNullOrWhiteSpace($coreDisp)) { $coreDisp = (T 'core_choose') }
                 }
+                # Один перенос после RetroArch; имя ядра целиком на второй строке (без внутренних переносов).
+                # Пробелы в имени ядра заменяем неразрывными (U+00A0), чтобы Label не переносил его сам.
+                $coreOneLine = ([string]$coreDisp).Trim() -replace '\s+', [string][char]0x00A0
+                # После имени ядра резервируем место (3 неразрывных пробела): там Paint-обработчик метки рисует маленький треугольник - подсказку, что по строке можно выбрать другое ядро.
+                $lblRomEmulatorName.Text = ('RetroArch' + "`n" + $coreOneLine + (([string][char]0x00A0) * 3))
             } else {
                 $lblRomEmulatorName.Text = [string]$active.Name
             }
@@ -28123,7 +28206,7 @@ function Update-RomEmulatorIndicator {
                 if (-not [string]::IsNullOrWhiteSpace($fullNm)) { $indTip = $fullNm + [Environment]::NewLine + $indTip }
             } catch {}
             # Готовим меню ядер в фоне индикатора — ПКМ должен открывать его сразу.
-            try { Ensure-MainRaCoreMenu ([string]$active.ExePath) } catch {}
+            try { Ensure-MainRaCoreMenu ([string]$active.ExePath) ([string]$active.Args) } catch {}
         }
         foreach ($indCtl in @($pnlRomIndicator, $picRomEmulatorIcon, $lblRomEmulatorName)) { try { $mainToolTip.SetToolTip($indCtl, $indTip) } catch {} }
     } catch {}
@@ -28913,7 +28996,7 @@ function Sort-MainRaEntries($List, [string]$Prop) {
 
 # Дерево ядер RetroArch (компании, платформы, сортировка) - одно для главного экрана, карточки игры и меню «Сменить эмулятор».
 # Пункты добавляются в $Items; у пункта ядра Tag - имя файла ядра, клик вызывает $OnLeaf.
-function Add-RaCoreTree($Items, $Cores, $OnLeaf) {
+function Add-RaCoreTree($Items, $Cores, $OnLeaf, [string]$ProfileLabel = '') {
     $byTag = @{}
     $byParent = @{}
     $canPin = [bool]('SCPinnedDropDown' -as [type])
@@ -28927,9 +29010,11 @@ function Add-RaCoreTree($Items, $Cores, $OnLeaf) {
         $li.Add_Click($OnLeaf)
         return $li
     }
-        $miNone = & $mkLeaf (T 'rom_swap_core_profile') ''
-        [void]$Items.Add($miNone)
-        $byTag[''] = $miNone
+        if ($ProfileLabel -ne '') {
+            $miNone = & $mkLeaf $ProfileLabel ''
+            [void]$Items.Add($miNone)
+            $byTag[''] = $miNone
+        }
 
         # Основной список: компании (Sony, Sega, Nintendo...), платформы без компании и одиночные ядра.
         # Название ядра - "Компания - Платформа (Ядро)": компания и платформа берутся из него (до последних скобок и до первого " - ").
@@ -29058,7 +29143,7 @@ function Add-RaCorePickSubmenu($Item, $Counts) {
     if ('SCPinnedDropDown' -as [type]) { $Item.DropDown = (New-Object SCPinnedDropDown) }
     $Item.Tag | Add-Member -NotePropertyName Counts -NotePropertyValue $Counts -Force
     $Item.Tag | Add-Member -NotePropertyName Loaded -NotePropertyValue $false -Force
-    $ph = New-Object System.Windows.Forms.ToolStripMenuItem((T 'rom_swap_core_profile'))
+    $ph = New-Object System.Windows.Forms.ToolStripMenuItem('...')
     $ph.Enabled = $false
     [void]$Item.DropDownItems.Add($ph)
     $Item.DropDownDirection = [System.Windows.Forms.ToolStripDropDownDirection]::Left
@@ -29073,7 +29158,7 @@ function Initialize-RaCorePickItems($Item) {
     $cores = @(Get-RetroArchCoreDisplayListCached ([string]$st.Profile.ExePath))
     $Item.DropDownItems.Clear()
     $onLeaf = { param($s2, $e2) try { Set-RaCorePick $s2 } catch { try { Write-AppLog 'CoreMenu' ('ОШИБКА выбора ядра: ' + $_.Exception.Message) $true } catch {} } }
-    $tree = Add-RaCoreTree $Item.DropDownItems $cores $onLeaf
+    $tree = Add-RaCoreTree $Item.DropDownItems $cores $onLeaf (Get-RetroArchProfileCoreLabel ([string]$st.Profile.ExePath) ([string]$st.Profile.Args))
     foreach ($group in @($Item.DropDownItems)) {
         if ([string]$group.Tag -eq '__group__') { $group.DropDownDirection = [System.Windows.Forms.ToolStripDropDownDirection]::Left }
     }
@@ -29125,9 +29210,7 @@ function Set-RaCorePick($Leaf) {
     $st = $root.Tag
     $core = [string]$Leaf.Tag
     $st.Core = $core
-    # Выбранное ядро видно в самом пункте RetroArch, пока не нажато «Применить».
-    $name = $(if ($core -eq '') { T 'rom_swap_core_profile' } else { [string](Get-RetroArchCoreDisplayName ([string]$st.Profile.ExePath) $core) })
-    $st.PickText = [string]$st.Title + ' — ' + $name.Replace('&', '&&')
+    # Выбранное ядро отмечено только в подменю; в строке RetroArch - одна галочка, как у остальных эмуляторов.
     Clear-RaCorePickChecks $root
     $x = $Leaf
     while ($null -ne $x -and -not [object]::ReferenceEquals($x, $root)) { Set-SCMenuCheckVisual $x 'mark'; $x = $x.SCParent }
@@ -29137,8 +29220,12 @@ function Set-RaCorePick($Leaf) {
 }
 
 function Ensure-MainRaCoreMenu {
-    param([string]$ExePath = '')
+    param([string]$ExePath = '', $ProfileArgs = $null)
     try {
+        if ($null -eq $ProfileArgs) {
+            $ap = Get-ActiveEmulatorProfile
+            $ProfileArgs = $(if ($null -ne $ap) { [string]$ap.Args } else { '' })
+        }
         if ([string]::IsNullOrWhiteSpace($ExePath)) {
             $a = Get-ActiveEmulatorProfile
             if ($null -eq $a) { return }
@@ -29150,7 +29237,10 @@ function Ensure-MainRaCoreMenu {
         $cores = @()
         try { $cores = @(Get-RetroArchCoreDisplayListCached $ExePath) } catch { $cores = @() }
 
+        $profileLabel = Get-RetroArchProfileCoreLabel $ExePath ([string]$ProfileArgs)
+
         if ($null -ne $script:mainRaCoreMenu -and -not $script:mainRaCoreMenu.IsDisposed -and
+            [string]$script:mainRaCoreMenuProfileLabel -ceq $profileLabel -and
             [string]$script:mainRaCoreMenuExe -eq $ExePath -and
             [int]$script:mainRaCoreMenuCount -eq ($cores.Count + 1)) {
             return
@@ -29174,7 +29264,7 @@ function Ensure-MainRaCoreMenu {
         try { $menu.SuspendLayout() } catch {}
         try {
             $onLeaf = { param($s2, $e2) try { if ($null -ne $script:raCoreMenuPick) { & $script:raCoreMenuPick ([string]$s2.Tag) } else { Set-MainRaCoreChoice ([string]$s2.Tag) } } catch {} }
-            $tree = Add-RaCoreTree $menu.Items $cores $onLeaf
+            $tree = Add-RaCoreTree $menu.Items $cores $onLeaf $profileLabel
             $byTag = $tree.ByTag
             $byParent = $tree.ByParent
         } finally {
@@ -29190,6 +29280,7 @@ function Ensure-MainRaCoreMenu {
 
         $script:mainRaCoreMenu = $menu
         $script:mainRaCoreMenuExe = $ExePath
+        $script:mainRaCoreMenuProfileLabel = $profileLabel
         # Ключ сравнения со списком ядер (не Items.Count: в нём платформы вместо ядер и стрелки прокрутки).
         $script:mainRaCoreMenuCount = [int]($cores.Count + 1)
         $script:mainRaCoreMenuByTag = $byTag
@@ -29232,9 +29323,9 @@ function Set-MainRaCoreMenuDirection($Direction) {
 
 # То же меню ядер под полем «Ядро» карточки: правый край по правому краю поля, подменю влево.
 # $OnPick получает имя файла ядра ('' - ядро из аргументов профиля). Возвращает $true, если меню показано.
-function Show-CardRaCoreMenu($Combo, [string]$ExePath, [string]$CurCore, [scriptblock]$OnPick) {
+function Show-CardRaCoreMenu($Combo, [string]$ExePath, [string]$CurCore, [scriptblock]$OnPick, [string]$ProfileArgs = '') {
     try {
-        Ensure-MainRaCoreMenu $ExePath
+        Ensure-MainRaCoreMenu $ExePath $ProfileArgs
         $menu = $script:mainRaCoreMenu
         if ($null -eq $menu -or $menu.IsDisposed -or [string]$script:mainRaCoreMenuExe -ne $ExePath) { return $false }
         $frm = $Combo.FindForm()
@@ -29264,7 +29355,7 @@ function Show-MainRetroArchCoreMenu {
         if ($null -eq $active) { return }
         if (-not (Test-IsRetroArchProfile ([string]$active.Name) ([string]$active.ExePath))) { return }
 
-        Ensure-MainRaCoreMenu ([string]$active.ExePath)
+        Ensure-MainRaCoreMenu ([string]$active.ExePath) ([string]$active.Args)
         $menu = $script:mainRaCoreMenu
         if ($null -eq $menu -or $menu.IsDisposed) { return }
 
@@ -30179,7 +30270,6 @@ function Get-RetroArchCoreDisplayListCached([string]$exePath) {
 }
 
 # Какими ядрами сейчас запускаются те из $targets, что идут через эмулятор $profile. Counts: имя файла ядра ('' - без -L) -> число игр;
-# Label - названия ядер для подписи пункта RetroArch (не больше двух, дальше многоточие).
 function Get-RetroArchCoresInUse($targets, $profile) {
     $counts = @{}
     foreach ($t in @($targets)) {
@@ -30190,10 +30280,7 @@ function Get-RetroArchCoresInUse($targets, $profile) {
             if ($counts.ContainsKey($c)) { $counts[$c] = [int]$counts[$c] + 1 } else { $counts[$c] = 1 }
         } catch {}
     }
-    $names = @(@($counts.Keys) | Where-Object { [string]$_ -ne '' } | ForEach-Object { Get-RetroArchCoreDisplayName ([string]$profile.ExePath) ([string]$_) } | Sort-Object)
-    $label = (@($names | Select-Object -First 2)) -join ', '
-    if ($names.Count -gt 2) { $label += ', …' }
-    return [PSCustomObject]@{ Counts = $counts; Label = $label.Replace('&', '&&') }
+    return [PSCustomObject]@{ Counts = $counts }
 }
 
 # Подключает к пункту меню RetroArch выпадающий список ядер (загрузка при первом открытии подменю).
@@ -30204,7 +30291,7 @@ function Attach-RetroArchCoreSubmenu ($mi, $profile, [string]$curCore, $targets,
     try {
         $bgMenu = [System.Drawing.Color]::FromArgb(22, 28, 36)
         $mi.DropDownItems.Clear()
-        $ph = New-Object System.Windows.Forms.ToolStripMenuItem((T 'rom_swap_core_profile'))
+        $ph = New-Object System.Windows.Forms.ToolStripMenuItem('...')
         $ph.Enabled = $false
         $ph.BackColor = $bgMenu
         $ph.ForeColor = $steamUi.Muted
@@ -30301,7 +30388,9 @@ function Attach-RetroArchCoreSubmenu ($mi, $profile, [string]$curCore, $targets,
                         } elseif ($n -gt 0) { $check = 'mark' }
                         [void]$dd.Items.Add((& $mk $label $fc $check))
                     }
-                    & $add (T 'rom_swap_core_profile') ''
+                    $profileLabel = ''
+                    try { $profileLabel = Get-RetroArchProfileCoreLabel $exePath ([string]$st.Profile.Args) } catch {}
+                    if ($profileLabel -ne '') { & $add $profileLabel '' }
                     # Используемые ядра стоят сверху: в списке из сотни ядер их иначе не видно без прокрутки.
                     $used = @($cores | Where-Object { $counts.ContainsKey([string]$_.FileCore) })
                     $rest = @($cores | Where-Object { -not $counts.ContainsKey([string]$_.FileCore) })
@@ -30418,18 +30507,14 @@ function Get-RetroArchArgsTemplate([string]$core) {
 #     начало строки, перед уже существующими аргументами;
 #   - если строка аргументов пуста — используется прежнее поведение
 #     (Get-RetroArchArgsTemplate), с {rom} в конце;
-#   - если ядро не выбрано (пустая строка) — ранее вписанный параметр "-L"
-#     просто убирается из строки, а остальные аргументы сохраняются.
+#   - если ядро не выбрано (пустая строка) — строка не меняется: ядро,
+#     прописанное в профиле через "-L", остаётся.
 function Merge-RetroArchCoreArgs([string]$existingArgs, [string]$core) {
     $existingArgs = [string]$existingArgs
     $corePattern = '(?i)-L\s+"?(?:[^"\\/]*[\\/])*[^"\\/]+?_libretro\.dll"?'
     $hasCoreArg = $existingArgs -match $corePattern
 
-    if ([string]::IsNullOrWhiteSpace($core)) {
-        if (-not $hasCoreArg) { return $existingArgs }
-        $result = $existingArgs -replace $corePattern, ''
-        return ($result -replace '\s{2,}', ' ').Trim()
-    }
+    if ([string]::IsNullOrWhiteSpace($core)) { return $existingArgs }
 
     if ([string]::IsNullOrWhiteSpace($existingArgs)) {
         return Get-RetroArchArgsTemplate $core
@@ -30483,13 +30568,6 @@ function Get-RetroArchCoreInfo([string]$exePath, [string]$fileCore) {
         }
     } catch {}
     return $r
-}
-
-# Имя файла ядра из аргументов запуска ("-L cores\genesis_plus_gx_libretro.dll" -> genesis_plus_gx).
-function Get-RetroArchCoreFromArgs([string]$launchArgs) {
-    $m = [regex]::Match([string]$launchArgs, '(?i)-L\s+"?(?:[^"\\/]*[\\/])*(?<c>[^"\\/]+?)_libretro\.dll"?')
-    if ($m.Success) { return [string]$m.Groups['c'].Value }
-    return ''
 }
 
 # Расширения ROM, которые открывает ядро (supported_extensions из его .info). Если ядро не задано
@@ -36902,7 +36980,7 @@ function Get-DiscStampedCoverFile([string]$CoverPath, [int]$Count, [string]$Kind
     try {
         if ($Count -lt 2 -or -not [System.IO.File]::Exists($CoverPath)) { return $null }
         $ci = New-Object System.IO.FileInfo($CoverPath)
-        $key = ($CoverPath.ToLowerInvariant() + '|' + $ci.Length + '|' + $ci.LastWriteTimeUtc.Ticks + '|discs-tl|' + $Count + '|' + $Kind)
+        $key = ($CoverPath.ToLowerInvariant() + '|' + $ci.Length + '|' + $ci.LastWriteTimeUtc.Ticks + '|discs-tl-n|' + $Count + '|' + $Kind)
         $sha = [System.Security.Cryptography.SHA1]::Create()
         try { $hash = ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($key))) -replace '-', '').Substring(0, 16).ToLowerInvariant() } finally { $sha.Dispose() }
         $ext = '.jpg'; if ([System.IO.Path]::GetExtension($CoverPath).ToLowerInvariant() -eq '.png') { $ext = '.png' }
@@ -37784,7 +37862,7 @@ function Show-BulkFrameMenu {
             $menu.Show([System.Drawing.Point]$AtPoint)
         } elseif ($null -eq $Anchor) {
             $menu.Show([System.Windows.Forms.Cursor]::Position)
-        } elseif (-not $WithApply) {
+        } elseif (-not $WithApply -and $ForceBadge -eq '') {
             $menu.Show($Anchor, (New-Object System.Drawing.Point(([int]$Anchor.Width + 2), 0)), [System.Windows.Forms.ToolStripDropDownDirection]::BelowRight)
         } else {
             # Окно библиотеки (с «Применить»): правый край меню - по правому краю кнопки, как у меню «Сменить эмулятор».
@@ -75619,7 +75697,7 @@ function Get-DiscMasterBitmap {
     return $bmp
 }
 
-# Стопка дисков (без цифр): два диска для двухдисковой игры, три - для трёх и более. Высота $H, ширина по числу слоёв.
+# Стопка дисков с числом дисков в правом нижнем углу: два диска для двухдисковой игры, три - для трёх и более. Высота $H, ширина по числу слоёв.
 function New-DiscStackBitmap ([int]$Count, [int]$H = 20) {
     $layers = [Math]::Min(3, [Math]::Max(2, $Count))
     $step = [single]($H * 0.24)
@@ -75639,13 +75717,29 @@ function New-DiscStackBitmap ([int]$Count, [int]$H = 20) {
             $g.DrawImage($disc, $x, [single]1, $d, $d)
             if ($i -lt $layers - 1) { $g.FillEllipse($shade, $x, [single]1, $d, $d) }
         }
+        # Настоящее число дисков в правом нижнем углу переднего диска: белые цифры с тёмной обводкой.
+        $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+        $family = New-Object System.Drawing.FontFamily('Segoe UI')
+        $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(235, 10, 14, 20), [single]($H * 0.13))
+        $mx = New-Object System.Drawing.Drawing2D.Matrix
+        try {
+            $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+            $path.AddString([string]$Count, $family, [int][System.Drawing.FontStyle]::Bold, [single]($H * 0.62), (New-Object System.Drawing.PointF(0, 0)), [System.Drawing.StringFormat]::GenericTypographic)
+            # Прижимаем по реальным контурам цифр, а не по строке шрифта - с запасом на обводку.
+            $r = $path.GetBounds()
+            $pad = [single]($pen.Width / 2)
+            $mx.Translate([single]($w - $pad - $r.Right), [single]($H - $pad - $r.Bottom))
+            $path.Transform($mx)
+            $g.DrawPath($pen, $path)
+            $g.FillPath([System.Drawing.Brushes]::White, $path)
+        } finally { $path.Dispose(); $family.Dispose(); $pen.Dispose(); $mx.Dispose() }
     } finally { $g.Dispose(); $shade.Dispose() }
     return $bmp
 }
 
 # Стопка дисков на плитке прежней сетки: левый верхний угол, те же размер и отступы, что на обложке Steam.
-# $Top = 36 - под галочкой выбора, если она есть на плитке.
-function Add-DiscStackToPictureBox ($Pic, [int]$Count, [int]$Top = 6) {
+# Галочка выбора ложится поверх стопки, сама стопка не сдвигается.
+function Add-DiscStackToPictureBox ($Pic, [int]$Count) {
     $stack = $null
     try {
         if ($null -eq $Pic -or $null -eq $Pic.Image -or $Count -lt 2) { return }
@@ -75654,7 +75748,7 @@ function Add-DiscStackToPictureBox ($Pic, [int]$Count, [int]$Top = 6) {
         $g = [System.Drawing.Graphics]::FromImage($canvas)
         try {
             $g.DrawImage($Pic.Image, 0, 0, $canvas.Width, $canvas.Height)
-            $g.DrawImage($stack, 6, $Top, $stack.Width, $stack.Height)
+            $g.DrawImage($stack, 6, 6, $stack.Width, $stack.Height)
         } finally { $g.Dispose() }
         $old = $Pic.Image
         $Pic.Image = $canvas
@@ -85698,6 +85792,7 @@ public static class SCDlssBar
         string label = "DLSS";
         int sep = ver.IndexOf('|');
         if (sep > 0) { label = ver.Substring(0, sep); ver = ver.Substring(sep + 1); }
+        if (ver == "N/A") return; // библиотек нет - плашку не рисуем
         int bh = 24;
         g.FillRectangle(br, 0, h - bh, w, bh);
         int ty = h - bh + (bh - fL.Height) / 2;
@@ -86850,7 +86945,7 @@ public class SCFilterRenderer : ToolStripProfessionalRenderer
     {
         bool minus = (it.AccessibleDescription == "collrow");
         bool plus = (it.AccessibleDescription == "colladd");
-        bool newc = (it.AccessibleDescription == "collnew");   // «Создать коллекцию…»: зелёный круг с плюсом в одной колонке с красными кругами
+        bool newc = (it.AccessibleDescription == "collnew");   // «Создать коллекцию…»: плюс в одной колонке с крестиками
         if (!minus && !plus && !newc) return;
         if (minus) DrawEditGlyph(g, it);
         int w = it.Width, h = it.Height;
@@ -86868,10 +86963,10 @@ public class SCFilterRenderer : ToolStripProfessionalRenderer
         if (minus || newc)
         {
             // Тонкий крестик, как в списке EXE: серый, под курсором красный; у помеченной на удаление коллекции (greyx) приглушённый.
-            // «Создать коллекцию…» (collnew): зелёный плюс того же размера и толщины в той же колонке.
+            // «Создать коллекцию…» (collnew): серый плюс того же размера и толщины в той же колонке; зелёным он бывает только в поле ввода названия.
             bool grey = (!newc && it.AccessibleDefaultActionDescription == "greyx");
             Color cf;
-            if (newc) cf = it.Selected ? Color.FromArgb(76, 196, 104) : Color.FromArgb(52, 168, 83);
+            if (newc) cf = Color.FromArgb(123, 131, 146);
             else if (grey) cf = hot ? Color.FromArgb(140, 148, 158) : Color.FromArgb(78, 85, 96);
             else cf = hot ? Color.FromArgb(230, 90, 90) : Color.FromArgb(123, 131, 146);
             System.Drawing.Drawing2D.SmoothingMode oldSmM = g.SmoothingMode;
@@ -89536,8 +89631,9 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;font-family:
 .bd.rom{border-color:rgba(102,192,244,.7)}
 .lk{width:calc(20px*var(--s));height:calc(20px*var(--s));box-sizing:border-box;padding:calc(3px*var(--s));border-radius:50%;background:rgba(12,16,22,.78);border:1px solid rgba(102,192,244,.7);display:flex;align-items:center;justify-content:center}
 .lk svg{width:100%;height:100%;display:block}
+.lk.tl{position:absolute;top:calc(7px*var(--s));pointer-events:none;z-index:1}
+.t.ia .lk.tl{z-index:3}
 .t img.ds{left:calc(6px*var(--s));top:calc(6px*var(--s));height:calc(22px*var(--s));object-fit:contain;pointer-events:none;z-index:1}
-.t.cs:hover img.ds,.t.s img.ds,.t.ak.cs img.ds{top:calc(36px*var(--s))}
 .t.ia img.ds{z-index:3}
 .vr{padding:calc(2px*var(--s)) calc(7px*var(--s));border-radius:calc(9px*var(--s));background:rgba(12,16,22,.78);border:1px solid rgba(143,152,160,.55);color:#e6edf3;font-size:calc(11px*var(--s));font-weight:600;line-height:1.3}
 .t.ia{cursor:default;background:#1c222a;outline:calc(1.5px*var(--s)) dashed #4a5664;outline-offset:calc(-2px*var(--s))}
@@ -89606,17 +89702,18 @@ var all=new Map(),sel=new Set(),sig=null,newSig=null,keepScroll=false,savedTop=0
 function post(o){try{window.chrome.webview.postMessage(o);}catch(e){}}
 function applyDl(d,k){
   var v=dls.get(k),bar=d.querySelector('.dl');if(!bar)return;
-  if(!v){bar.style.display='none';return;}
+  if(!v||v.slice(-3)==='N/A'){bar.style.display='none';return;}
   var i=v.indexOf('|');bar.querySelector('.dn').textContent=i>0?v.substring(0,i):'DLSS';bar.querySelector('.dv').textContent=i>0?v.substring(i+1):v;bar.style.display='flex';
 }
 function fillIc(sp){var u=icons.get(sp.dataset.ic);if(u)sp.style.backgroundImage='url("'+u+'")';}
 function mkLk(){var sp=document.createElement('span');sp.className='lk';sp.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="#66c0f4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';return sp;}
-function mkDs(n){var l=n>2?3:2,w=24+6*(l-1);if(!mkDs.c)mkDs.c={};if(!mkDs.c[l]){var z=4,cv=document.createElement('canvas');cv.width=w*z;cv.height=24*z;var g=cv.getContext('2d');g.scale(z,z);var st=[[0,'#e28476'],[9,'#f0aa50'],[15,'#e8de5a'],[23,'#82d464'],[32,'#5fc3d7'],[41,'#5f7dcd'],[50,'#8c82a5'],[62,'#c4c8cb'],[90,'#b9bec1'],[116,'#fdfefe'],[140,'#b8bdc0'],[164,'#c0c2c5'],[172,'#d4a5a5']];
+function mkDs(n){var l=n>2?3:2,w=24+6*(l-1);if(!mkDs.c)mkDs.c={};if(!mkDs.c[n]){var z=4,cv=document.createElement('canvas');cv.width=w*z;cv.height=24*z;var g=cv.getContext('2d');g.scale(z,z);var st=[[0,'#e28476'],[9,'#f0aa50'],[15,'#e8de5a'],[23,'#82d464'],[32,'#5fc3d7'],[41,'#5f7dcd'],[50,'#8c82a5'],[62,'#c4c8cb'],[90,'#b9bec1'],[116,'#fdfefe'],[140,'#b8bdc0'],[164,'#c0c2c5'],[172,'#d4a5a5']];
   var ring=function(x,r,c,lw){g.beginPath();g.arc(x,12,r,0,7);g.strokeStyle=c;g.lineWidth=lw;g.stroke();};
   for(var i=0;i<l;i++){var x=12+6*i,cg=g.createConicGradient(0,x,12);for(var h=0;h<2;h++){for(var j=0;j<st.length;j++){cg.addColorStop((st[j][0]+180*h)/360,st[j][1]);}}cg.addColorStop(1,st[0][1]);
     g.beginPath();g.arc(x,12,11,0,Math.PI*2);g.arc(x,12,2.75,0,Math.PI*2,true);g.fillStyle=cg;g.fill();if(i<l-1){g.fillStyle='rgba(10,14,20,.31)';g.fill();}
-    ring(x,10.5,'rgba(245,247,248,.85)',0.5);ring(x,11,'rgba(10,14,20,.8)',0.6);ring(x,3,'rgba(245,247,248,.85)',0.5);}mkDs.c[l]=cv.toDataURL();}
-  var im=document.createElement('img');im.className='ds';im.draggable=false;im.src=mkDs.c[l];im.style.width='calc('+(22*w/24)+'px*var(--s))';return im;}
+    ring(x,10.5,'rgba(245,247,248,.85)',0.5);ring(x,11,'rgba(10,14,20,.8)',0.6);ring(x,3,'rgba(245,247,248,.85)',0.5);}
+    g.font='bold 15px "Segoe UI",sans-serif';g.textAlign='right';g.textBaseline='alphabetic';g.lineJoin='round';g.lineWidth=3.1;g.strokeStyle='rgba(10,14,20,.92)';g.fillStyle='#fff';g.strokeText(n,w-1.6,22.4);g.fillText(n,w-1.6,22.4);mkDs.c[n]=cv.toDataURL();}
+  var im=document.createElement('img');im.className='ds';im.draggable=false;im.src=mkDs.c[n];im.style.width='calc('+(22*w/24)+'px*var(--s))';return im;}
 function mkIc(key){var sp=document.createElement('span');sp.className='ic';sp.dataset.ic=key;fillIc(sp);return sp;}
 function sgOf(it){return [it.n,it.u,it.f,it.g?1:0,it.c?1:0,it.b||'',it.lk?1:0,it.dc||0,it.vr?1:0,it.ic||'',it.vi||'',it.a?1:0,it.p||'',it.al||''].join('\u0001');}
 /* Системные группы: ключ заголовка -> вид значка. «Без категории» — служебная группа, переименовывать её нельзя. */
@@ -89707,13 +89804,11 @@ function mk(it){
     im.src=urls[0];d.appendChild(im);
   }
   var sf=document.createElement('div');sf.className='sf';d.appendChild(sf);
-  if(it.b||it.vr||it.ic||it.lk){
+  if(it.b||it.vr||it.ic){
     var tr=document.createElement('div');tr.className='tr';
     /* Порядок справа налево: значок источника, плашка (ROM / Non-Steam), значок VR. */
     if(it.ic){tr.appendChild(mkIc(it.ic));}
     if(it.b){var bd=document.createElement('div');bd.className='bd'+(it.b==='ROM'?' rom':'');bd.textContent=it.b;tr.appendChild(bd);}
-    /* Значок связи версий (склеенные ROM) - слева от плашки ROM. */
-    if(it.lk){tr.appendChild(mkLk());}
     if(it.vr){
       if(it.vi){tr.appendChild(mkIc(it.vi));}
       else{var vr=document.createElement('div');vr.className='vr';vr.textContent='VR';tr.appendChild(vr);}
@@ -89721,6 +89816,8 @@ function mk(it){
     d.appendChild(tr);
   }
   if(it.dc>1){d.appendChild(mkDs(it.dc));}
+  /* Значок связи версий (склеенные ROM) - там же, где стопка дисков (слева сверху); при стопке - справа от неё. */
+  if(it.lk){var lk=mkLk();lk.className='lk tl';var lx=it.dc>1?6+22*(24+6*((it.dc>2?3:2)-1))/24+4:6;lk.style.left='calc('+lx+'px*var(--s))';d.appendChild(lk);}
   if(it.al){var al=document.createElement('div');al.className='al';al.textContent=it.al;d.appendChild(al);}
   var dl=document.createElement('div');dl.className='dl';dl.innerHTML='<span class="dn"></span><span class="dv"></span>';d.appendChild(dl);applyDl(d,it.k);
   if(it.c){var ck=document.createElement('div');ck.className='ck';d.appendChild(ck);}
@@ -91191,7 +91288,7 @@ function Show-SteamLibraryBrowser {
             for ($i = 0; $i -lt $cn; $i++) {
                 $k = $tile.Controls[$i]
                 if ([object]::ReferenceEquals($k, $pic)) { continue }
-                if ([int]$k.Left -gt 4 -and [int]$k.Top -lt 24 -and ((([int]$k.Left + [int]$k.Width) -ge ($tw - 10)) -or [string]$k.Name -eq 'RomLinkBadge')) {
+                if ([int]$k.Left -gt 4 -and [int]$k.Top -lt 24 -and ((([int]$k.Left + [int]$k.Width) -ge ($tw - 10)))) {
                     if ($pillLeft -lt 0 -or [int]$k.Left -lt $pillLeft) { $pillLeft = [int]$k.Left }
                 }
             }
@@ -92380,7 +92477,7 @@ function Show-SteamLibraryBrowser {
             $miNew = New-Object System.Windows.Forms.ToolStripMenuItem
             $miNew.Text = ((T 'coll_new') + [string][char]0x2026)
             $miNew.Tag = '__new__'
-            $miNew.AccessibleDescription = 'collnew'   # зелёный круг с плюсом справа рисует SCFilterRenderer
+            $miNew.AccessibleDescription = 'collnew'   # серый плюс справа рисует SCFilterRenderer
             $miNew.BackColor = [System.Drawing.Color]::FromArgb(22, 28, 36)
             $miNew.ForeColor = $steamUi.Text
             # Строка, которую сейчас правят, остаётся скрытой, даже если меню захочет её показать.
@@ -92927,7 +93024,7 @@ function Show-SteamLibraryBrowser {
             $cmenuLc.MinimumSize = New-Object System.Drawing.Size(220, 0)
             # Длинный список прокручивается колесом в окне из 18 пунктов, со стрелками сверху и снизу.
             try { Enable-MenuWheelScroll $cmenuLc 18 $null } catch {}
-            $cmenuLc.Show($btnLauncherColl, (New-Object System.Drawing.Point(0, $btnLauncherColl.Height)))
+            Show-MenuRightAligned $cmenuLc $btnLauncherColl
             try { Enable-MenuDismiss $cmenuLc $null $btnLauncherColl } catch {}
             # Клики по сетке игр (окно со встроенным браузером) не доходят до перехватчика сообщений приложения: пока список открыт,
             # нажатие кнопки мыши где угодно вне списка и вне самой кнопки (её закрывает Enable-MenuDismiss) закрывает список.
@@ -94524,8 +94621,7 @@ function Show-SteamLibraryBrowser {
                 $romEmuIcon = $null
                 try { $romEmuIcon = Get-LibEmulatorBadgeBitmap (Get-EntryEmulatorProfile $entry) } catch { $romEmuIcon = $null }
                 if ($null -ne $romEmuIcon) { Add-LauncherBadgeToPictureBox $pic $romEmuIcon 22 6 }
-                $dsTop = if (& $isSteamEntrySelectable $entry) { 36 } else { 6 }
-                Add-DiscStackToPictureBox $pic (Get-ShortcutDiscCount $entry) $dsTop
+                Add-DiscStackToPictureBox $pic (Get-ShortcutDiscCount $entry)
             }
         } catch {}
     }
@@ -96855,12 +96951,12 @@ function Show-SteamLibraryBrowser {
                 $plb.Add_Paint({
                     param($xs, $xe)
                     try {
-                        # Тот же зелёный плюс, что рисует меню у строки «Создать коллекцию…»; под курсором светлее.
+                        # Тот же плюс, что рисует меню у строки «Создать коллекцию…»: серый, зелёный только под курсором (здесь он создаёт коллекцию).
                         $xg = $xe.Graphics
                         $xg.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
                         $pcx = [int][Math]::Floor($xs.Width / 2.0)
                         $pcy = [int][Math]::Floor($xs.Height / 2.0)
-                        $pcol = $(if ($xs.Tag -eq 'hot') { [System.Drawing.Color]::FromArgb(76, 196, 104) } else { [System.Drawing.Color]::FromArgb(52, 168, 83) })
+                        $pcol = $(if ($xs.Tag -eq 'hot') { [System.Drawing.Color]::FromArgb(76, 196, 104) } else { [System.Drawing.Color]::FromArgb(123, 131, 146) })
                         $pp = New-Object System.Drawing.Pen($pcol, 1.6)
                         $xg.DrawLine($pp, ($pcx - 5), $pcy, ($pcx + 5), $pcy)
                         $xg.DrawLine($pp, $pcx, ($pcy - 5), $pcx, ($pcy + 5))
@@ -97331,7 +97427,7 @@ function Show-SteamLibraryBrowser {
                 if ($null -ne $tag) {
                     if ($tag.Picker) {
                         # Тот же подменю ядер, что в главном окне (смена через Invoke-PanelCtxRomSwap).
-                        Attach-RetroArchCoreSubmenu $mi $tag.Profile ([string]$tag.CurCore) @($tag.Targets) 'lib'
+                        Attach-RetroArchCoreSubmenu $mi $tag.Profile ([string]$tag.CurCore) @($tag.Targets) 'lib' $tag.Counts
                     } else {
                         $mi.Add_Click({
                             param($s2, $e2)
@@ -97386,7 +97482,7 @@ function Show-SteamLibraryBrowser {
                             foreach ($tg1 in @($targets)) { try { $coreSet[[string](Get-EntryRetroArchCore $tg1)] = $true } catch {} }
                             if ($coreSet.Count -eq 1) { $epCore = [string]@($coreSet.Keys)[0] }
                         }
-                        $mi = & $newItem ([string]$ep.Name) ([PSCustomObject]@{ Targets = @($targets); Profile = $ep; Core = ''; Picker = $true; CurCore = $epCore; Title = [string]$ep.Name })
+                        $mi = & $newItem ([string]$ep.Name) ([PSCustomObject]@{ Targets = @($targets); Profile = $ep; Core = ''; Picker = $true; CurCore = $epCore; Title = [string]$ep.Name; Counts = $(if ($isCur -and $targetTotal -gt 1) { (Get-RetroArchCoresInUse $targets $ep).Counts } else { $null }) })
                     } else {
                         $mi = & $newItem ([string]$ep.Name) ([PSCustomObject]@{ Targets = @($targets); Profile = $ep; Core = ''; Picker = $false })
                     }
@@ -97401,10 +97497,6 @@ function Show-SteamLibraryBrowser {
                     } elseif ($markCurrent -and $targetTotal -eq 1) {
                         # Одна игра - выбор одиночный: «птичка» только у текущего эмулятора, без пустых квадратов.
                         if ($emuCount -gt 0) { Set-SCMenuCheckVisual $mi 'mark' } else { Set-SCMenuCheckVisual $mi 'none' }
-                    }
-                    if ($hasCores -and $isCur) {
-                        $inUse = Get-RetroArchCoresInUse $targets $ep
-                        if ($inUse.Label -ne '') { $mi.Text = [string]$ep.Name + ' — ' + $inUse.Label + $mi.Text.Substring(([string]$ep.Name).Length) }
                     }
                     try {
                         $ico = Get-EmulatorIconBitmap $ep
@@ -97510,7 +97602,6 @@ function Show-SteamLibraryBrowser {
                     $inUse = $null
                     if ($hasCores) {
                         $inUse = Get-RetroArchCoresInUse $swTargets $ep
-                        if ($inUse.Label -ne '') { $mi.Text = $mi.Text + ' — ' + $inUse.Label }
                     }
                     if ($nSw -gt 0 -and $nSw -lt $swTotal) { $mi.Text = $mi.Text + '  (' + [string]$nSw + '/' + [string]$swTotal + ')' }
                     $mi.BackColor = [System.Drawing.Color]::FromArgb(22, 28, 36)
@@ -98172,6 +98263,7 @@ function Show-SteamLibraryBrowser {
             $barLabel = 'DLSS'
             $sepIx = $ver.IndexOf('|')
             if ($sepIx -gt 0) { $barLabel = $ver.Substring(0, $sepIx); $ver = $ver.Substring($sepIx + 1) }
+            if ($ver -eq 'N/A') { return }   # библиотек нет - плашку не рисуем
             [System.Windows.Forms.TextRenderer]::DrawText($g, $barLabel, $fL, (New-Object System.Drawing.Point(8, $ty)), [System.Drawing.Color]::White, $tf)
             $vw = [System.Windows.Forms.TextRenderer]::MeasureText($ver, $fR, $huge, $tf).Width
             [System.Windows.Forms.TextRenderer]::DrawText($g, $ver, $fR, (New-Object System.Drawing.Point(([int]($w - $vw - 8)), $ty)), [System.Drawing.Color]::FromArgb(225, 228, 232), $tf)
@@ -98421,8 +98513,7 @@ function Show-SteamLibraryBrowser {
                                     Add-LauncherBadgeToPictureBox $pic $romEmuIcon 22 6
                                     $nsb.Location = New-Object System.Drawing.Point(([int]$script:libTileInnerW - 6 - 22 - 4 - [int]$nsb.Width), 9)
                                 }
-                                $dsTop = if (& $isSteamEntrySelectable $entry) { 36 } else { 6 }
-                                Add-DiscStackToPictureBox $pic (Get-ShortcutDiscCount $entry) $dsTop
+                                Add-DiscStackToPictureBox $pic (Get-ShortcutDiscCount $entry)
                             } elseif ($null -ne $tileWrapProf) {
                                 $wrapTileIcon = $null
                                 try { $wrapTileIcon = Get-LibEmulatorBadgeBitmap $tileWrapProf } catch { $wrapTileIcon = $null }
@@ -98452,7 +98543,11 @@ function Show-SteamLibraryBrowser {
                                 if ($lkCnt -gt 0) {
                                     $lkb = New-RomLinkBadgeControl 16
                                     $lkb.Name = 'RomLinkBadge'
-                                    $lkb.Location = New-Object System.Drawing.Point(([int]$nsb.Left - 4 - [int]$lkb.Width), [int]$nsb.Top)
+                                    # Там же, где стопка дисков (слева сверху); при стопке - справа от неё.
+                                    $lkX = 6
+                                    $lkDc = [int](Get-ShortcutDiscCount $entry)
+                                    if ($lkDc -ge 2) { $lkX = 6 + [int][Math]::Ceiling(22 + 22 * 0.24 * ([Math]::Min(3, $lkDc) - 1)) + 4 }
+                                    $lkb.Location = New-Object System.Drawing.Point($lkX, 9)
                                     $lkb.Tag = $entry
                                     $lkb.Add_Click($click)
                                     $lkb.Add_MouseEnter({
@@ -104201,6 +104296,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
             }
         } catch {}
         try { $txtLaunchOptions.Text = Format-EmulatorLaunchArgs $argsTemplate $romPath } catch {}
+        if ($null -ne $syncParamsRom) { $paramsRom.Shown = ''; & $syncParamsRom }
     }
 
     # Показывает/прячет поле "Ядро" по текущему выбранному эмулятору и
@@ -104225,7 +104321,9 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
             $coreGameState.Suppress = $true
             try {
                 $cmbCoreGame.Items.Clear()
-                [void]$cmbCoreGame.Items.Add($coreGamePlaceholder)
+                $emptyText = Get-RetroArchProfileCoreLabel ([string]$profile.ExePath) ([string]$profile.Args)
+                if ($emptyText -eq '') { $emptyText = $coreGamePlaceholder }
+                [void]$cmbCoreGame.Items.Add($emptyText)
                 $files = @('')
                 $coreGameState.ExePath = [string]$profile.ExePath
                 foreach ($c in @(Get-RetroArchCoreDisplayList ([string]$profile.ExePath))) {
@@ -104352,7 +104450,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
                 if ($idx -eq 0) { return }
             }
             if ($idx -lt $cmbCoreGame.Items.Count) { $cmbCoreGame.SelectedIndex = $idx }
-        })
+        } ([string]$emuProfiles[$cmbEmulator.SelectedIndex].Args))
     })
     $cmbCoreGame.Add_Enter({ $script:lastCoreRomKey = [string](& $getCoreGameFile) })
     $cmbCoreGame.Add_SelectedIndexChanged({ & $rebuildArgsForCoreGame })
@@ -104491,6 +104589,14 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
     $picRomDiscs.BackColor = $steamUi.Bg
     $picRomDiscs.Visible = $false
     $dlg.Controls.Add($picRomDiscs)
+    # Подпись «Мультидиск» слева от стопки дисков. Лежит в самом низу z-порядка, чтобы не перекрывать поле «Связи».
+    $lblRomDiscs = New-Object System.Windows.Forms.Label
+    $lblRomDiscs.Text = (T 'rom_lbl_multidisc')
+    $lblRomDiscs.ForeColor = $steamUi.Muted
+    $lblRomDiscs.BackColor = $steamUi.Bg
+    $lblRomDiscs.TextAlign = [System.Drawing.ContentAlignment]::MiddleRight
+    $lblRomDiscs.Visible = $false
+    $dlg.Controls.Add($lblRomDiscs)
     $script:EditorDiscCount = -1
     # Галочка рисуется так же, как в остальных панелях программы (см. «Распаковывать архивы»): квадрат 14x14,
     # заливка Accent с белой «птичкой» при включении, иначе рамка Muted (белая при наведении/фокусе).
@@ -104852,6 +104958,8 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
         if ($changed) { $romLink.Dirty = $true }
         $romLink.View = $view
         $romLink.Current = $k
+        # На время переключения в «Параметрах» снова основной файл прежней версии.
+        if ($paramsRom.Shown) { $txtLaunchOptions.Text = & $getParamsText; $paramsRom.Shown = '' }
         $gamePathVar.Value = [string]$ver.Path
         $savedRomWrap.Archive = [string]$view.Archive
         $savedRomWrap.Entry = [string]$view.Entry
@@ -104864,6 +104972,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
         & $applySavedRomChoice
         $newRom = [string](& $getSelectedRomPath)
         if ($oldRom -and $newRom) { $txtLaunchOptions.Text = $txtLaunchOptions.Text.Replace($oldRom, $newRom) }
+        & $syncParamsRom
         if ($originalCardNameVar.Value) { $dlg.Text = $dlg.Text.Replace([string]$originalCardNameVar.Value, [string]$ver.Name) }
         $originalCardNameVar.Value = [string]$ver.Name
         $romLink.Snap = [string](& $getLinkSig)
@@ -104932,6 +105041,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
             $cmbRomEntry.DropDownWidth = [Math]::Min($maxW, 520)
         }
         $cmbRomEntry.Invalidate()
+        if ($null -ne $syncParamsRom) { & $syncParamsRom }
     }
     $cmbRomEntry.AllText = [string](T 'card_exe_all')
     $cmbRomEntry.NoneText = [string](T 'card_exe_none')
@@ -105177,6 +105287,20 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
             if ($null -eq $c -or $row -lt 0 -or $row -ge @($romEntryState.Paths).Count) { return }
             $gone = [string]$romEntryState.Paths[$row]
             if (-not $gone) { $gone = [string]$c.FullName }
+            # Добавленный файл (не диск набора): убирается из списка игры, на диске остаётся. У архива - весь архив.
+            $src = $gone.Split('>')[0]
+            if (@($romEntryState.DiscFiles) -inotcontains $gone -and @($editorState.Variants) -icontains $src) {
+                $wasAsk = [bool]$romEntryState.Ask
+                $editorState.Variants = [string[]]@(@($editorState.Variants) | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) -and [string]$_ -ine $src })
+                if ($null -ne $c.PSObject.Properties['ArchiveEntry']) {
+                    if (([string]$c.ArchiveEntry).Split('>')[0] -ieq $src) { $c.ArchiveEntry = $(if ($wasAsk) { '?' } else { '' }) }
+                    # Других файлов не осталось - спрашивать не из чего.
+                    if (@($editorState.Variants).Count -eq 0 -and $null -eq $c.PSObject.Properties['ArchiveEntries'] -and [string]$c.ArchiveEntry -eq '?') { $c.ArchiveEntry = '' }
+                }
+                & $refreshAfterMultiDiscChange
+                & $syncRomChecks
+                return
+            }
             $left = @($romEntryState.DiscFiles | Where-Object { $_ -ine $gone })
             if ($left.Count -eq @($romEntryState.DiscFiles).Count) { return }
             if (-not [bool](& $isMultiDiscCand $c)) {
@@ -105273,6 +105397,71 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
             }
         } catch {}
         return $gamePath
+    }
+
+    # «Параметры» показывают выбранный в списке «ROM» файл (другой диск или версию), а не только основной.
+    # Shown - путь, подставленный в поле вместо основного ('' - в поле основной).
+    $paramsRom = [PSCustomObject]@{ Shown = '' }
+    $getChosenRomPath = {
+        $main = [string](& $getSelectedRomPath)
+        # «Один m3u»: запускается набор целиком, в параметрах всегда m3u.
+        if ($main -match '(?i)\.m3u8?$') { return $main }
+        $entry = [string](& $getSelectedRomEntry)
+        if ($entry -eq '?') {
+            # «Спрашивать при запуске»: запомненный файл, иначе основной, а если он снят галочкой - первый отмеченный.
+            $key = $(if ($romEntryState.MemKey) { [string]$romEntryState.MemKey } else { [string](& $getPickKey) })
+            $entry = [string](Get-RomPickMemory $key)
+            if (-not $entry -and $romPick.Skip.Contains($main)) {
+                for ($i = $cmbRomEntry.FirstCheckRow; $i -lt @($romEntryState.Paths).Count; $i++) {
+                    $v = [string](& $getRomRowValue $i)
+                    if ($v -and -not $romPick.Skip.Contains($v)) { $entry = $v; break }
+                }
+            }
+        }
+        # «источник>файл внутри архива» - в параметрах путь самого источника; имя внутри архива путём не является.
+        $file = ([string]$entry).Split('>')[0]
+        if ($file -match '^([A-Za-z]:\\|\\\\)' -and (Test-Path -LiteralPath $file -PathType Leaf)) { return $file }
+        return $main
+    }
+    $syncParamsRom = {
+        if (-not $IsRomEntry -or $null -eq $txtLaunchOptions) { return }
+        try {
+            $main = [string](& $getSelectedRomPath)
+            $target = [string](& $getChosenRomPath)
+            # Выбор при запуске из двух и более отмеченных файлов: вместо пути и имени файла - условный {rom}.
+            # Только показ: $getParamsText возвращает на его место основной файл.
+            $askMany = $false
+            if ($romLink.Rows.Count -gt 0) {
+                # Связанные игры: на месте поля «Файл» своё поле, решают его галочки (основной m3u тоже может быть одной из версий).
+                $askMany = ($romLink.Ask -and $romLink.Checks.Count -ge 2)
+                if (-not $askMany) {
+                    # Без меню: запускается запомненный файл, иначе первый отмеченный.
+                    $one = [string](Get-RomPickMemory ([string]$romLink.View.Sources[0]))
+                    if (-not $one -or -not $romLink.Checks.Contains($one)) {
+                        $one = [string](@($romLink.Rows | ForEach-Object { $_.Values } | Where-Object { $romLink.Checks.Contains([string]$_) }) | Select-Object -First 1)
+                    }
+                    $file = $one.Split('>')[0]
+                    $target = $(if ($file -match '^([A-Za-z]:\\|\\\\)' -and (Test-Path -LiteralPath $file -PathType Leaf)) { $file } else { $main })
+                }
+            } else {
+                $askMany = (-not $romEntryState.M3uMode -and [string](& $getSelectedRomEntry) -eq '?' -and @(& $getRomCheckedRows).Count -ge 2)
+            }
+            if ($askMany) { $target = '{rom}' }
+            $current = $(if ($paramsRom.Shown) { [string]$paramsRom.Shown } else { $main })
+            # Пути в поле нет (параметры исправлены вручную) - текст не трогаем.
+            if (-not $current -or -not $target -or -not $txtLaunchOptions.Text.Contains($current)) { return }
+            if ($current -cne $target) { $txtLaunchOptions.Text = $txtLaunchOptions.Text.Replace($current, $target) }
+            $paramsRom.Shown = $(if ($target -ine $main) { $target } else { '' })
+        } catch { try { Write-LauncherLog ('params rom sync failed: ' + [string]$_.Exception.Message) } catch {} }
+    }
+    # Текст «Параметров» с основным файлом - для сохранения, запуска и проверки изменений.
+    $getParamsText = {
+        $text = [string]$txtLaunchOptions.Text
+        if ($paramsRom.Shown) {
+            $main = [string](& $getSelectedRomPath)
+            if ($main) { $text = $text.Replace([string]$paramsRom.Shown, $main) }
+        }
+        return $text.Trim()
     }
 
     # Пункт списка ROM - m3u мультидисковой игры (сгенерированный нами или найденный в папке).
@@ -105406,6 +105595,8 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
             }
             # Список задал пользователь: файл m3u перезаписывается при добавлении/запуске игры.
             Set-MultiDiscActive $mc @($files) $askMode $m3uPath $m3uRel $true
+            # «Один m3u»: прежний выбор отдельного диска не должен уходить в ярлык вместо набора.
+            if (-not $askMode -and $null -ne $mc.PSObject.Properties['ArchiveEntry']) { $mc.PSObject.Properties.Remove('ArchiveEntry') }
             $editorState.MultiDiscManual = $false
             $prevRomIdx = $cmbRom.SelectedIndex
             $cmbRom.SelectedIndex = $carIdx
@@ -105625,6 +105816,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
                 }
             }
             $picRomDiscs.Visible = $false
+            $lblRomDiscs.Visible = $false
             if ([bool]$IsRomEntry -and $discCount -gt 1) {
                 if ($null -ne $picRomDiscs.Image) { $picRomDiscs.Image.Dispose() }
                 $picRomDiscs.Image = New-DiscStackBitmap $discCount 24
@@ -105633,6 +105825,11 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
                 $picRomDiscs.Left = [int]$picRomDiscs.Tag - $picRomDiscs.Width + 1
                 $picRomDiscs.Visible = $true
                 $picRomDiscs.BringToFront()
+                $lblRomDiscs.Width = [System.Windows.Forms.TextRenderer]::MeasureText([string]$lblRomDiscs.Text, $lblRomDiscs.Font).Width + 4
+                $lblRomDiscs.Height = $picRomDiscs.Height
+                $lblRomDiscs.Location = New-Object System.Drawing.Point(($picRomDiscs.Left - $lblRomDiscs.Width - 4), $picRomDiscs.Top)
+                $lblRomDiscs.Visible = $true
+                $lblRomDiscs.SendToBack()
             }
             $btnMultiDiscEdit.Text = (& $getDiscsBtnText $discCount)
             $btnMultiDiscEdit.Invalidate()
@@ -105879,7 +106076,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
             # Один файл игры (не архив и не склейка): показываем его имя.
             if ($entries.Count -eq 0 -and $null -ne $cand) { [void]$cmbRomEntry.Items.Add([string]$cmbRom.Items[$cmbRom.SelectedIndex]); $selIdx = 0 }
             if ($selIdx -ge 0) { $cmbRomEntry.SelectedIndex = $selIdx }
-            # Крестик удаления - только у дисков набора.
+            # Крестик удаления - у дисков набора и у добавленных к игре файлов (основной ROM не убирается).
             $noRemove = New-Object 'bool[]' ([Math]::Max(0, $cmbRomEntry.Items.Count))
             $romEntryState.DiscFiles = @($dFiles | ForEach-Object { [string]$_ })
             $romEntryState.DiscAsk = [bool]$discAsk
@@ -105890,7 +106087,8 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
                     $rf = [string]$paths[$ri]
                     if ($rf -eq '' -and ($discList -or $discAsk)) { $rf = [string]$cand.FullName }
                 }
-                $noRemove[$ri] = -not ($rf -and @($romEntryState.DiscFiles) -contains $rf)
+                $isAdded = ($rf -and @($variantList) -contains $rf.Split('>')[0])
+                $noRemove[$ri] = -not ($isAdded -or ($rf -and @($romEntryState.DiscFiles) -contains $rf))
             }
             $cmbRomEntry.NoRemove = $noRemove
             # Порядок дисков для m3u меняется стрелками ▲▼ и перетягиванием, как приоритет регионов в профиле эмулятора.
@@ -105904,13 +106102,13 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
                 $cmbRomEntry.MoveMax = $cmbRomEntry.Items.Count - 1 - $romEntryState.DiscOff.Count   # снятые внизу, их не двигают
                 foreach ($it in $cmbRomEntry.Items) {
                     $w = [System.Windows.Forms.TextRenderer]::MeasureText([string]$it, $cmbRomEntry.Font).Width + 112
-                    if ($w -gt $cmbRomEntry.DropDownWidth) { $cmbRomEntry.DropDownWidth = [Math]::Min($w, 520) }
+                    if ($w -gt $cmbRomEntry.DropDownWidth) { $cmbRomEntry.DropDownWidth = [Math]::Min($w, 760) }
                 }
             }
             # Подсказка поля: имя архива (в списке только файлы из него).
             $cmbRomEntry.Tag = $(if ($null -ne $cand -and $null -ne $cand.PSObject.Properties['ArchiveEntries'] -and $null -ne $cand.ArchiveEntries) { [System.IO.Path]::GetFileName([string]$cand.FullName) } else { '' })
-            # Один пункт - только просмотр: список не раскрывается, вид обычный.
-            $oneEntry = ($cmbRomEntry.Items.Count -le 1)
+            # Один пункт без строки «Добавить…» - только просмотр: список не раскрывается, вид обычный.
+            $oneEntry = ($cmbRomEntry.Items.Count -le 1 -and -not $cmbRomEntry.HasAddRow)
             try { $cmbRomEntry.Locked = $oneEntry } catch {}
             try {
                 $entryFill = $steamUi.Input
@@ -105950,10 +106148,10 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
         $cmbRomEntry.SubAt = [int[]]$subAt
         $cmbRomEntry.SubTitles = [string[]]$subTitles
         & $syncRomChecks
-        if ($subAt.Count -gt 0) { $cmbRomEntry.DropDownWidth = [Math]::Min($cmbRomEntry.DropDownWidth + 18, 520) }
+        if ($subAt.Count -gt 0) { $cmbRomEntry.DropDownWidth = [Math]::Min($cmbRomEntry.DropDownWidth + 18, 760) }
         if ($group) {
             $need = [System.Windows.Forms.TextRenderer]::MeasureText($group, $cmbRomEntry.Font).Width + 60 + $cmbRomEntry.RootShift
-            $cmbRomEntry.DropDownWidth = [Math]::Min([Math]::Max($need, $cmbRomEntry.DropDownWidth + 18), 520)
+            $cmbRomEntry.DropDownWidth = [Math]::Min([Math]::Max($need, $cmbRomEntry.DropDownWidth + 18), 760)
         }
         & $setRomEntryVisible $true
     }
@@ -106030,6 +106228,7 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
             $key = [string](& $getPickKey)
             if ([string](Get-RomPickMemory $key)) { Set-RomPickMemory $key ''; & $updateRomEntryList }
         }
+        & $syncParamsRom
     })
 
     # Заполняет $cmbRom списком кандидатов и выбирает лучший: сначала ROM,
@@ -106211,7 +106410,8 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
         } catch {}
     })
 
-    $btnBrowseRom.Add_Click({
+    # Выбор файлов ROM: вызывается строкой «Добавить…» внизу списка «ROM».
+    $addRomFiles = {
         $ofdRom = New-Object System.Windows.Forms.OpenFileDialog
         # Галочка «Мультидисковый» включена: выбираем сразу все диски игры, из них собирается m3u.
         $multiPick = [bool]$romEntryState.CanMulti
@@ -106234,49 +106434,82 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
         }
         $ofdRom.CheckFileExists = $true
         $canMulti = [bool]$romEntryState.CanMulti
-        $ofdRom.Multiselect = $canMulti
+        $ofdRom.Multiselect = $true
         try { if (Test-Path -LiteralPath $gamePath) { $ofdRom.InitialDirectory = if (Test-Path -LiteralPath $gamePath -PathType Leaf) { [System.IO.Path]::GetDirectoryName($gamePath) } else { $gamePath } } } catch {}
-        if ($ofdRom.ShowDialog($dlg) -ne [System.Windows.Forms.DialogResult]::OK) { return }
-        if ($canMulti) {
+        # Файлы, которые уже есть в списке, в окне выбора сразу выделены.
+        $chosen = $null
+        try {
+            $have0 = @(@(& $getShownRomFiles) + @($romEntryState.DiscFiles) + @($editorState.Variants))
+            $c0 = & $getRomCand
+            if ($null -ne $c0) { $have0 = @([string]$c0.FullName) + $have0 }
+            $have0 = @($have0 | ForEach-Object { ([string]$_).Split('>')[0] } | Where-Object { $_ -and $_ -notmatch '(?i)\.m3u8?$' -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -Unique)
+            $startDir = [string]$ofdRom.InitialDirectory
+            if ($have0.Count -gt 0) { $startDir = [System.IO.Path]::GetDirectoryName([string]$have0[0]) }
+            $select = [string[]]@($have0 | Where-Object { [System.IO.Path]::GetDirectoryName($_) -ieq $startDir })
+            Initialize-SCShellSelect
+            $fp = ([string]$ofdRom.Filter).Split('|')
+            $specs = [SCShellSelect+FilterSpec[]]@(for ($k = 0; $k + 1 -lt $fp.Count; $k += 2) {
+                $spec = New-Object 'SCShellSelect+FilterSpec'
+                $spec.Name = $fp[$k]; $spec.Spec = $fp[$k + 1]
+                $spec
+            })
+            $chosen = [string[]][SCShellSelect]::PickFiles($dlg.Handle, [string]$ofdRom.Title, $specs, $startDir, $select)
+            try { Write-LauncherLog ('rom pick preselect (' + $select.Count + '): ' + [SCShellSelect]::Status) } catch {}
+        } catch { try { Write-LauncherLog ('rom pick dialog failed: ' + [string]$_.Exception.Message) } catch {}; $chosen = $null }
+        if ($null -eq $chosen) {
+            if ($ofdRom.ShowDialog($dlg) -ne [System.Windows.Forms.DialogResult]::OK) { return }
+            $chosen = [string[]]$ofdRom.FileNames
+        }
+        # Порядок файлов: по имени, числа сравниваются как числа («Disc 2» раньше «Disc 10»).
+        $numEval = [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $m.Value.PadLeft(10, '0') }
+        $picked = @($chosen | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | Sort-Object { [regex]::Replace([System.IO.Path]::GetFileName([string]$_), '\d+', $numEval) })
+        if ($picked.Count -eq 0) { return }
+        # Что уже есть у игры: набор дисков или один файл.
+        $curF = @()
+        $curC = $null
+        $curMulti = $false
+        try {
+            if ($cmbRom.SelectedIndex -ge 0 -and $cmbRom.SelectedIndex -lt $romCandidates.Count) {
+                $curC = $romCandidates[$cmbRom.SelectedIndex]
+                $curMulti = [bool](& $isMultiDiscCand $curC)
+                if ($curMulti) {
+                    $pmC = $curC.PSObject.Properties['MultiDiscFiles']
+                    if ($null -ne $pmC -and @($pmC.Value).Count -gt 0) { $curF = @($pmC.Value) } else { $curF = @(Get-M3uDiscPaths ([string]$curC.FullName)) }
+                } elseif ($null -eq $curC.PSObject.Properties['ArchiveEntries'] -or $null -eq $curC.ArchiveEntries) { $curF = @([string]$curC.FullName) }
+            }
+        } catch { try { Write-LauncherLog ('rom add state failed: ' + [string]$_.Exception.Message) } catch {} }
+        # Только образы дисков (под любыми именами) - мультидиск. Всё остальное добавляется обычным списком.
+        $discExts = @('.cue', '.gdi', '.chd', '.cdi', '.iso', '.pbp')
+        $set = @(@($curF) + @($picked) | Select-Object -Unique)
+        $asDiscs = $canMulti -and $set.Count -ge 2 -and @($set | Where-Object { $discExts -notcontains [System.IO.Path]::GetExtension([string]$_) }).Count -eq 0
+        if ($asDiscs) {
             try {
-                $picked = @($ofdRom.FileNames | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
-                # Что уже есть у игры: набор дисков или один файл.
-                $curF = @()
-                $curC = $null
-                $curMulti = $false
-                if ($cmbRom.SelectedIndex -ge 0 -and $cmbRom.SelectedIndex -lt $romCandidates.Count) {
-                    $curC = $romCandidates[$cmbRom.SelectedIndex]
-                    $curMulti = [bool](& $isMultiDiscCand $curC)
-                    if ($curMulti) {
-                        $pmC = $curC.PSObject.Properties['MultiDiscFiles']
-                        if ($null -ne $pmC -and @($pmC.Value).Count -gt 0) { $curF = @($pmC.Value) } else { $curF = @(Get-M3uDiscPaths ([string]$curC.FullName)) }
-                    } elseif ($null -eq $curC.PSObject.Properties['ArchiveEntries'] -or $null -eq $curC.ArchiveEntries) { $curF = @([string]$curC.FullName) }
-                }
-                # Несколько файлов или диск той же игры - добавляем; один другой файл - замена ROM.
-                $add = ($picked.Count -ge 2)
-                if (-not $add -and $curF.Count -gt 0) {
-                    $bases = @(@($curF) + @($picked) | ForEach-Object { $di = Get-DiscNameInfo ([System.IO.Path]::GetFileNameWithoutExtension([string]$_)); if ($null -ne $di) { ([string]$di.Loose).ToLowerInvariant() } else { [string]$_ } } | Select-Object -Unique)
-                    $add = ($bases.Count -eq 1)
-                }
-                $set = @($picked)
-                if ($add) { $set = @(@($curF) + @($picked) | Select-Object -Unique) }
-                if ($set.Count -ge 2) {
-                    # Порядок дисков: по имени, числа сравниваются как числа («Disc 2» раньше «Disc 10»).
-                    $numEval = [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $m.Value.PadLeft(10, '0') }
-                    $sortedDiscs = @($set | Sort-Object { [regex]::Replace([System.IO.Path]::GetFileName([string]$_), '\d+', $numEval) })
-                    # Режим уже собранного набора («Спрашивать» или m3u) не меняется.
-                    $mode = ''
-                    $wasAsk = [bool]$romEntryState.Ask
-                    if ($curMulti) { $mode = $(if ($romEntryState.DiscAsk) { 'ask' } else { 'm3u' }) }
-                    if ((& $applyPickedDiscs $sortedDiscs $mode) -and $wasAsk) {
-                        Add-Member -InputObject (& $getRomCand) -NotePropertyName ArchiveEntry -NotePropertyValue '?' -Force
-                        & $updateRomEntryList
-                    }
-                    return
+                $sortedDiscs = @($set | Sort-Object { [regex]::Replace([System.IO.Path]::GetFileName([string]$_), '\d+', $numEval) })
+                # Режим уже собранного набора («Спрашивать» или m3u) не меняется.
+                $mode = ''
+                $wasAsk = [bool]$romEntryState.Ask
+                if ($curMulti) { $mode = $(if ($romEntryState.DiscAsk) { 'ask' } else { 'm3u' }) }
+                if ((& $applyPickedDiscs $sortedDiscs $mode) -and $wasAsk) {
+                    Add-Member -InputObject (& $getRomCand) -NotePropertyName ArchiveEntry -NotePropertyValue '?' -Force
+                    & $updateRomEntryList
                 }
             } catch { try { Write-LauncherLog ('multi-disc pick failed: ' + [string]$_.Exception.Message) } catch {} }
+            return
         }
-        $chosenRom = Get-Item -LiteralPath $ofdRom.FileName -ErrorAction SilentlyContinue
+        if ($null -ne $curC) {
+            $have = @(@([string]$curC.FullName) + @($curF) + @($editorState.Variants))
+            $added = @($picked | Where-Object { $have -notcontains $_ })
+            if ($added.Count -gt 0) {
+                $editorState.Variants = [string[]]@(@($editorState.Variants) + $added)
+                & $updateRomEntryList
+                & $updateMultiDiscCheck
+                Set-ConfidenceBadge $romConfidenceBadge $true (T 'rom_badge_manual') ''
+            }
+            return
+        }
+        # ROM ещё не было: первый файл становится основным, остальные - в список.
+        if ($picked.Count -gt 1) { $editorState.Variants = [string[]]@(@($editorState.Variants) + @($picked | Select-Object -Skip 1)) }
+        $chosenRom = Get-Item -LiteralPath $picked[0] -ErrorAction SilentlyContinue
         if ($chosenRom -eq $null) { return }
         $existingIdx = -1
         for ($i = 0; $i -lt $romCandidates.Count; $i++) {
@@ -106309,7 +106542,58 @@ function Show-GameEditorDialog($gameName, $source, $gamePath, [bool]$batchMode =
         $cmbRom.SelectedIndex = $existingIdx
         # Файл указан вручную: значок зелёный и тогда, когда выбран тот же файл, что уже стоял.
         if ($existingIdx -ge 0) { Set-ConfidenceBadge $romConfidenceBadge $true (T 'rom_badge_manual') '' }
+    }
+    $cmbRomEntry.AddText = [string](T 'rom_discs_add')
+    $cmbRomEntry.Add_AddClick({ & $addRomFiles })
+
+    # Файлы игры, которые сейчас выбраны в списке: при выборе при запуске - все отмеченные, иначе запускаемый.
+    $getShownRomFiles = {
+        $vals = @()
+        $c = & $getRomCand
+        if ($romLink.Rows.Count -gt 0) {
+            $checked = @($romLink.Rows | ForEach-Object { $_.Values } | Where-Object { $romLink.Checks.Contains([string]$_) })
+            $mem = [string](Get-RomPickMemory ([string]$romLink.View.Sources[0]))
+            if ($romLink.Ask) { $vals = $checked }
+            elseif ($mem -and $romLink.Checks.Contains($mem)) { $vals = @($mem) }
+            else { $vals = @($checked | Select-Object -First 1) }
+        }
+        elseif ($romEntryState.M3uMode) { $vals = @($romEntryState.DiscFiles | Where-Object { -not $romEntryState.DiscOff.Contains([string]$_) }) }
+        elseif ([string](& $getSelectedRomEntry) -eq '?') { $vals = @(& $getRomCheckedRows | ForEach-Object { & $getDiscRowFile $_ }) }
+        if ($vals.Count -eq 0) { $vals = @([string](& $getChosenRomPath)) }
+        foreach ($v in $vals) {
+            $f = ([string]$v).Split('>')[0]
+            # Файл внутри архива - выделяется сам архив.
+            if (-not ($f -and [System.IO.Path]::IsPathRooted($f) -and (Test-Path -LiteralPath $f -PathType Leaf))) { $f = $(if ($null -ne $c) { [string]$c.FullName } else { '' }) }
+            # Вместо m3u показываются сами диски: m3u программы лежит в её папке данных.
+            if ($f -match '(?i)\.m3u8?$') {
+                $discs = @(Get-M3uDiscPaths $f | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+                if ($discs.Count -gt 0) { $discs; continue }
+            }
+            if ($f -and (Test-Path -LiteralPath $f -PathType Leaf)) { $f }
+        }
+    }
+
+    # Кнопка-папка открывает папку выбранных файлов и выделяет их (или папки, где они лежат).
+    $btnBrowseRom.Add_Click({
+        try {
+            $plans = @()
+            try {
+                $plans = @(Get-SCSelectPlan ([string[]]@(& $getShownRomFiles)))
+                if ($plans.Count -gt 0) {
+                    Initialize-SCShellSelect
+                    foreach ($plan in $plans) { [void][SCShellSelect]::OpenAndSelect($plan.Dir, $plan.Items) }
+                    return
+                }
+            } catch { try { Write-LauncherLog ('rom folder select failed: ' + [string]$_.Exception.Message) } catch {} }
+            $openDir = [string]$gamePath
+            if (Test-Path -LiteralPath $openDir -PathType Leaf) { $openDir = [System.IO.Path]::GetDirectoryName($openDir) }
+            if (-not [string]::IsNullOrWhiteSpace($openDir) -and (Test-Path -LiteralPath $openDir)) {
+                Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $openDir + '"')
+            }
+        } catch {}
     })
+    if ($null -eq $script:browseIconTip) { $script:browseIconTip = New-SCToolTip }
+    $script:browseIconTip.SetToolTip($btnBrowseRom, (T 'sdet_open_folder'))
     # --- конец блока ROMs (продолжение выбора по умолчанию — ниже, после
     # определения $status и $editMode/$existingShortcut) -------------------
 
@@ -109137,7 +109421,7 @@ $bottomButtonWidth = [int](($bottomRowWidth - $bottomButtonGap*2) / 3)
     $getCardLiveLaunch = {
         $r = @{ Ok = $false; Mode = 'none'; AppId = ''; Exe = ''; Args = ''; WorkDir = ''; Error = '' }
         try {
-            $argsLive = [string]$txtLaunchOptions.Text.Trim()
+            $argsLive = [string](& $getParamsText)
             if ($licensedMode) {
                 if ([string]$licensedAppId -match '^\d+$') { $r.Mode = 'steam'; $r.AppId = [string]$licensedAppId; $r.Args = $argsLive; $r.Ok = $true }
                 else { $r.Error = (T 'lib_ctx_launch_fail') }
@@ -110138,6 +110422,7 @@ $menuD.ShowImageMargin = $false
                                     }
                                     $cmbLinked.MoveGroup = $groups
                                     $cmbLinked.Invalidate()
+                                    if ($null -ne $syncParamsRom) { & $syncParamsRom }
                                 }
                                 $cmbLinked.Moved = [Action[int,int]]{
                                     param($i, $j)
@@ -110251,7 +110536,13 @@ $menuD.ShowImageMargin = $false
                                 $width = $pnlRomEntry.Width
                                 foreach ($r in $romLink.Rows) {
                                     [void]$cmbLinked.Items.Add([string]$r.Label)
-                                    $w = [System.Windows.Forms.TextRenderer]::MeasureText([string]$r.Label, $cmbLinked.Font).Width + 172
+                                    # Ширина строки - как она рисуется: отступы дерева, галочка и значок; у диска ещё номер «N. » и стрелки ▲▼.
+                                    # 16 px - полоса прокрутки и рамка списка.
+                                    $isDisc = ($r.Kind -eq 'disc')
+                                    $rowText = $(if ($isDisc) { '9. ' + [string]$r.Label } else { [string]$r.Label })
+                                    $left = $(if ($r.Child) { 116 } else { 76 })
+                                    $right = $(if ($isDisc) { 48 } else { 4 })
+                                    $w = [System.Windows.Forms.TextRenderer]::MeasureText($rowText, $cmbLinked.Font).Width + $left + $right + 16
                                     if ($w -gt $width) { $width = $w }
                                 }
                                 $cmbLinked.SelectedIndex = 0
@@ -110265,7 +110556,7 @@ $menuD.ShowImageMargin = $false
                                 $cmbLinked.CheckColor = $steamUi.Accent
                                 $cmbLinked.FieldBox = [bool]$romLink.Ask
                                 $cmbLinked.Add_FieldBoxClick({ & $setAsk $false })
-                                $cmbLinked.DropDownWidth = [Math]::Min($width, 520)
+                                $cmbLinked.DropDownWidth = [Math]::Min($width, 760)
                                 $cmbLinked.DropDownHeight = 300
                                 & $syncLinkAll
                                 $pickTimer.Add_Tick({ try { $cmbLinked.Invalidate() } catch {} })
@@ -110306,6 +110597,8 @@ $menuD.ShowImageMargin = $false
                                     & $syncLinkAll
                                 })
                                 $cmbLinked.PopupAlignRight = $false
+                                $cmbLinked.AddText = [string](T 'rom_discs_add')
+                                $cmbLinked.Add_AddClick({ & $addRomFiles })
                                 $pnlLinked.Location = $pnlRomEntry.Location
                                 $pnlLinked.Size = $pnlRomEntry.Size
                                 $pnlLinked.Controls.Add($cmbLinked)
@@ -110526,7 +110819,7 @@ $menuD.ShowImageMargin = $false
                 if ($null -ne $romLink.View) { $romLink.Snap = [string](& $getLinkSig) }
                 & $applyEmulatorArgsTemplate $emuProfiles[$defaultIdx] (& $getSelectedRomPath)
                 # Обычный эмулятор: возвращаем сохранённые в ярлыке параметры (шаблон --args), а не шаблон профиля.
-                if ($null -ne $savedRomWrap.Args) { try { $txtLaunchOptions.Text = Format-EmulatorLaunchArgs ([string]$savedRomWrap.Args) ([string](& $getSelectedRomPath)) } catch {} }
+                if ($null -ne $savedRomWrap.Args) { try { $txtLaunchOptions.Text = Format-EmulatorLaunchArgs ([string]$savedRomWrap.Args) ([string](& $getSelectedRomPath)); $paramsRom.Shown = ''; & $syncParamsRom } catch {} }
             } elseif ($editMode -and $existingShortcut -ne $null -and $existingShortcut.LaunchOptions) {
                 $txtLaunchOptions.Text = [string]$existingShortcut.LaunchOptions
                 # Не $lblCoreGame.Visible: до показа формы он всегда $false, и ядро из ярлыка не восстанавливалось.
@@ -110581,22 +110874,11 @@ $menuD.ShowImageMargin = $false
         if ([string]$global:exeSelectionCache[$cacheKey] -ieq $path) { $global:exeSelectionCache.Remove($cacheKey) }
         & $syncExeFile
     })
-    $btnBrowseExe.Add_Click({
+    # Добавление файлов в список «Запуск» - строка «Добавить…» внизу самого списка.
+    $cmbExe.AddText = [string](T 'rom_discs_add')
+    $cmbExe.Add_AddClick({
         try {
-            # Лицензионная игра: EXE менять нельзя, поэтому кнопка просто открывает папку выбранного EXE (или папку игры).
-            if ($licensedMode -or $exeLocked) {
-                $openDir = ''
-                try {
-                    if ($cmbExe.SelectedIndex -ge 0 -and $cmbExe.SelectedIndex -lt $exeCandidates.Count) {
-                        $openDir = [string]$exeCandidates[$cmbExe.SelectedIndex].DirectoryName
-                    }
-                } catch {}
-                if ([string]::IsNullOrWhiteSpace($openDir) -or -not (Test-Path -LiteralPath $openDir)) { $openDir = [string]$gamePath }
-                if (-not [string]::IsNullOrWhiteSpace($openDir) -and (Test-Path -LiteralPath $openDir)) {
-                    Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $openDir + '"')
-                }
-                return
-            }
+            if ($licensedMode -or $exeLocked) { return }
             # Ручной выбор допускает EXE и BAT, но принимать можно только файл
             # из папки самой игры или одной из её подпапок.
             while($true){
@@ -110673,6 +110955,24 @@ $menuD.ShowImageMargin = $false
             }
         } catch {}
     })
+
+    # Кнопка-папка только открывает папку выбранного EXE (или папку игры).
+    $btnBrowseExe.Add_Click({
+        try {
+            $openDir = ''
+            try {
+                if ($cmbExe.SelectedIndex -ge 0 -and $cmbExe.SelectedIndex -lt $exeCandidates.Count) {
+                    $openDir = [string]$exeCandidates[$cmbExe.SelectedIndex].DirectoryName
+                }
+            } catch {}
+            if ([string]::IsNullOrWhiteSpace($openDir) -or -not (Test-Path -LiteralPath $openDir)) { $openDir = [string]$gamePath }
+            if (-not [string]::IsNullOrWhiteSpace($openDir) -and (Test-Path -LiteralPath $openDir)) {
+                Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $openDir + '"')
+            }
+        } catch {}
+    })
+    if ($null -eq $script:browseIconTip) { $script:browseIconTip = New-SCToolTip }
+    $script:browseIconTip.SetToolTip($btnBrowseExe, (T 'sdet_open_folder'))
 
     # Название — отдельный TextBox. Варианты получаем в отдельном ComboBox-popup.
     # Нативный WinForms AutoComplete здесь намеренно отключён:
@@ -111668,7 +111968,7 @@ $menuD.ShowImageMargin = $false
         # что-то кроме библиотек (см. $hasOtherEditorChanges).
         try {
             $editorState.Baseline = [PSCustomObject]@{
-                Name = $txtTitle.Text.Trim(); Id = $txtId.Text.Trim(); Launch = $txtLaunchOptions.Text.Trim()
+                Name = $txtTitle.Text.Trim(); Id = $txtId.Text.Trim(); Launch = [string](& $getParamsText)
                 Choice = [string](& $getExeChoiceSig)
                 RomSkip = [string](& $getRomSkipSig)
                 Exe = [string](& $getEditorExePathNow); Wrap = [string](& $getEditorWrapperId); Covers = [string](Get-EditorCoverFingerprint); Logo = [string](Get-EditorLogoSignature $editorState); Frames = [string](Get-EditorFrameSignature)
@@ -111754,7 +112054,7 @@ $menuD.ShowImageMargin = $false
             if ($licensedMode) { return $false }
             if ($txtTitle.Text.Trim() -ne [string]$b.Name) { return $true }
             if ($txtId.Text.Trim() -ne [string]$b.Id) { return $true }
-            if ($txtLaunchOptions.Text.Trim() -ne [string]$b.Launch) { return $true }
+            if ([string](& $getParamsText) -ne [string]$b.Launch) { return $true }
             if ((& $getEditorExePathNow) -ne [string]$b.Exe) { return $true }
             if ((& $getEditorWrapperId) -ne [string]$b.Wrap) { return $true }
             if ([string](& $getRomSkipSig) -ne [string]$b.RomSkip) { return $true }
@@ -111791,7 +112091,7 @@ $menuD.ShowImageMargin = $false
                 if ([string](& $getSelectedRomEntry) -ne [string]$b.RomEntry) { return $true }
             }
             if ($txtTitle.Text.Trim() -ne [string]$b.Name) { return $true }
-            if ($txtLaunchOptions.Text.Trim() -ne [string]$b.Launch) { return $true }
+            if ([string](& $getParamsText) -ne [string]$b.Launch) { return $true }
             if ((& $getEditorExePathNow) -ne [string]$b.Exe) { return $true }
             if ((& $getEditorWrapperId) -ne [string]$b.Wrap) { return $true }
             if ([string](& $getExeChoiceSig) -ne [string]$b.Choice) { return $true }
@@ -111814,7 +112114,7 @@ $menuD.ShowImageMargin = $false
         # (после копирования в grid папка temp очищается).
         $global:editorIconFromExeAtSave = $false
         try { if (-not $IsRomEntry -and $null -ne $slots.Icon) { $global:editorIconFromExeAtSave = [bool](Test-EditorSlotIconFromExe $slots.Icon ([string](& $getEditorExePath))) } } catch {}
-        $launchOptions=$txtLaunchOptions.Text.Trim()
+        $launchOptions=[string](& $getParamsText)
         $exePath = ''
         $startDir = ''
         $isWrappedEntry = (-not $licensedMode) -and (-not $IsRomEntry) -and (-not $editMode) -and (Test-LauncherEntryWrapped $LauncherEntry)
@@ -116830,10 +117130,6 @@ function Add-PanelCtxRomDropItems ($Parent, $Targets, [string]$SkipProfileId, [b
             # Одна игра - одиночный выбор: «птичка» только у текущего эмулятора, без пустых квадратов.
             if ($emuCount -gt 0) { Set-SCMenuCheckVisual $mi 'mark' } else { Set-SCMenuCheckVisual $mi 'none' }
         }
-        if ($hasCores -and $isCur) {
-            $inUse = Get-RetroArchCoresInUse $Targets $ep
-            if ($inUse.Label -ne '') { $mi.Text = [string]$ep.Name + ' — ' + $inUse.Label + $mi.Text.Substring(([string]$ep.Name).Length) }
-        }
         try {
             $ico = Get-EmulatorIconBitmap $ep
             if ($null -ne $ico) { $mi.Image = $ico; $mi.ImageScaling = [System.Windows.Forms.ToolStripItemImageScaling]::SizeToFit }
@@ -116841,7 +117137,7 @@ function Add-PanelCtxRomDropItems ($Parent, $Targets, [string]$SkipProfileId, [b
         if ($hasCores) {
             # Подменю ядер при наведении (список грузится при первом открытии).
             $tgSnap = [PSCustomObject]@{ Targets = @($Targets); Profile = $ep }
-            Attach-RetroArchCoreSubmenu $mi $ep ([string]$epCore) @($Targets) 'panel'
+            Attach-RetroArchCoreSubmenu $mi $ep ([string]$epCore) @($Targets) 'panel' $(if ($isCur -and $targetTotal -gt 1) { (Get-RetroArchCoresInUse $Targets $ep).Counts } else { $null })
         } else {
             $mi.Add_Click({
                 param($s2, $e2)
@@ -117467,6 +117763,374 @@ function Get-RomVersionSets([string[]]$Roms) {
 
 # Склеенная игра - только та, что склеена кнопкой склейки. Склейка записывается в rom_merged.txt: строка на игру,
 # части (исходные игры) через «|», файлы части через табуляцию. По составу файлов склейка не угадывается.
+# Выделение файлов в Проводнике и в окне выбора: стандартный OpenFileDialog заранее выделять файлы не умеет,
+# поэтому то же системное окно открывается напрямую (IFileOpenDialog).
+function Initialize-SCShellSelect {
+    if ('SCShellSelect' -as [type]) { return }
+    Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+public static class SCShellSelect
+{
+    public static string Status = "";
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern int SHParseDisplayName(string name, IntPtr bc, out IntPtr pidl, uint sfgaoIn, out uint sfgaoOut);
+    [DllImport("shell32.dll")] static extern int SHOpenFolderAndSelectItems(IntPtr folder, uint count, IntPtr[] items, uint flags);
+    [DllImport("shell32.dll")] static extern IntPtr ILFindLastID(IntPtr pidl);
+    [DllImport("shell32.dll")] static extern void ILFree(IntPtr pidl);
+    delegate void TimerProc(IntPtr hwnd, uint msg, IntPtr id, uint time);
+    [DllImport("user32.dll")] static extern IntPtr SetTimer(IntPtr hwnd, IntPtr id, uint ms, TimerProc proc);
+    [DllImport("user32.dll")] static extern bool KillTimer(IntPtr hwnd, IntPtr id);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct FilterSpec
+    {
+        [MarshalAs(UnmanagedType.LPWStr)] public string Name;
+        [MarshalAs(UnmanagedType.LPWStr)] public string Spec;
+    }
+
+    [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")] class FileOpenDialogClass { }
+
+    [ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItem
+    {
+        void BindToHandler(IntPtr bc, ref Guid bhid, ref Guid iid, out IntPtr ppv);
+        void GetParent(out IShellItem parent);
+        void GetDisplayName(uint sigdn, out IntPtr name);
+        void GetAttributes(uint mask, out uint attrs);
+        void Compare(IShellItem other, uint hint, out int order);
+    }
+
+    [ComImport, Guid("b63ea76d-1f85-456f-a19c-48159efa858b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItemArray
+    {
+        void BindToHandler(IntPtr bc, ref Guid bhid, ref Guid iid, out IntPtr ppv);
+        void GetPropertyStore(int flags, ref Guid iid, out IntPtr ppv);
+        void GetPropertyDescriptionList(IntPtr key, ref Guid iid, out IntPtr ppv);
+        void GetAttributes(int flags, uint mask, out uint attrs);
+        void GetCount(out uint count);
+        void GetItemAt(uint index, out IShellItem item);
+    }
+
+    [ComImport, Guid("d57c7288-d4ad-4768-be02-9d969532d960"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IFileOpenDialog
+    {
+        [PreserveSig] int Show(IntPtr owner);
+        void SetFileTypes(uint count, [MarshalAs(UnmanagedType.LPArray)] FilterSpec[] specs);
+        void SetFileTypeIndex(uint index);
+        void GetFileTypeIndex(out uint index);
+        void Advise(IFileDialogEvents events, out uint cookie);
+        void Unadvise(uint cookie);
+        void SetOptions(uint options);
+        void GetOptions(out uint options);
+        void SetDefaultFolder(IShellItem item);
+        void SetFolder(IShellItem item);
+        void GetFolder(out IShellItem item);
+        void GetCurrentSelection(out IShellItem item);
+        void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string name);
+        void GetFileName(out IntPtr name);
+        void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string title);
+        void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string text);
+        void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string text);
+        void GetResult(out IShellItem item);
+        void AddPlace(IShellItem item, int place);
+        void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string ext);
+        void Close(int hr);
+        void SetClientGuid(ref Guid guid);
+        void ClearClientData();
+        void SetFilter(IntPtr filter);
+        void GetResults(out IShellItemArray items);
+    }
+
+    [ComImport, Guid("973510db-7d7f-452b-8975-74a85828d354"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IFileDialogEvents
+    {
+        [PreserveSig] int OnFileOk(IntPtr dialog);
+        [PreserveSig] int OnFolderChanging(IntPtr dialog, IntPtr folder);
+        [PreserveSig] int OnFolderChange(IntPtr dialog);
+        [PreserveSig] int OnSelectionChange(IntPtr dialog);
+        [PreserveSig] int OnShareViolation(IntPtr dialog, IntPtr item, out int response);
+        [PreserveSig] int OnTypeChange(IntPtr dialog);
+        [PreserveSig] int OnOverwrite(IntPtr dialog, IntPtr item, out int response);
+    }
+
+    [ComImport, Guid("00000114-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IOleWindow
+    {
+        void GetWindow(out IntPtr hwnd);
+    }
+
+    [ComImport, Guid("6d5140c1-7436-11ce-8034-00aa006009fa"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IComServiceProvider
+    {
+        [PreserveSig] int QueryService(ref Guid sid, ref Guid iid, out IntPtr ppv);
+    }
+
+    [ComImport, Guid("000214E2-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellBrowser
+    {
+        void GetWindow(); void ContextSensitiveHelp(); void InsertMenusSB(); void SetMenuSB(); void RemoveMenusSB();
+        void SetStatusTextSB(); void EnableModelessSB(); void TranslateAcceleratorSB(); void BrowseObject();
+        void GetViewStateStream(); void GetControlWindow(); void SendControlMsg();
+        [PreserveSig] int QueryActiveShellView(out IShellView view);
+    }
+
+    [ComImport, Guid("000214E3-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellView
+    {
+        void GetWindow(); void ContextSensitiveHelp(); void TranslateAccelerator(); void EnableModeless(); void UIActivate();
+        void Refresh(); void CreateViewWindow(); void DestroyViewWindow(); void GetCurrentInfo(); void AddPropertySheetPages();
+        void SaveViewState();
+        [PreserveSig] int SelectItem(IntPtr pidlItem, uint flags);
+    }
+
+    delegate bool EnumProc(IntPtr hwnd, IntPtr param);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr param);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+
+    static string ClassOf(IntPtr hwnd)
+    {
+        System.Text.StringBuilder name = new System.Text.StringBuilder(64);
+        GetClassName(hwnd, name, name.Capacity);
+        return name.ToString();
+    }
+
+    // Окно списка файлов внутри окна выбора.
+    static IntPtr FindFileList(IntPtr dialog)
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumProc proc = delegate(IntPtr hwnd, IntPtr param)
+        {
+            string cls = ClassOf(hwnd);
+            if ((cls == "DirectUIHWND" || cls == "SysListView32") && ClassOf(GetParent(hwnd)) == "SHELLDLL_DefView") { found = hwnd; return false; }
+            return true;
+        };
+        EnumChildWindows(dialog, proc, IntPtr.Zero);
+        return found;
+    }
+
+    static IntPtr Parse(string path)
+    {
+        IntPtr pidl; uint attrs;
+        return SHParseDisplayName(path, IntPtr.Zero, out pidl, 0, out attrs) == 0 ? pidl : IntPtr.Zero;
+    }
+
+    public static bool OpenAndSelect(string folder, string[] items)
+    {
+        IntPtr dir = Parse(folder);
+        if (dir == IntPtr.Zero) return false;
+        List<IntPtr> list = new List<IntPtr>();
+        try
+        {
+            foreach (string item in items) { IntPtr p = Parse(item); if (p != IntPtr.Zero) list.Add(p); }
+            return SHOpenFolderAndSelectItems(dir, (uint)list.Count, list.ToArray(), 0) == 0;
+        }
+        finally { foreach (IntPtr p in list) ILFree(p); ILFree(dir); }
+    }
+
+    class Events : IFileDialogEvents
+    {
+        public IFileOpenDialog Dialog;
+        public string[] Select;
+        TimerProc proc;
+        IntPtr timer = IntPtr.Zero;
+        int ticks = 0;
+        bool done = false;
+
+        public int OnFolderChange(IntPtr dialog)
+        {
+            // Список файлов заполняется не сразу: выделяем с небольшой задержкой и только при первом показе.
+            if (!done && timer == IntPtr.Zero && Select.Length > 0)
+            {
+                proc = new TimerProc(Tick);
+                timer = SetTimer(IntPtr.Zero, IntPtr.Zero, 300, proc);
+            }
+            return 0;
+        }
+
+        public void Stop()
+        {
+            done = true;
+            if (timer != IntPtr.Zero) { KillTimer(IntPtr.Zero, timer); timer = IntPtr.Zero; }
+        }
+
+        int typedAt = 0;
+
+        // Проводник сам переходит к файлу, когда в списке набирают его имя: посылаем списку буквы имени.
+        void TypeName(string reason)
+        {
+            // Даём списку загрузиться и не набираем снова, пока не сброшен прошлый набор.
+            if (ticks < 2 || (typedAt > 0 && ticks - typedAt < 6)) return;
+            IntPtr hwnd;
+            ((IOleWindow)Dialog).GetWindow(out hwnd);
+            IntPtr list = FindFileList(hwnd);
+            if (list == IntPtr.Zero) { Status = reason + "; file list window not found"; return; }
+            IntPtr pidl = Parse(Select[0]);
+            if (pidl == IntPtr.Zero) return;
+            Guid iid = typeof(IShellItem).GUID;
+            IShellItem item;
+            int hr = SHCreateItemFromIDList(pidl, ref iid, out item);
+            ILFree(pidl);
+            if (hr != 0) return;
+            // Имя так, как оно показано в списке (расширения могут быть скрыты).
+            IntPtr ptr;
+            item.GetDisplayName(0u, out ptr);
+            string name = Marshal.PtrToStringUni(ptr);
+            Marshal.FreeCoTaskMem(ptr);
+            typedAt = ticks;
+            SetFocus(list);
+            foreach (char c in name) PostMessage(list, 0x102u, (IntPtr)c, (IntPtr)1);
+            Status = reason + "; name typed, not confirmed";
+        }
+
+        string CurrentPath()
+        {
+            try
+            {
+                IShellItem item;
+                Dialog.GetCurrentSelection(out item);
+                IntPtr name;
+                item.GetDisplayName(0x80058000u, out name);
+                string path = Marshal.PtrToStringUni(name);
+                Marshal.FreeCoTaskMem(name);
+                return path;
+            }
+            catch { return null; }
+        }
+
+        bool Wanted(string path)
+        {
+            foreach (string want in Select) if (string.Equals(want, path, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        // Большая папка грузится долго, а SelectItem до загрузки списка ничего не выделяет, хотя ошибки не даёт:
+        // повторяем, пока окно само не покажет нужный файл выбранным (до 8 секунд).
+        void Tick(IntPtr hwnd, uint msg, IntPtr id, uint time)
+        {
+            try
+            {
+                ticks++;
+                if (Wanted(CurrentPath())) { Status = "selected, tries " + ticks + (typedAt > 0 ? " (typed)" : ""); Stop(); return; }
+                if (ticks > 27) { Stop(); return; }
+                IComServiceProvider sp = (IComServiceProvider)Dialog;
+                Guid sid = new Guid("4C96BE40-915C-11CF-99D3-00AA004A37F4");
+                Guid iid = new Guid("000214E2-0000-0000-C000-000000000046");
+                IntPtr ptr;
+                int hr = sp.QueryService(ref sid, ref iid, out ptr);
+                if (hr != 0 || ptr == IntPtr.Zero) { TypeName("no shell browser 0x" + hr.ToString("X8")); return; }
+                IShellBrowser browser = (IShellBrowser)Marshal.GetObjectForIUnknown(ptr);
+                Marshal.Release(ptr);
+                IShellView view;
+                hr = browser.QueryActiveShellView(out view);
+                if (hr != 0 || view == null) { Status = "no shell view 0x" + hr.ToString("X8"); return; }
+                bool first = true;
+                foreach (string path in Select)
+                {
+                    IntPtr full = Parse(path);
+                    if (full == IntPtr.Zero) continue;
+                    // SVSI_SELECT; у первого ещё снять прочие, прокрутить и поставить фокус.
+                    hr = view.SelectItem(ILFindLastID(full), first ? 1u | 4u | 8u | 16u : 1u);
+                    Status = "SelectItem 0x" + hr.ToString("X8") + ", not confirmed";
+                    if (hr == 0) first = false;
+                    ILFree(full);
+                }
+            }
+            catch (Exception ex) { Status = ex.Message; Stop(); }
+        }
+
+        public int OnFileOk(IntPtr dialog) { return 0; }
+        public int OnFolderChanging(IntPtr dialog, IntPtr folder) { return 0; }
+        // Пользователь уже выбрал другой файл - больше не вмешиваемся.
+        public int OnSelectionChange(IntPtr dialog)
+        {
+            if (!done && (typedAt == 0 || ticks - typedAt >= 3)) { string path = CurrentPath(); if (path != null && System.IO.File.Exists(path) && !Wanted(path)) Stop(); }
+            return 0;
+        }
+        public int OnShareViolation(IntPtr dialog, IntPtr item, out int response) { response = 0; return 0; }
+        public int OnTypeChange(IntPtr dialog) { return 0; }
+        public int OnOverwrite(IntPtr dialog, IntPtr item, out int response) { response = 0; return 0; }
+    }
+
+    // Пустой массив - окно закрыли без выбора.
+    public static string[] PickFiles(IntPtr owner, string title, FilterSpec[] filters, string folder, string[] select)
+    {
+        IFileOpenDialog dialog = (IFileOpenDialog)new FileOpenDialogClass();
+        Events events = new Events();
+        events.Dialog = dialog;
+        events.Select = select;
+        Status = select.Length == 0 ? "nothing to select" : "folder not shown";
+        uint cookie = 0;
+        try
+        {
+            uint options;
+            dialog.GetOptions(out options);
+            dialog.SetOptions(options | 0x40u | 0x200u | 0x1000u);
+            dialog.SetTitle(title);
+            if (filters.Length > 0) dialog.SetFileTypes((uint)filters.Length, filters);
+            IntPtr pidl = Parse(folder);
+            if (pidl != IntPtr.Zero)
+            {
+                Guid iid = typeof(IShellItem).GUID;
+                IShellItem item;
+                if (SHCreateItemFromIDList(pidl, ref iid, out item) == 0) dialog.SetFolder(item);
+                ILFree(pidl);
+            }
+            dialog.Advise(events, out cookie);
+            if (dialog.Show(owner) != 0) return new string[0];
+            IShellItemArray results;
+            dialog.GetResults(out results);
+            uint count;
+            results.GetCount(out count);
+            List<string> paths = new List<string>();
+            for (uint i = 0; i < count; i++)
+            {
+                IShellItem item;
+                results.GetItemAt(i, out item);
+                IntPtr name;
+                item.GetDisplayName(0x80058000u, out name);
+                paths.Add(Marshal.PtrToStringUni(name));
+                Marshal.FreeCoTaskMem(name);
+            }
+            return paths.ToArray();
+        }
+        finally
+        {
+            events.Stop();
+            if (cookie != 0) dialog.Unadvise(cookie);
+            Marshal.ReleaseComObject(dialog);
+        }
+    }
+
+    [DllImport("shell32.dll")] static extern int SHCreateItemFromIDList(IntPtr pidl, ref Guid iid, out IShellItem item);
+}
+"@
+}
+
+# Общая папка файлов одного диска и то, что в ней выделить: сами файлы или подпапки, где они лежат.
+function Get-SCSelectPlan([string[]]$Files) {
+    $sep = [System.IO.Path]::DirectorySeparatorChar
+    foreach ($group in @($Files | Where-Object { $_ } | Select-Object -Unique | Group-Object { [System.IO.Path]::GetPathRoot($_) })) {
+        $common = @(([System.IO.Path]::GetDirectoryName($group.Group[0])).TrimEnd($sep).Split($sep))
+        foreach ($f in $group.Group) {
+            $parts = @(([System.IO.Path]::GetDirectoryName($f)).TrimEnd($sep).Split($sep))
+            $n = 0
+            while ($n -lt $common.Count -and $n -lt $parts.Count -and $common[$n] -ieq $parts[$n]) { $n++ }
+            $common = @($common | Select-Object -First $n)
+        }
+        if ($common.Count -eq 0) { continue }
+        $dir = $common -join $sep
+        if ($common.Count -eq 1) { $dir += $sep }
+        $items = @(foreach ($f in $group.Group) { $dir.TrimEnd($sep) + $sep + $f.Substring($dir.TrimEnd($sep).Length + 1).Split($sep)[0] })
+        [PSCustomObject]@{ Dir = $dir; Items = [string[]]@($items | Select-Object -Unique) }
+    }
+}
+
 function Get-RomMergeRecordsPath { return (Join-Path $global:appDataDir 'rom_merged.txt') }
 
 function Get-RomMergeRecords {
@@ -117554,7 +118218,9 @@ function Add-RomMergeRecord($Parts) {
         if ($f.Count -gt 0) { [void]$clean.Add($f) }
     }
     if ($clean.Count -lt 2) { return }
-    $keep = @(Get-RomMergeRecords | Where-Object { @($_ | ForEach-Object { $_ } | Where-Object { $seen.ContainsKey($_) }).Count -eq 0 })
+    # Сначала в переменную: функция отдаёт список одним объектом (", @()"), и прямой конвейер из неё затирал прежние склейки.
+    $all = Get-RomMergeRecords
+    $keep = @($all | Where-Object { @($_ | ForEach-Object { $_ } | Where-Object { $seen.ContainsKey($_) }).Count -eq 0 })
     Save-RomMergeRecords (@($keep) + @(, $clean.ToArray()))
 }
 
