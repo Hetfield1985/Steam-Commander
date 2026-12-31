@@ -7360,7 +7360,7 @@ Set-SplashProgress 0.52
 # здесь при выпуске новой версии.
 # ВАЖНО: НЕ МЕНЯТЬ номер версии без прямой просьбы автора! Это относится к любым правкам,
 # в том числе к правкам, которые делает ИИ-помощник.
-$global:appVersion = "2.5.4"
+$global:appVersion = "2.5.5"
 $global:appTitle = "Steam Commander"
 # Ссылки на исходный код и поддержку автора (окно «Поддержать» в настройках). Меняйте только здесь.
 $global:appRepoUrl = "https://github.com/Hetfield1985/Steam-Commander"
@@ -7416,6 +7416,16 @@ $script:I18n = @{
         fav_missing = 'папка недоступна'
         fav_remove = 'Удалить из избранного'
         frames_btn = 'Рамки…'
+        badgepos_btn = 'Значки…'
+        badgepos_title = 'Расположение значков'
+        badgepos_emu = 'Эмулятор / лончер'
+        badgepos_discs = 'Количество дисков'
+        badgepos_default = 'По умолчанию'
+        badgepos_tl = 'Слева вверху'
+        badgepos_tr = 'Справа вверху'
+        badgepos_bl = 'Слева внизу'
+        badgepos_br = 'Справа внизу'
+        badgepos_update_q = 'Обновить их обложки?'
         frames_title = 'Рамки обложек'
         frames_hint = 'Рамка накладывается на обложку при сохранении игры. Добавьте шаблоны с SteamGridDB или свои файлы.'
         frames_empty = 'Рамок пока нет. Добавьте шаблон с SteamGridDB или свой файл.'
@@ -7523,6 +7533,7 @@ frames_underlay = 'Подложка'
         card_frame_edit = 'Изменить рамку…'
         card_frame_manage = 'Менеджер рамок…'
         frame_adjust_title = 'Подгонка обложки под рамку'
+        frame_adjust_hint_badge = 'Значки: перетаскивание — выбор угла, Esc — отмена'
         frame_adjust_reset = 'Сбросить'
         frame_adjust_save = 'Сохранить'
         frame_adjust_zoom = 'Масштаб'
@@ -7619,6 +7630,7 @@ lib_btn_romlink = 'Объединить в одну игру / разделит�
         lib_filter_only_libs = 'С библиотеками апскейлеров'
         lib_filter_only_vr = 'В библиотеке VR'
         lib_filter_merged = 'Объединённые'
+        lib_filter_multidisc = 'Многодисковые'
         panel_filter_in_lib = 'В библиотеке Steam'
         panel_filter_all_files = 'Скрыть несовместимые файлы'
         lib_filter_reset = 'Показать все'
@@ -8541,6 +8553,16 @@ lib_btn_romlink = 'Объединить в одну игру / разделит�
         fav_missing = 'folder unavailable'
         fav_remove = 'Remove from favorites'
         frames_btn = 'Frames…'
+        badgepos_btn = 'Badges…'
+        badgepos_title = 'Badge positions'
+        badgepos_emu = 'Emulator / launcher'
+        badgepos_discs = 'Disc count'
+        badgepos_default = 'Default'
+        badgepos_tl = 'Top left'
+        badgepos_tr = 'Top right'
+        badgepos_bl = 'Bottom left'
+        badgepos_br = 'Bottom right'
+        badgepos_update_q = 'Update their covers?'
         frames_title = 'Cover frames'
         frames_hint = 'A frame is applied over the cover when a game is saved. Add templates from SteamGridDB or your own files.'
         frames_empty = 'No frames yet. Add a template from SteamGridDB or your own file.'
@@ -8647,6 +8669,7 @@ frames_underlay = 'Backdrop'
         card_frame_edit = 'Edit frame…'
         card_frame_manage = 'Frame manager…'
         frame_adjust_title = 'Fit cover to frame'
+        frame_adjust_hint_badge = 'Badges: drag to pick a corner, Esc to cancel'
         frame_adjust_reset = 'Reset'
         frame_adjust_save = 'Save'
         frame_adjust_zoom = 'Zoom'
@@ -8743,6 +8766,7 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         lib_filter_only_libs = 'With upscaler libraries'
         lib_filter_only_vr = 'VR only'
         lib_filter_merged = 'Merged'
+        lib_filter_multidisc = 'Multi-disc'
         panel_filter_in_lib = 'Added to library'
         panel_filter_all_files = 'Hide incompatible files'
         lib_filter_reset = 'Show all'
@@ -9724,6 +9748,7 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         lib_filter_only_libs = '含超分库的游戏'
         lib_filter_only_vr = '仅 VR 游戏'
         lib_filter_merged = '已合并'
+        lib_filter_multidisc = '多光盘'
         panel_filter_in_lib = '已添加到库'
         panel_filter_all_files = '隐藏不兼容的文件'
         lib_filter_reset = '全部显示'
@@ -10609,6 +10634,16 @@ lib_btn_romlink = 'Merge into one game / split into separate games (select versi
         lib_uninstall_start_fail = '无法启动“{0}”的卸载程序：{1}。游戏已保留在库中。'
         lib_remove_fail = '无法移除快捷方式：{0}。{1}'
         frames_btn = '边框…'
+        badgepos_btn = '角标…'
+        badgepos_title = '角标位置'
+        badgepos_emu = '模拟器 / 启动器'
+        badgepos_discs = '光盘数量'
+        badgepos_default = '默认'
+        badgepos_tl = '左上角'
+        badgepos_tr = '右上角'
+        badgepos_bl = '左下角'
+        badgepos_br = '右下角'
+        badgepos_update_q = '是否更新这些游戏的封面？'
         frames_title = '封面边框'
         frames_hint = '保存游戏时，边框会叠加在封面上。可添加来自 SteamGridDB 的模板或自己的文件。'
         frames_empty = '还没有边框。请从 SteamGridDB 或自己的文件添加模板。'
@@ -10716,6 +10751,7 @@ frames_underlay = '底图'
         card_frame_edit = '编辑边框…'
         card_frame_manage = '边框管理器…'
         frame_adjust_title = '使封面适配边框'
+        frame_adjust_hint_badge = '角标：拖动以选择角落，Esc 取消'
         frame_adjust_reset = '重置'
         frame_adjust_save = '保存'
         frame_adjust_zoom = '缩放'
@@ -10812,6 +10848,7 @@ frames_underlay = '底图'
         lib_filter_only_libs = 'Con bibliotecas de escalado'
         lib_filter_only_vr = 'Solo VR'
         lib_filter_merged = 'Combinados'
+        lib_filter_multidisc = 'Multidisco'
         panel_filter_in_lib = 'Añadidos a la biblioteca'
         panel_filter_all_files = 'Ocultar archivos no compatibles'
         lib_filter_reset = 'Mostrar todo'
@@ -11697,6 +11734,16 @@ frames_underlay = '底图'
         lib_uninstall_start_fail = 'No se pudo iniciar el desinstalador de «{0}»: {1}. El juego se dejó en la biblioteca.'
         lib_remove_fail = 'No se pudieron quitar los accesos directos: {0}. {1}'
         frames_btn = 'Marcos…'
+        badgepos_btn = 'Iconos…'
+        badgepos_title = 'Posición de los iconos'
+        badgepos_emu = 'Emulador / lanzador'
+        badgepos_discs = 'Número de discos'
+        badgepos_default = 'Predeterminado'
+        badgepos_tl = 'Arriba a la izquierda'
+        badgepos_tr = 'Arriba a la derecha'
+        badgepos_bl = 'Abajo a la izquierda'
+        badgepos_br = 'Abajo a la derecha'
+        badgepos_update_q = '¿Actualizar sus portadas?'
         frames_title = 'Marcos de portadas'
         frames_hint = 'El marco se aplica sobre la portada al guardar un juego. Añade plantillas de SteamGridDB o tus propios archivos.'
         frames_empty = 'Aún no hay marcos. Añade una plantilla de SteamGridDB o tu propio archivo.'
@@ -11804,6 +11851,7 @@ frames_underlay = 'Fondo de muestra'
         card_frame_edit = 'Editar marco…'
         card_frame_manage = 'Gestor de marcos…'
         frame_adjust_title = 'Ajustar la portada al marco'
+        frame_adjust_hint_badge = 'Iconos: arrastra para elegir la esquina, Esc para cancelar'
         frame_adjust_reset = 'Restablecer'
         frame_adjust_save = 'Guardar'
         frame_adjust_zoom = 'Zoom'
@@ -11900,6 +11948,7 @@ frames_underlay = 'Fondo de muestra'
         lib_filter_only_libs = 'Com bibliotecas de upscaling'
         lib_filter_only_vr = 'Somente VR'
         lib_filter_merged = 'Mesclados'
+        lib_filter_multidisc = 'Multidisco'
         panel_filter_in_lib = 'Adicionados à biblioteca'
         panel_filter_all_files = 'Ocultar arquivos incompatíveis'
         lib_filter_reset = 'Mostrar tudo'
@@ -12785,6 +12834,16 @@ frames_underlay = 'Fondo de muestra'
         lib_uninstall_start_fail = 'Não foi possível iniciar o desinstalador de "{0}": {1}. O jogo foi mantido na biblioteca.'
         lib_remove_fail = 'Não foi possível remover os atalhos: {0}. {1}'
         frames_btn = 'Molduras…'
+        badgepos_btn = 'Ícones…'
+        badgepos_title = 'Posição dos ícones'
+        badgepos_emu = 'Emulador / launcher'
+        badgepos_discs = 'Número de discos'
+        badgepos_default = 'Padrão'
+        badgepos_tl = 'Superior esquerdo'
+        badgepos_tr = 'Superior direito'
+        badgepos_bl = 'Inferior esquerdo'
+        badgepos_br = 'Inferior direito'
+        badgepos_update_q = 'Atualizar as capas deles?'
         frames_title = 'Molduras de capas'
         frames_hint = 'A moldura é aplicada sobre a capa ao salvar um jogo. Adicione modelos do SteamGridDB ou seus próprios arquivos.'
         frames_empty = 'Ainda não há molduras. Adicione um modelo do SteamGridDB ou seu próprio arquivo.'
@@ -12892,6 +12951,7 @@ frames_underlay = 'Fundo de amostra'
         card_frame_edit = 'Editar moldura…'
         card_frame_manage = 'Gerenciador de molduras…'
         frame_adjust_title = 'Ajustar a capa à moldura'
+        frame_adjust_hint_badge = 'Ícones: arraste para escolher o canto, Esc para cancelar'
         frame_adjust_reset = 'Redefinir'
         frame_adjust_save = 'Salvar'
         frame_adjust_zoom = 'Zoom'
@@ -12988,6 +13048,7 @@ frames_underlay = 'Fundo de amostra'
         lib_filter_only_libs = 'Mit Upscaler-Bibliotheken'
         lib_filter_only_vr = 'Nur VR'
         lib_filter_merged = 'Zusammengeführt'
+        lib_filter_multidisc = 'Mehrere Discs'
         panel_filter_in_lib = 'Zur Bibliothek hinzugefügt'
         panel_filter_all_files = 'Inkompatible Dateien ausblenden'
         lib_filter_reset = 'Alle anzeigen'
@@ -13870,6 +13931,16 @@ frames_underlay = 'Fundo de amostra'
         lib_uninstall_start_fail = 'Das Deinstallationsprogramm von „{0}“ konnte nicht gestartet werden: {1}. Das Spiel bleibt in der Bibliothek.'
         lib_remove_fail = 'Verknüpfungen konnten nicht entfernt werden: {0}. {1}'
         frames_btn = 'Rahmen…'
+        badgepos_btn = 'Symbole…'
+        badgepos_title = 'Position der Symbole'
+        badgepos_emu = 'Emulator / Launcher'
+        badgepos_discs = 'Anzahl der Discs'
+        badgepos_default = 'Standard'
+        badgepos_tl = 'Oben links'
+        badgepos_tr = 'Oben rechts'
+        badgepos_bl = 'Unten links'
+        badgepos_br = 'Unten rechts'
+        badgepos_update_q = 'Deren Cover aktualisieren?'
         frames_title = 'Cover-Rahmen'
         frames_hint = 'Beim Speichern eines Spiels wird der Rahmen über das Cover gelegt. Füge Vorlagen von SteamGridDB oder eigene Dateien hinzu.'
         frames_empty = 'Noch keine Rahmen vorhanden. Füge eine Vorlage von SteamGridDB oder eine eigene Datei hinzu.'
@@ -13977,6 +14048,7 @@ frames_underlay = 'Mustervorlage'
         card_frame_edit = 'Rahmen bearbeiten…'
         card_frame_manage = 'Rahmenverwaltung…'
         frame_adjust_title = 'Cover an Rahmen anpassen'
+        frame_adjust_hint_badge = 'Symbole: ziehen, um die Ecke zu wählen, Esc – Abbrechen'
         frame_adjust_reset = 'Zurücksetzen'
         frame_adjust_save = 'Speichern'
         frame_adjust_zoom = 'Zoom'
@@ -15586,6 +15658,64 @@ function Draw-RomLinkGlyph ($g, [single]$cx, [single]$cy, $color) {
         Draw-ChainGlyphShape $g $pen $false
     } catch {} finally { $pen.Dispose(); try { $g.Restore($gs) } catch {} }
 }
+# Число дисков игры в строке панели (0 - не мультидиск). Кэш живёт, пока не перечитаны записи библиотеки: строки рисуются часто.
+$script:romRowDiscCache = @{}
+$script:romRowDiscSrc = $null
+function Get-RomRowDiscCount ([string]$rowPath) {
+    try {
+        if ([string]::IsNullOrEmpty($rowPath)) { return 0 }
+        if ($null -eq $script:panelCtxEntries) { [void](Get-PanelCtxLibraryEntries) }
+        if (-not [object]::ReferenceEquals($script:panelCtxEntries, $script:romRowDiscSrc)) {
+            $script:romRowDiscCache = @{}
+            $script:romRowDiscSrc = $script:panelCtxEntries
+        }
+        if ($script:romRowDiscCache.ContainsKey($rowPath)) { return [int]$script:romRowDiscCache[$rowPath] }
+        $n = 0
+        $en = Find-PanelCtxRomEntry $rowPath
+        if ($null -ne $en) { $n = [int](Get-ShortcutDiscCount $en) }
+        if ($n -lt 2) { $n = 0 }
+        $script:romRowDiscCache[$rowPath] = $n
+        return $n
+    } catch { return 0 }
+}
+# Цифра на значке строки: у файла конкретного диска - его номер из имени, иначе (m3u, папка) - число дисков игры.
+function Get-RomRowDiscLabel ([string]$rowPath, [int]$Count) {
+    try {
+        if ($rowPath -match '(?i)\.(cue|gdi|chd|cdi|iso|pbp|cso|bin|img)$') {
+            $info = Get-DiscNameInfo ([System.IO.Path]::GetFileNameWithoutExtension($rowPath))
+            if ($null -ne $info) { return [int]$info.Num }
+        }
+    } catch {}
+    return $Count
+}
+# Значок диска 16x16 с цифрой в правом нижнем углу, как на плитках (белая цифра с тёмной обводкой). Рисуется один раз на каждое число.
+$script:romRowDiscBmps = @{}
+function Get-RomRowDiscBitmap ([int]$Number) {
+    if ($script:romRowDiscBmps.ContainsKey($Number)) { return $script:romRowDiscBmps[$Number] }
+    $bmp = New-Object System.Drawing.Bitmap(16, 16, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $ff = New-Object System.Drawing.FontFamily('Segoe UI')
+    $mx = New-Object System.Drawing.Drawing2D.Matrix
+    $outline = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(235, 10, 14, 20), [single]2.2)
+    try {
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $g.DrawImage((Get-DiscMasterBitmap), [single]0, [single]0, [single]14, [single]14)
+        $path.AddString([string]$Number, $ff, [int][System.Drawing.FontStyle]::Bold, [single]10.5, (New-Object System.Drawing.PointF(0, 0)), [System.Drawing.StringFormat]::GenericTypographic)
+        # Прижимаем по контурам цифры к правому нижнему углу, с запасом на обводку.
+        $r = $path.GetBounds()
+        $pad = [single]($outline.Width / 2)
+        $mx.Translate([single](16 - $pad - $r.Right), [single](16 - $pad - $r.Bottom))
+        $path.Transform($mx)
+        $outline.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+        $g.DrawPath($outline, $path)
+        $g.FillPath([System.Drawing.Brushes]::White, $path)
+    } finally { $g.Dispose(); $path.Dispose(); $ff.Dispose(); $mx.Dispose(); $outline.Dispose() }
+    $script:romRowDiscBmps[$Number] = $bmp
+    return $bmp
+}
 function Register-ListBoxNameTip ($listBox) {
     if ($null -eq $global:listNameTip) {
         $global:listNameTip = New-SCToolTip
@@ -15879,13 +16009,21 @@ function Register-ListBoxDrawEvent ($listBox) {
         $romLinkText = $null
         if ($rowPath -and $isInstalled) { try { $romLinkText = Get-RomRowLink $rowPath } catch { $romLinkText = $null } }
         $linkW = if ($null -ne $romLinkText) { 9 } else { 0 }
+        # Многодисковая игра: значок диска с числом дисков на том же месте (у склеенной - следом за значком связи).
+        $discN = 0
+        if ($rowPath -and $isInstalled) { $discN = Get-RomRowDiscCount $rowPath }
+        $discX = $colX0 + 30 + 17 + $(if ($linkW -gt 0) { 16 } else { 0 })
+        if ($discN -ge 2) { $linkW += $(if ($linkW -gt 0) { 16 } else { 11 }) }
         $nameRect = New-Object System.Drawing.RectangleF(($colX0 + 30 + $nameShift + $linkW), ($e.Bounds.Y + 4), [Math]::Max(1, [int]$w[0] - 36 - $nameShift - $linkW), 21)
         if ($isRomDisabled) { $brush.Dispose(); $brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(100, 110, 122)) }
         $e.Graphics.DrawString($itemText, $e.Font, $brush, $nameRect, $sf)
         $brush.Dispose()
-        if ($linkW -gt 0) {
+        if ($null -ne $romLinkText) {
             $linkCol = if ($isSelected) { [System.Drawing.Color]::FromArgb(235, 235, 235) } else { $steamUi.Accent2 }
             Draw-RomLinkGlyph $e.Graphics ($colX0 + 30 + 16 + 8) ($e.Bounds.Y + ($e.Bounds.Height / 2.0)) $linkCol
+        }
+        if ($discN -ge 2) {
+            try { $e.Graphics.DrawImage((Get-RomRowDiscBitmap (Get-RomRowDiscLabel $rowPath $discN)), [int]$discX, [int]($e.Bounds.Y + (($e.Bounds.Height - 16) / 2)), 16, 16) } catch {}
         }
 
         if ($null -eq $script:rowSmallFont) { $script:rowSmallFont = New-Object System.Drawing.Font("Segoe UI", 8) }
@@ -20373,7 +20511,7 @@ function Set-PanelFilterItemState ($Item, [string]$Side) {
     $on = -not $script:panelFilterOff[$Side].ContainsKey([string]$Item.Tag)
     # «Только с библиотеками апскейлеров» - условие, а не категория: по умолчанию выключено.
     # «Скрыть несовместимые файлы» ('allfiles') - тоже условие: галочка стоит, когда ключ есть в словаре (Test-PanelFilterNoGray).
-    if ([string]$Item.Tag -eq 'onlylibs' -or [string]$Item.Tag -eq 'onlyvr' -or [string]$Item.Tag -eq 'merged' -or [string]$Item.Tag -eq 'inlib' -or [string]$Item.Tag -eq 'allfiles') { $on = -not $on }
+    if ([string]$Item.Tag -eq 'onlylibs' -or [string]$Item.Tag -eq 'onlyvr' -or [string]$Item.Tag -eq 'merged' -or [string]$Item.Tag -eq 'multidisc' -or [string]$Item.Tag -eq 'inlib' -or [string]$Item.Tag -eq 'allfiles') { $on = -not $on }
     # Как в библиотеке: CheckState всегда Checked (иначе WinForms не рисует пустой квадрат), состояние - в AccessibleDefaultActionDescription.
     $Item.AccessibleDefaultActionDescription = $(if ($on) { 'solid' } else { 'empty' })
     $Item.CheckState = [System.Windows.Forms.CheckState]::Checked
@@ -20475,6 +20613,7 @@ function Show-PanelFilterMenu ($Button, [string]$Side) {
     $rows += ,@('onlylibs', (T 'lib_filter_only_libs'))
     $rows += ,@('onlyvr', (T 'lib_filter_only_vr'))
     $rows += ,@('merged', (T 'lib_filter_merged'))
+    $rows += ,@('multidisc', (T 'lib_filter_multidisc'))
     $rows += ,@('allfiles', (T 'panel_filter_all_files'))
     $rows += $null
     $rows += ,@('*hide', (T 'lib_filter_hide'))
@@ -20490,7 +20629,7 @@ function Show-PanelFilterMenu ($Button, [string]$Side) {
         elseif ($k -eq '*hide') {
             # Только пункты, которые сейчас есть в меню (динамическое меню): невидимые группы выключенными не становятся.
             foreach ($it in @($snd.Owner.Items)) {
-                if ($it -is [System.Windows.Forms.ToolStripMenuItem] -and -not ([string]$it.Tag).StartsWith('*') -and [string]$it.Tag -ne 'onlylibs' -and [string]$it.Tag -ne 'onlyvr' -and [string]$it.Tag -ne 'merged' -and [string]$it.Tag -ne 'inlib' -and [string]$it.Tag -ne 'allfiles') { $off[[string]$it.Tag] = $true }
+                if ($it -is [System.Windows.Forms.ToolStripMenuItem] -and -not ([string]$it.Tag).StartsWith('*') -and [string]$it.Tag -ne 'onlylibs' -and [string]$it.Tag -ne 'onlyvr' -and [string]$it.Tag -ne 'merged' -and [string]$it.Tag -ne 'multidisc' -and [string]$it.Tag -ne 'inlib' -and [string]$it.Tag -ne 'allfiles') { $off[[string]$it.Tag] = $true }
             }
         }
         elseif ($wasOff) { [void]$off.Remove($k) }
@@ -20529,7 +20668,7 @@ function Show-PanelFilterMenu ($Button, [string]$Side) {
         if ($null -eq $row) { [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)); continue }
         $mi = New-Object System.Windows.Forms.ToolStripMenuItem([string]$row[1])
         $mi.Tag = [string]$row[0]
-        if (-not ([string]$row[0]).StartsWith('*') -and [string]$row[0] -ne 'onlylibs' -and [string]$row[0] -ne 'onlyvr' -and [string]$row[0] -ne 'merged' -and [string]$row[0] -ne 'inlib' -and [string]$row[0] -ne 'allfiles') { $mi.Text = (Format-PanelFilterCount ([string]$row[1]) ([string]$row[0]) $counts) }
+        if (-not ([string]$row[0]).StartsWith('*') -and [string]$row[0] -ne 'onlylibs' -and [string]$row[0] -ne 'onlyvr' -and [string]$row[0] -ne 'merged' -and [string]$row[0] -ne 'multidisc' -and [string]$row[0] -ne 'inlib' -and [string]$row[0] -ne 'allfiles') { $mi.Text = (Format-PanelFilterCount ([string]$row[1]) ([string]$row[0]) $counts) }
         if ([string]$row[0] -eq 'steam' -or [string]$row[0] -eq 'inlib') {
             $steamIco = $null
             try { $steamIco = Get-LibSteamBadgeBitmap } catch { $steamIco = $null }
@@ -20549,6 +20688,11 @@ function Show-PanelFilterMenu ($Button, [string]$Side) {
             $mgIco = $null
             try { $mgIco = Get-PanelCtxMenuIcon 'merge' } catch { $mgIco = $null }
             if ($null -ne $mgIco) { try { $mi.Image = $mgIco; $mi.ImageScaling = [System.Windows.Forms.ToolStripItemImageScaling]::SizeToFit } catch {} }
+        }
+        if ([string]$row[0] -eq 'multidisc') {
+            $mdIco = $null
+            try { $mdIco = Get-DiscMasterBitmap } catch { $mdIco = $null }
+            if ($null -ne $mdIco) { try { $mi.Image = $mdIco; $mi.ImageScaling = [System.Windows.Forms.ToolStripItemImageScaling]::SizeToFit } catch {} }
         }
         $mi.BackColor = [System.Drawing.Color]::FromArgb(22, 28, 36)
         if (([string]$row[0]).StartsWith('*')) {
@@ -20691,6 +20835,25 @@ function Test-PanelFilterRowMerged ($Item) {
     try {
         if (-not (Test-PanelItemInLibrary ([string]$Item.Name) ([string]$Item.Path))) { return $false }
         return ($null -ne (Get-RomRowLink ([string]$Item.Path)))
+    } catch { return $false }
+}
+# «Многодисковые» - условие (по умолчанию выключено): остаются игры библиотеки, у которых два диска и больше.
+function Test-PanelFilterMultiDisc ([string]$Side) { return [bool]$script:panelFilterOff[$Side].ContainsKey('multidisc') }
+function Test-PanelFilterRowMultiDisc ($Item) {
+    try {
+        $pk = [string](Get-NormalizedGamePathKey $Item.Path)
+        if ([string]::IsNullOrEmpty($pk)) { return $false }
+        if (-not (Test-PanelItemInLibrary ([string]$Item.Name) ([string]$Item.Path))) { return $false }
+        $ck = 'ent|' + $pk
+        $en = $null
+        if ($script:panelFilterCache.ContainsKey($ck)) { $en = $script:panelFilterCache[$ck] }
+        else {
+            $en = Find-PanelCtxRomEntry $Item.Path
+            if ($null -eq $en -and $null -ne $script:panelFilterIndex) { $en = $script:panelFilterIndex[$pk] }
+            $script:panelFilterCache[$ck] = $en
+        }
+        if ($null -eq $en) { return $false }
+        return ((Get-ShortcutDiscCount $en) -ge 2)
     } catch { return $false }
 }
 # «Добавлены в библиотеку» - условие (по умолчанию выключено): остаются только игры и файлы, которые уже добавлены в библиотеку.
@@ -21029,7 +21192,8 @@ function Select-PanelFilterRows ($Rows, [string]$Side) {
     $noGray = Test-PanelFilterNoGray $Side
     $onlyVr = Test-PanelFilterOnlyVr $Side
     $onlyMerged = Test-PanelFilterMerged $Side
-    $byCat = ($off.Count -gt ([int]$onlyLibs + [int]$inLib + [int]$noGray + [int]$onlyVr + [int]$onlyMerged))
+    $onlyMulti = Test-PanelFilterMultiDisc $Side
+    $byCat = ($off.Count -gt ([int]$onlyLibs + [int]$inLib + [int]$noGray + [int]$onlyVr + [int]$onlyMerged + [int]$onlyMulti))
     if ($byCat) {
         Update-PanelFilterIndex
         $launOff = ($off.ContainsKey('launch') -or $off.ContainsKey('nonsteam'))
@@ -21038,7 +21202,7 @@ function Select-PanelFilterRows ($Rows, [string]$Side) {
     }
     if ($onlyLibs) { Request-MainLibsScan $Rows }
     # «Только VR»: строки сопоставляются с записями библиотеки через индекс «папка -> запись».
-    if ($onlyVr) { Update-PanelFilterIndex }
+    if ($onlyVr -or $onlyMulti) { Update-PanelFilterIndex }
     $emuOff = $false
     $wrapOff = $false
     $launSubOff = $false
@@ -21095,6 +21259,9 @@ function Select-PanelFilterRows ($Rows, [string]$Side) {
         }
         if ($onlyMerged) {
             if (-not (Test-PanelFilterRowMerged $row)) { continue }
+        }
+        if ($onlyMulti) {
+            if (-not (Test-PanelFilterRowMultiDisc $row)) { continue }
         }
         $row
     }
@@ -23259,6 +23426,7 @@ $script:framesApplyEnabledPrev = $false
 # Выбор не сохраняется: живёт, пока не сняты все отметки. Уже добавленные игры при этом не меняются (приоритет у добавления).
 $script:mainFramesDefault = ''
 $script:mainFramesDiscState = 'off'   # счётчик дисков у отмеченных игр на момент открытия меню
+$script:mainFramesBadgeState = 'off'  # то же для значка
 $script:mainFramesHasNew = $false      # есть ли среди отмеченных новые игры (выставляет Update-MainLibraryButtonState)
 $script:mainFramesTipSig = ''
 $script:mainFramesNoSel = $true
@@ -23269,11 +23437,18 @@ $script:mainModeSelCount = 0
 # Название выбранного для новых игр варианта (для подсказки кнопки).
 function Get-MainFramesChoiceName ([string]$Sel) {
     $parts = Split-FrameSel $Sel
+    if ([string]$parts.Discs -eq '' -and [string]$parts.Badge -ne '') {
+        $nmB = [string](Get-EditorFrameText 'frame_badge_any' 'Значок')
+        if ([string]$parts.Badge -eq '0') { $nmB = $nmB + ' ✕' }
+        if ([string]$parts.Base -eq '') { return $nmB }
+        return ([string](Get-MainFramesChoiceName ([string]$parts.Base)) + ' + ' + $nmB)
+    }
     if ([string]$parts.Discs -ne '') {
         $nmD = [string](Get-EditorFrameText 'card_frame_discs' 'Счётчик дисков')
         if ([string]$parts.Discs -eq '0') { $nmD = $nmD + ' ✕' }
-        if ([string]$parts.Base -eq '') { return $nmD }
-        return ([string](Get-MainFramesChoiceName ([string]$parts.Base)) + ' + ' + $nmD)
+        $restD = [string]$Sel -replace '\|d[01]$', ''
+        if ($restD -eq '') { return $nmD }
+        return ([string](Get-MainFramesChoiceName $restD) + ' + ' + $nmD)
     }
     if ($Sel -eq 'none') { return (Get-EditorFrameText 'card_frame_none' 'Без рамки') }
     if ($Sel -eq 'badge') { return (Get-EditorFrameText 'frame_badge_any' 'Значок') }
@@ -23284,8 +23459,9 @@ function Get-MainFramesChoiceName ([string]$Sel) {
 # Выбранный для новых игр вариант; комплект, который удалили в менеджере рамок, считается невыбранным.
 function Get-MainFramesDefaultValid {
     $d = [string]$script:mainFramesDefault
-    if ($d -eq '' -or $d -eq 'none' -or $d -eq 'badge') { return $d }
-    try { if ($null -eq (Get-FrameKit $d)) { return '' } } catch { return '' }
+    $base = [string](Split-FrameSel $d).Base
+    if ($base -eq '' -or $base -eq 'none' -or $base -eq 'badge') { return $d }
+    try { if ($null -eq (Get-FrameKit $base)) { return '' } } catch { return '' }
     return $d
 }
 
@@ -23322,7 +23498,7 @@ function Test-MainFramesHasNewGames {
 # Клик по пункту меню рамок при новых играх: вариант запоминается (повторный выбор того же снимает его). Нижняя кнопка остаётся
 # «Добавить новые игры в библиотеку»; выбор коллекций для новых игр не сбрасывается (оба выбора применяются при добавлении).
 function Set-MainFramesDefault ([string]$Sel) {
-    if ([string]$script:mainFramesDefault -eq $Sel) { $script:mainFramesDefault = '' } else { $script:mainFramesDefault = $Sel }
+    $script:mainFramesDefault = Step-FrameSel ([string]$script:mainFramesDefault) $Sel 'off' $true 'off'
     $script:mainFramesPending = ''
     Update-MainFramesButtonLook
     try { Update-MainLibraryButtonState } catch {}
@@ -23367,10 +23543,23 @@ function Get-MainFramesTargets {
     return @(Get-BulkFrameTargets $tgF.ToArray())
 }
 
+function Get-MainFramesBadgeState($Targets) {
+    $profs = @(Get-ConfiguredSteamProfileDirectories)
+    $recs = Read-FramedCoverRecords
+    $script:bulkOrigDirCache = [string](Get-FramesOrigDir)
+    $states = New-Object System.Collections.Generic.List[object]
+    foreach ($t in @($Targets)) {
+        $bm = @{}
+        [void]$states.Add(@{ v = (Get-BulkCoverState ([string]$t.AppId) 'v' $profs $recs $bm); h = (Get-BulkCoverState ([string]$t.AppId) 'h' $profs $recs $bm); B = $bm })
+    }
+    $script:bulkOrigDirCache = ''
+    return [string](Get-FrameMenuBadgeInfo $Targets $states).State
+}
+
 # Клик по пункту меню рамок: вариант запоминается, нижняя кнопка превращается в «Сменить рамки (N)». Повторный выбор того же варианта снимает выбор.
 function Set-MainFramesPending ([string]$Sel) {
     # Выбор рамки накапливается вместе со счётчиком дисков, эмулятором и коллекциями (нижняя кнопка «Применить изменения»).
-    $script:mainFramesPending = Step-FrameSel ([string]$script:mainFramesPending) $Sel ([string]$script:mainFramesDiscState) $true
+    $script:mainFramesPending = Step-FrameSel ([string]$script:mainFramesPending) $Sel ([string]$script:mainFramesDiscState) $true ([string]$script:mainFramesBadgeState)
     Update-MainFramesButtonLook
     try { Update-MainLibraryButtonState } catch {}
 }
@@ -23395,6 +23584,7 @@ $btnMainFrames.Add_Click({
         $tgF2 = @(Get-MainFramesTargets)
         if ($tgF2.Count -eq 0) { try { $labelHeader.Text = (T 'bulk_frames_none') } catch {}; return }
         $script:mainFramesDiscState = [string](Get-FrameMenuDiscInfo $tgF2).State
+        $script:mainFramesBadgeState = [string](Get-MainFramesBadgeState $tgF2)
         # Клик по пункту только запоминает вариант; применяет нижняя кнопка «Сменить рамки (N)».
         $onSelF = { param($selX) try { Set-MainFramesPending ([string]$selX) } catch {} }
         Show-BulkFrameMenu $btnMainFrames $tgF2 $form $null $false $onSelF ([string]$script:mainFramesPending) $onClosedF
@@ -29614,7 +29804,7 @@ $btnApplyFrames.Add_Click({
         $doneA = { try { $global:checkedC.Clear(); $global:checkedD.Clear(); Refresh-Panels } catch {} }
         $script:mainFramesPending = ''
         Update-MainFramesButtonLook
-        Invoke-BulkCoverFrames $tgA $selA $form $doneA
+        Invoke-BulkCoverFrames $tgA $selA $form $doneA -KeepBadge
     } catch {
         try { Write-LauncherLog ('mainFrames apply: ' + $_.Exception.Message + ' | ' + [string]$_.ScriptStackTrace) } catch {}
     }
@@ -33114,6 +33304,8 @@ function Set-ShortcutsEmulatorBatch ($changes) {
                     try { Move-GameFolderMapEntry ([string]$ch.Entry.Exe) ([string]$ch.Entry.LaunchOptions) ([string]$ch.Exe) ([string]$ch.Launch) '' } catch {}
                 }
                 $res.Done = [int]$res.Done + $applied.Count
+                # Значок прежнего эмулятора/враппера не должен оставаться на обложках.
+                try { Update-SwappedOwnerBadges @($applied.ToArray()) } catch {}
             }
         } catch {
             $res.Failed = [int]$res.Failed + $groupItems.Count
@@ -35360,8 +35552,65 @@ function Set-CoverFrameRect([string]$Id, $Rect) {
 }
 
 # Загрузка картинки без блокировки файла; результат - 32-битный ARGB-битмап с сохранённой прозрачностью.
+# JPEG с четырьмя каналами (CMYK / YCCK): GDI+ при перерисовке искажает его цвета.
+function Test-CmykJpegBytes([byte[]]$Bytes) {
+    if ($null -eq $Bytes -or $Bytes.Length -lt 4 -or $Bytes[0] -ne 0xFF -or $Bytes[1] -ne 0xD8) { return $false }
+    $i = 2
+    while ($i + 9 -lt $Bytes.Length) {
+        if ($Bytes[$i] -ne 0xFF) { return $false }
+        $m = [int]$Bytes[$i + 1]
+        if ($m -eq 0xFF) { $i++; continue }
+        if ($m -ge 0xC0 -and $m -le 0xCF -and $m -ne 0xC4 -and $m -ne 0xC8 -and $m -ne 0xCC) { return ($Bytes[$i + 9] -eq 4) }
+        if ($m -eq 0xDA) { return $false }
+        $i += 2 + ([int]$Bytes[$i + 2] * 256 + [int]$Bytes[$i + 3])
+    }
+    return $false
+}
+
+# CMYK-обложка как обычный RGB Bitmap (каналы читает WIC без цветового профиля, пересчёт свой); $null - файл не CMYK или не прочитан.
+function ConvertFrom-CmykJpegBytes([byte[]]$Bytes) {
+    if (-not (Test-CmykJpegBytes $Bytes)) { return $null }
+    $ms = $null; $bmp = $null
+    try {
+        Add-Type -AssemblyName PresentationCore, WindowsBase -ErrorAction Stop
+        if (-not ('ScCmyk' -as [type])) {
+            Add-Type -TypeDefinition @'
+public static class ScCmyk {
+    public static void ToBgra(byte[] p) {
+        for (int i = 0; i + 3 < p.Length; i += 4) {
+            int c = 255 - p[i], m = 255 - p[i + 1], y = 255 - p[i + 2], k = 255 - p[i + 3];
+            p[i] = (byte)((y * k + 127) / 255);
+            p[i + 1] = (byte)((m * k + 127) / 255);
+            p[i + 2] = (byte)((c * k + 127) / 255);
+            p[i + 3] = 255;
+        }
+    }
+}
+'@
+        }
+        $ms = New-Object System.IO.MemoryStream(, $Bytes)
+        $opt = [System.Windows.Media.Imaging.BitmapCreateOptions]'PreservePixelFormat, IgnoreColorProfile'
+        $frame = [System.Windows.Media.Imaging.BitmapDecoder]::Create($ms, $opt, [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad).Frames[0]
+        if ([string]$frame.Format -ne 'Cmyk32') { return $null }
+        $w = [int]$frame.PixelWidth; $h = [int]$frame.PixelHeight
+        $px = New-Object byte[] ($w * $h * 4)
+        $frame.CopyPixels($px, ($w * 4), 0)
+        [ScCmyk]::ToBgra($px)
+        $bmp = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $data = $bmp.LockBits((New-Object System.Drawing.Rectangle(0, 0, $w, $h)), [System.Drawing.Imaging.ImageLockMode]::WriteOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try { [System.Runtime.InteropServices.Marshal]::Copy($px, 0, $data.Scan0, $px.Length) } finally { $bmp.UnlockBits($data) }
+        return $bmp
+    } catch {
+        if ($null -ne $bmp) { $bmp.Dispose() }
+        try { Write-FrameLog ('CMYK: не удалось преобразовать обложку: ' + $_.Exception.Message) } catch {}
+        return $null
+    } finally { if ($null -ne $ms) { $ms.Dispose() } }
+}
+
 function Open-FrameBitmapNoLock([string]$Path) {
     $bytes = [System.IO.File]::ReadAllBytes($Path)
+    $rgb = ConvertFrom-CmykJpegBytes $bytes
+    if ($null -ne $rgb) { return $rgb }
     $ms = New-Object System.IO.MemoryStream(, $bytes)
     try {
         $tmp = [System.Drawing.Image]::FromStream($ms)
@@ -35901,6 +36150,11 @@ function Find-FramedAnimSpinner($Slot) {
 function Set-FramedAnimProgressUi($Slot, [int]$Pct, [string]$Text) {
     try {
         if ($null -eq $Slot -or $null -eq $Slot.Picture) { return }
+        # Браузерный слой с анимацией лежит поверх PictureBox и закрывает спиннер: на время работы снимаем его.
+        if ($null -ne (Find-SlotWebEntry $Slot.Picture)) {
+            Stop-SlotWebAnimFor $Slot.Picture
+            $Slot | Add-Member -NotePropertyName WebAnimPaused -NotePropertyValue $true -Force
+        }
         $sp = Find-FramedAnimSpinner $Slot
         if ($null -ne $sp) { return }
         $sp = New-CoverSpinner $Slot.Picture $steamUi.Accent 56
@@ -35920,6 +36174,22 @@ function Clear-FramedAnimProgressUi($Slot) {
         try { Set-CoverSpinnerState $sp 'done' } catch {}
         try { $Slot.Picture.Controls.Remove($sp) } catch {}
         try { $sp.Dispose() } catch {}
+        Resume-SlotWebAnim $Slot
+    } catch {}
+}
+
+# Возвращает анимацию панели, снятую (или не запущенную) из-за спиннера, если после работы в ней остался тот же файл.
+function Resume-SlotWebAnim($Slot) {
+    try {
+        $p = $Slot.PSObject.Properties['WebAnimPaused']
+        if ($null -eq $p -or -not [bool]$p.Value) { return }
+        $Slot.WebAnimPaused = $false
+        if ($null -ne (Find-SlotWebEntry $Slot.Picture)) { return }
+        $f = [string]$Slot.ShownFile
+        if ([string]::IsNullOrWhiteSpace($f) -or -not [System.IO.File]::Exists($f)) { return }
+        if ([string](Get-ImageContainerInfo $f).Format -eq 'webm') {
+            if ($script:CoverAnimationEnabled) { [void](Start-SlotWebAnim $Slot $f 'webm') }
+        } else { [void](Start-SlotCoverAnimation $Slot $f) }
     } catch {}
 }
 
@@ -36145,7 +36415,7 @@ function Flush-FramedAnimGroup([int]$Group) {
         }
     } catch {
     } finally {
-        foreach ($s in $slots) { try { Clear-FramedAnimProgressUi $s } catch {} }
+        foreach ($s in $slots) { try { if (-not (Test-FramedAnimSlotBusy $s)) { Clear-FramedAnimProgressUi $s } } catch {} }
     }
 }
 
@@ -36662,6 +36932,17 @@ function Get-CoverFrameIdForShortcut([string]$Exe, [string]$LaunchOptions, [stri
         try {
             $mfd = [string](Get-MainFramesDefaultValid)
             if ($mfd -ne '') {
+                $mfp = Split-FrameSel $mfd
+                $mfd = [string]$mfp.Base
+                if ([string]$mfp.Badge -eq '1') {
+                    if ($mfd -eq '' -or $mfd -eq 'none') { $mfd = 'badge' }
+                    elseif ($mfd -ne 'badge') {
+                        $mbk = [string](Get-MainFramesBadgeOwner $Exe $LaunchOptions)
+                        if ($mbk -ne '') { $script:CoverBadgeLauncherId = $mbk }
+                    }
+                }
+            }
+            if ($mfd -ne '') {
                 if ($mfd -eq 'none') { $script:CoverFrameHIdOverride = ''; return '' }
                 if ($mfd -eq 'badge') {
                     # Значок эмулятора / враппера на обложках; у игры без владельца значка ничего не рисуется.
@@ -36739,6 +37020,321 @@ function Set-BadgeCoverRecord([string]$Key, [string]$OrigSrc, [string]$DstFile, 
     }
 }
 
+# ===================== РАСПОЛОЖЕНИЕ ЗНАЧКОВ НА ОБЛОЖКАХ =====================
+# Frames\badgepos.json: общие позиции (common) и один отдельный набор (custom) для отмеченных пунктов
+# (emu:<id>, wrap:<id>, launcher:<id>, coll:<ключ коллекции>). Углы: tl, tr, bl, br; disc - счётчик дисков, emu - значок эмулятора/лончера.
+$script:BadgePosCache = $null
+$script:BadgePosCtx = $null      # @{ Id = appid ярлыка; Owner = 'emu:..' | 'wrap:..' | лончер } - для кого сейчас пишется обложка
+$script:BadgePosGames = $null    # кэш владельцев и коллекций игр на несколько секунд
+
+function Get-DefaultBadgePos {
+    return @{ common = @{ disc = 'tl'; emu = 'tr' }; custom = @{ disc = 'tl'; emu = 'tr' }; use = $false; targets = @(); games = @{} }
+}
+
+function Read-BadgePosConfig {
+    if ($null -ne $script:BadgePosCache) { return $script:BadgePosCache }
+    $cfg = Get-DefaultBadgePos
+    try {
+        $p = Join-Path (Get-FramesDir) 'badgepos.json'
+        if ([System.IO.File]::Exists($p)) {
+            $o = [System.IO.File]::ReadAllText($p, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop
+            foreach ($set in @('common', 'custom')) {
+                $d = [string]$o.$set.disc; $e = [string]$o.$set.emu
+                if ($d -match '^[tb][lr]$' -and $e -match '^[tb][lr]$' -and $d -ne $e) { $cfg[$set] = @{ disc = $d; emu = $e } }
+            }
+            $cfg.use = [bool]$o.use
+            # Свои позиции отдельных игр (заданы в «Изменить положение…» в карточке).
+            if ($null -ne $o.games) {
+                foreach ($gp in $o.games.PSObject.Properties) {
+                    $one = @{}
+                    foreach ($kk in @('v', 'h')) {
+                        $src = $gp.Value.$kk; if ($null -eq $src -and $null -ne $gp.Value.emu) { $src = $gp.Value }
+                        $d = [string]$src.disc; $e = [string]$src.emu
+                        if ($d -match '^[tb][lr]$' -and $e -match '^[tb][lr]$' -and $d -ne $e) { $one[$kk] = @{ disc = $d; emu = $e } }
+                    }
+                    if ($one.Count -gt 0) { $cfg.games[[string]$gp.Name] = $one }
+                }
+            }
+            $cfg.targets = @(@($o.targets) | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | ForEach-Object { [string]$_ })
+        }
+    } catch {}
+    $script:BadgePosCache = $cfg
+    return $cfg
+}
+
+function Save-BadgePosConfig($Cfg) {
+    $p = Join-Path (Get-FramesDir) 'badgepos.json'
+    # Окно «Расположение значков» меняет только общие наборы: позиции отдельных игр сохраняются как есть.
+    if (-not $Cfg.ContainsKey('games')) { $Cfg['games'] = (Read-BadgePosConfig).games }
+    [System.IO.File]::WriteAllText($p, (ConvertTo-Json -InputObject $Cfg -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+    $script:BadgePosCache = $null
+    $script:BadgePosGames = $null
+}
+
+# Владелец значка и коллекции игры по appid: @{ Owner = ..; Colls = @(..) }.
+function Get-BadgePosGameInfo([string]$Id) {
+    $res = @{ Owner = ''; Colls = @() }
+    if ([string]::IsNullOrWhiteSpace($Id)) { return $res }
+    try {
+        $c = $script:BadgePosGames
+        if ($null -eq $c -or ([DateTime]::UtcNow - $c.At).TotalSeconds -gt 5) {
+            $map = @{}
+            foreach ($en in @(Get-SteamLibraryEntries)) { if ($null -ne $en) { $map[[string]$en.AppId] = $en } }
+            $c = @{ At = [DateTime]::UtcNow; Map = $map; Snap = (Read-SteamCollectionsSnapshot); Info = @{} }
+            $script:BadgePosGames = $c
+        }
+        if ($c.Info.ContainsKey($Id)) { return $c.Info[$Id] }
+        if ($c.Map.ContainsKey($Id)) {
+            $en = $c.Map[$Id]
+            $rec = $null; try { $rec = $en.ShortcutRecord } catch {}
+            try { $res.Owner = [string](Get-BulkEntryLauncherId $en) } catch {}
+            try { $res.Colls = @(Get-CollKeysForEntry $c.Snap $Id ([string]$en.Kind) $rec) } catch {}
+        }
+        $c.Info[$Id] = $res
+    } catch {}
+    return $res
+}
+
+# Для какой игры пишется обложка. Пустой владелец не стирает уже известный для той же игры.
+# Сохранение карточки: позиции значков этой игры записываются под её id (он мог смениться при переименовании).
+function Save-EditorOwnBadgePos([string]$Id) {
+    try {
+        $fs = $script:EditorFrameState
+        if ($null -eq $fs -or $Id -eq '') { return }
+        $cfg = Read-BadgePosConfig
+        $pending = $fs['OwnPos']
+        $old = [string]$fs['ShortcutId']
+        $renamed = ($old -ne '' -and $old -ne $Id -and $cfg.games.ContainsKey($old))
+        if ($null -eq $pending -and -not $renamed) { return }
+        $from = $Id; if ($renamed) { $from = $old }
+        $one = @{}
+        if ($cfg.games.ContainsKey($from)) { foreach ($kk in @($cfg.games[$from].Keys)) { $one[$kk] = $cfg.games[$from][$kk] } }
+        # Изменения из окна: у каждой обложки своя позиция; $null - вернуть общую.
+        if ($null -ne $pending) {
+            foreach ($kk in @($pending.Keys)) { if ($null -eq $pending[$kk]) { $one.Remove($kk) } else { $one[$kk] = $pending[$kk] } }
+        }
+        $games = @{}
+        foreach ($k in @($cfg.games.Keys)) { $games[$k] = $cfg.games[$k] }
+        if ($one.Count -gt 0) { $games[$Id] = $one } else { $games.Remove($Id) }
+        Save-BadgePosConfig @{ common = $cfg.common; custom = $cfg.custom; use = [bool]$cfg.use; targets = @($cfg.targets); games = $games }
+    } catch {
+        try { Write-FrameLog ('BadgePos: позиция игры не сохранена: ' + $_.Exception.Message) } catch {}
+    }
+}
+function Set-BadgePosCtx([string]$Id, [string]$Owner) {
+    if ($Owner -eq '' -and $null -ne $script:BadgePosCtx -and [string]$script:BadgePosCtx.Id -eq $Id) { $Owner = [string]$script:BadgePosCtx.Owner }
+    $script:BadgePosCtx = @{ Id = $Id; Owner = $Owner }
+}
+
+# Угол значка ($Which: 'disc' | 'emu') для игры из $script:BadgePosCtx; $OwnerId важнее владельца из контекста.
+function Get-BadgeCorner([string]$Which, [string]$OwnerId = '', [string]$Kind = 'v', [switch]$Shared) {
+    try {
+        $cfg = Read-BadgePosConfig
+        # Своя позиция игры важнее общих; в открытой карточке - ещё не сохранённая.
+        $gid = ''; if ($null -ne $script:BadgePosCtx) { $gid = [string]$script:BadgePosCtx.Id }
+        $efs = $script:EditorFrameState
+        if (-not $Shared) {
+            $pending = $null; if ($null -ne $efs -and [string]$efs['ShortcutId'] -eq $gid) { $pending = $efs['OwnPos'] }
+            if ($null -ne $pending -and $pending.ContainsKey($Kind)) {
+                if ($null -ne $pending[$Kind]) { return [string]$pending[$Kind][$Which] }
+            } elseif ($gid -ne '' -and $cfg.games.ContainsKey($gid) -and $cfg.games[$gid].ContainsKey($Kind)) {
+                return [string]$cfg.games[$gid][$Kind][$Which]
+            }
+        }
+        if (-not [bool]$cfg.use -or @($cfg.targets).Count -eq 0) { return [string]$cfg.common[$Which] }
+        $id = ''; $owner = $OwnerId
+        if ($null -ne $script:BadgePosCtx) {
+            $id = [string]$script:BadgePosCtx.Id
+            if ($owner -eq '') { $owner = [string]$script:BadgePosCtx.Owner }
+        }
+        $info = Get-BadgePosGameInfo $id
+        if ($owner -eq '') { $owner = [string]$info.Owner }
+        if ($owner -ne '') {
+            $key = $owner; if ($owner -notmatch '^(emu|wrap):') { $key = 'launcher:' + $owner }
+            if (@($cfg.targets) -contains $key) { return [string]$cfg.custom[$Which] }
+        }
+        foreach ($ck in @($info.Colls)) { if (@($cfg.targets) -contains ('coll:' + [string]$ck)) { return [string]$cfg.custom[$Which] } }
+        return [string]$cfg.common[$Which]
+    } catch {
+        if ($Which -eq 'disc') { return 'tl' }
+        return 'tr'
+    }
+}
+
+function Get-BadgeCornerPoint([string]$Corner, [int]$W, [int]$H, [int]$Bw, [int]$Bh, [int]$Margin) {
+    $x = $Margin; if ($Corner.EndsWith('r')) { $x = [Math]::Max(0, $W - $Bw - $Margin) }
+    $y = $Margin; if ($Corner.StartsWith('b')) { $y = [Math]::Max(0, $H - $Bh - $Margin) }
+    return (New-Object System.Drawing.Point($x, $y))
+}
+
+# Всё, что влияет на расположение: по этой строке видно, менялись ли позиции при сохранении окна.
+function Get-BadgePosSignature($Cfg) {
+    $s = [string]$Cfg.common.disc + [string]$Cfg.common.emu
+    if ([bool]$Cfg.use -and @($Cfg.targets).Count -gt 0) {
+        $s += '|' + [string]$Cfg.custom.disc + [string]$Cfg.custom.emu + '|' + ((@($Cfg.targets) | Sort-Object) -join ',')
+    }
+    return $s
+}
+
+# Обложки добавленных игр, на которых нарисованы значки (и есть оригинал, из которого их можно перерисовать).
+function Get-BadgePosCoverTargets {
+    $out = New-Object System.Collections.Generic.List[object]
+    try {
+        $records = Read-FramedCoverRecords
+        if ($records.Count -eq 0) { return @() }
+        $discs = Get-DiscPrefMap
+        $grids = @(Get-ConfiguredSteamProfileDirectories | ForEach-Object { Join-Path ([string]$_.FullName) 'config\grid' } | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
+        $byId = @{}
+        foreach ($en in @(Get-SteamLibraryEntries)) { if ($null -ne $en) { $byId[[string]$en.AppId] = $en } }
+        foreach ($key in @($records.Keys)) {
+            if ([string]$key -notmatch '^(\d+)(h?)$') { continue }
+            $id = [string]$matches[1]; $kind = $(if ($matches[2] -eq 'h') { 'h' } else { 'v' })
+            if (-not $byId.ContainsKey($id)) { continue }
+            $rec = $records[$key]
+            $hasDiscs = ($discs.ContainsKey($key) -and [int]$discs[$key] -ge 2)
+            if ([string]$rec.frame -ne 'badge' -and [string]$rec.badge -eq '' -and -not $hasDiscs) { continue }
+            $bn = $id; if ($kind -eq 'v') { $bn = $id + 'p' }
+            $files = New-Object System.Collections.Generic.List[object]
+            foreach ($grid in $grids) {
+                $file = Find-GridSlotFile $grid $bn
+                if ($null -eq $file -or $null -eq (Get-UnframedCoverForLoad $key $file)) { continue }
+                # Анимированные обложки не трогаются.
+                $info = $null; try { $info = Get-ImageContainerInfo $file } catch {}
+                if ($null -ne $info -and [string]$info.Format -eq 'webm') { continue }
+                [void]$files.Add(@{ Grid = $grid; File = $file })
+            }
+            if ($files.Count -eq 0) { continue }
+            [void]$out.Add(@{ Id = $id; Kind = $kind; Key = [string]$key; BaseName = $bn; Rec = $rec; Entry = $byId[$id]; Files = $files })
+        }
+    } catch {
+        try { Write-FrameLog ('BadgePos: список обложек не собран: ' + $_.Exception.Message) } catch {}
+    }
+    return @($out.ToArray())
+}
+
+# Перерисовка значков из оригинала обложки (рамка и её подгонка сохраняются). Возвращает число неудач.
+function Update-BadgePosCovers($Targets) {
+    $failed = 0
+    $fsWas = $script:EditorFrameState; $dcWas = $script:EditorDiscCount
+    # Полоса прогресса: только для долгой перерисовки (больше одной игры) и если не идёт другая операция с обложками.
+    $win = $null; $done = 0; $total = @($Targets).Count
+    if ($total -gt 2 -and $null -eq $script:BulkFramesProg) {
+        $own = [System.Windows.Forms.Form]::ActiveForm
+        if ($null -eq $own) { $own = $form }
+        $win = Start-SharedCoverProgress $own
+        $script:BulkFramesProg = @{ Hook = $win; Owner = $own; Idx = 0; N = $total; Text = '' }
+    }
+    try {
+        foreach ($t in @($Targets)) {
+            $tmp = ''
+            if ($null -ne $win) {
+                $script:BulkFramesProg.Idx = $done
+                $script:BulkFramesProg.Text = [string]::Format((Get-EditorFrameText 'bulk_frames_progress' 'Рамки: {0} из {1} - {2}'), ($done + 1), $total, [string]$t.Entry.Name)
+                Set-BulkFramesProgress ([double]$done / [double]$total) ([string]$script:BulkFramesProg.Text)
+                $done++
+            }
+            try {
+                $rec = $t.Rec; $key = [string]$t.Key; $id = [string]$t.Id; $kind = [string]$t.Kind
+                $file = [string]$t.Files[0].File; $grid = [string]$t.Files[0].Grid
+                # Owner в записи задаёт смена эмулятора/враппера: пустой - значок с обложки убирается.
+                $forced = $t.ContainsKey('Owner')
+                $lid = $(if ($forced) { [string]$t.Owner } else { [string](Get-BulkEntryLauncherId $t.Entry) })
+                $frame = [string]$rec.frame
+                $needBadge = ($frame -eq 'badge' -or [string]$rec.badge -ne '')
+                if ($forced -and $lid -eq '') { $needBadge = $false; if ($frame -eq 'badge') { $frame = '' } }
+                # Без иконки перерисовка стёрла бы значок: такая обложка остаётся как есть.
+                if ($needBadge) {
+                    $probe = $null; if ($lid -ne '') { $probe = Get-BadgeIconBitmap $lid 32 }
+                    if ($null -eq $probe) { $failed++; continue }
+                    $probe.Dispose()
+                }
+                $script:EditorDiscCount = -1
+                $script:EditorFrameState = $null
+                $script:BadgePosCtx = @{ Id = $id; Owner = $lid }
+                $dst = $null
+                if ($frame -eq 'badge') {
+                    $orig = [string](Get-UnframedCoverForLoad $key $file)
+                    $ext = '.jpg'; if ([System.IO.Path]::GetExtension($orig).ToLowerInvariant() -eq '.png' -or [System.IO.Path]::GetExtension($file).ToLowerInvariant() -eq '.png') { $ext = '.png' }
+                    $tmp = Join-Path (Get-FramesCacheDir) ('badgepos_' + $key + $ext)
+                    Copy-Item -LiteralPath $orig -Destination $tmp -Force -ErrorAction Stop
+                    if (-not (Add-LauncherBadgeToCoverFile $tmp $lid $kind)) { $failed++; continue }
+                    [void](Add-DiscStackToCoverFile $tmp (Resolve-CoverDiscCount $key) $kind)
+                    $dst = [string](Copy-CoverToGridSlot $tmp $grid ([string]$t.BaseName) $ext)
+                    Set-BadgeCoverRecord $key $orig $dst ([string]$rec.orig)
+                } else {
+                    if ($frame -ne '' -and $null -eq (Get-CoverFrame $frame)) { $failed++; continue }
+                    $adj = $null; try { if ([string]$rec.adj -ne '') { $adj = Read-FrameAdjust ([string]$rec.adj) } } catch {}
+                    $script:EditorFrameState = @{ V = 'frame'; H = 'frame'; Adj = @{ v = $adj; h = $adj } }
+                    $badgeLid = ''; if ($needBadge) { $badgeLid = $lid }
+                    if ($kind -eq 'v') { $dst = [string](@(Copy-VerticalCoverToGridSlot $file $grid $id $frame $badgeLid) | Select-Object -Last 1) }
+                    else { $dst = [string](@(Copy-HorizontalCoverToGridSlot $file $grid $id $frame $badgeLid) | Select-Object -Last 1) }
+                }
+                if ([string]::IsNullOrWhiteSpace($dst)) { $failed++; continue }
+                for ($i = 1; $i -lt $t.Files.Count; $i++) {
+                    [void](Copy-CoverToGridSlot $dst ([string]$t.Files[$i].Grid) ([string]$t.BaseName) ([System.IO.Path]::GetExtension($dst)))
+                }
+            } catch {
+                $failed++
+                try { Write-FrameLog ('BadgePos: обложка не перерисована: ' + $_.Exception.Message) } catch {}
+            } finally {
+                if ($tmp -ne '') { try { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } catch {} }
+                try { [System.Windows.Forms.Application]::DoEvents() } catch {}
+            }
+        }
+    } finally {
+        if ($null -ne $win) { $script:BulkFramesProg = $null; Stop-SharedCoverProgress $win }
+        $script:EditorFrameState = $fsWas; $script:EditorDiscCount = $dcWas
+        $script:BadgePosCtx = $null
+        Set-LibCoversDirty @(@($Targets) | ForEach-Object { [string]$_.Id })
+    }
+    return $failed
+}
+
+# Игры перевели на другой эмулятор/враппер или сняли его: значок прежнего на обложках убирается (или меняется на значок нового).
+# $Changes - то, что записано в shortcuts.vdf (Entry - ярлык до изменения). Рамка, её подгонка и счётчик дисков сохраняются.
+function Update-SwappedOwnerBadges($Changes) {
+    try {
+        $records = Read-FramedCoverRecords
+        if ($records.Count -eq 0) { return }
+        $grids = @(Get-ConfiguredSteamProfileDirectories | ForEach-Object { Join-Path ([string]$_.FullName) 'config\grid' } | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
+        $targets = New-Object System.Collections.Generic.List[object]
+        foreach ($ch in @($Changes)) {
+            try {
+                $id = [string]$ch.Entry.ShortcutRecord.ShortcutId
+                if ($id -eq '') { continue }
+                $old = [string](Get-BulkEntryLauncherId $ch.Entry)
+                if ($old -notmatch '^(emu|wrap):') { continue }
+                $after = $ch.Entry | Select-Object *
+                $after.Exe = [string]$ch.Exe; $after.StartDir = [string]$ch.StartDir; $after.LaunchOptions = [string]$ch.Launch
+                $new = [string](Get-BulkEntryLauncherId $after)
+                if ($new -eq $old) { continue }
+                foreach ($kind in @('v', 'h')) {
+                    $key = $id + 'h'; $bn = $id
+                    if ($kind -eq 'v') { $key = $id; $bn = $id + 'p' }
+                    if (-not $records.ContainsKey($key)) { continue }
+                    $rec = $records[$key]
+                    if ([string]$rec.frame -ne 'badge' -and [string]$rec.badge -eq '') { continue }
+                    $files = New-Object System.Collections.Generic.List[object]
+                    foreach ($grid in $grids) {
+                        $file = Find-GridSlotFile $grid $bn
+                        # Обложку, заменённую после нанесения значка (другой размер файла), не трогаем.
+                        if ($null -ne $file -and $null -ne (Get-UnframedCoverForLoad $key $file)) { [void]$files.Add(@{ Grid = $grid; File = $file }) }
+                    }
+                    if ($files.Count -eq 0) { continue }
+                    [void]$targets.Add(@{ Id = $id; Kind = $kind; Key = $key; BaseName = $bn; Rec = $rec; Entry = $after; Files = $files; Owner = $new })
+                }
+            } catch {}
+        }
+        if ($targets.Count -eq 0) { return }
+        $script:BadgePosGames = $null
+        $bad = [int](Update-BadgePosCovers @($targets.ToArray()))
+        $script:BadgePosGames = $null
+        if ($bad -gt 0) { Write-FrameLog ('Frames: значок не обновлён на обложках: ' + $bad) }
+    } catch {
+        try { Write-FrameLog ('Frames: значок после смены эмулятора/враппера: ' + $_.Exception.Message) } catch {}
+    }
+}
+
 # Значок для обложки: у лончера - встроенный, у эмулятора/враппера (ключ 'emu:<id>' / 'wrap:<id>') - иконка из их exe.
 # Возвращает новый Bitmap size x size (вызывающий освобождает) или $null.
 function Get-BadgeIconBitmap([string]$Id, [int]$Size) {
@@ -36765,12 +37361,94 @@ function Get-BadgeIconBitmap([string]$Id, [int]$Size) {
     return (Get-EmbeddedLauncherIconBitmap $Id $Size 0)
 }
 
+# ---- Значок и счётчик дисков на анимированной обложке (GIF / APNG / анимированный WebP) ----
+# Значки рисуются на прозрачном слое размером с обложку, и этот слой накладывается на каждый кадр тем же сборщиком, что и рамка.
+function Get-AnimCoverPixelSize([string]$Path) {
+    $fs = $null
+    try {
+        $fs = [System.IO.File]::OpenRead($Path)
+        $b = New-Object byte[] 30
+        if ($fs.Read($b, 0, 30) -lt 30) { return $null }
+        if ($b[0] -eq 0x47 -and $b[1] -eq 0x49) { return @(([int]$b[6] -bor ([int]$b[7] -shl 8)), ([int]$b[8] -bor ([int]$b[9] -shl 8))) }
+        if ($b[0] -eq 0x89 -and $b[1] -eq 0x50) { return @((([int]$b[18] -shl 8) -bor [int]$b[19]), (([int]$b[22] -shl 8) -bor [int]$b[23])) }
+        if ($b[0] -eq 0x52 -and $b[12] -eq 0x56 -and $b[15] -eq 0x58) {
+            return @((1 + ([int]$b[24] -bor ([int]$b[25] -shl 8) -bor ([int]$b[26] -shl 16))), (1 + ([int]$b[27] -bor ([int]$b[28] -shl 8) -bor ([int]$b[29] -shl 16))))
+        }
+    } catch {} finally { if ($null -ne $fs) { try { $fs.Dispose() } catch {} } }
+    return $null
+}
+
+# Пишет в $OutPath анимированный WebP со значком ($LauncherId) или дисками ($DiscCount). Анимированный WebP собирается в фоне:
+# с $AsyncSlot функция сразу возвращает $false (панель обновится сама), без него ждёт результат.
+function New-AnimatedStampedCover([string]$CoverPath, [string]$LauncherId, [int]$DiscCount, [string]$Kind, [string]$OutPath, $AsyncSlot = $null) {
+    $canvas = $null; $g = $null; $mark = $null
+    try {
+        if (-not [bool]$script:FramedAnimEnabled) { return $false }
+        $dim = Get-AnimCoverPixelSize $CoverPath
+        if ($null -eq $dim) { return $false }
+        $w = [int]$dim[0]; $h = [int]$dim[1]
+        if ($w -lt 8 -or $h -lt 8) { return $false }
+        $base = [Math]::Min($w, $h)
+        $size = [int][Math]::Max(24, [Math]::Round($base * 0.147))
+        $margin = [int][Math]::Max(6, [Math]::Round($base * 0.04))
+        if ($LauncherId -ne '') {
+            $mark = Get-BadgeIconBitmap $LauncherId $size
+            $corner = Get-BadgeCorner 'emu' $LauncherId $Kind
+            $mw = $size; $mh = $size
+        } else {
+            $mark = New-DiscStackBitmap $DiscCount $size
+            $corner = Get-BadgeCorner 'disc' '' $Kind
+            if ($null -ne $mark) { $mw = $mark.Width; $mh = $mark.Height }
+        }
+        if ($null -eq $mark) { return $false }
+        # Имя слоя зависит от всего, что на нём нарисовано: тогда и готовое фоновое задание находится повторно.
+        $key = [string]$w + 'x' + $h + '|' + $LauncherId + '|' + $DiscCount + '|' + $corner
+        $sha = [System.Security.Cryptography.SHA1]::Create()
+        try { $hash = ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($key))) -replace '-', '').Substring(0, 16).ToLowerInvariant() } finally { $sha.Dispose() }
+        $layer = Join-Path (Get-FramesCacheDir) ('ovl_' + $hash + '.png')
+        $canvas = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $g = [System.Drawing.Graphics]::FromImage($canvas)
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $g.Clear([System.Drawing.Color]::Transparent)
+        $pt = Get-BadgeCornerPoint $corner $w $h $mw $mh $margin
+        $g.DrawImage($mark, $pt.X, $pt.Y, $mw, $mh)
+        $g.Dispose(); $g = $null
+        try { $canvas.Save($layer, [System.Drawing.Imaging.ImageFormat]::Png) } catch { if (-not [System.IO.File]::Exists($layer)) { throw } }
+        $fr = New-Object psobject -Property @{ file = ('cache\ovl_' + $hash + '.png'); fit = $false; x = 0; y = 0; w = $w; h = $h }
+        if ([string](Get-ImageContainerInfo $CoverPath).Format -ne 'webp') {
+            if ($null -ne $AsyncSlot) { Show-FrameWorkSpinner $AsyncSlot }
+            try { return [bool](New-FramedAnimCover $CoverPath $fr $OutPath $null) }
+            finally { if ($null -ne $AsyncSlot) { Clear-FrameWorkSpinner $AsyncSlot } }
+        }
+        if (-not (Start-FramedAnimJobAsync $CoverPath $fr $OutPath $null $AsyncSlot)) { return $false }
+        if ($null -ne $AsyncSlot) { return $false }
+        Wait-FramedAnimJob $OutPath
+        return ([System.IO.File]::Exists($OutPath) -and (New-Object System.IO.FileInfo($OutPath)).Length -gt 0)
+    } catch {
+        try { Write-FrameLog ('Frames: не удалось нарисовать значок на анимации: ' + $_.Exception.Message) } catch {}
+        return $false
+    } finally {
+        foreach ($d in @($g, $canvas, $mark)) { if ($null -ne $d) { try { $d.Dispose() } catch {} } }
+    }
+}
+
+# То же поверх самого файла $Path.
+function Add-AnimatedStampInPlace([string]$Path, [string]$LauncherId, [int]$DiscCount, [string]$Kind) {
+    $tmp = Join-Path (Get-FramesCacheDir) ('bulk_anim_' + [guid]::NewGuid().ToString('N').Substring(0, 10) + '.png')
+    try {
+        if (-not (New-AnimatedStampedCover $Path $LauncherId $DiscCount $Kind $tmp)) { return $false }
+        Move-Item -LiteralPath $tmp -Destination $Path -Force -ErrorAction Stop
+        return $true
+    } catch { return $false }
+}
+
 function Add-LauncherBadgeToCoverFile([string]$Path, [string]$LauncherId, [string]$Kind) {
     $src = $null; $canvas = $null; $g = $null; $icon = $null; $ep = $null
     try {
         if ([string]::IsNullOrWhiteSpace($Path) -or [string]::IsNullOrWhiteSpace($LauncherId) -or -not [System.IO.File]::Exists($Path)) { return $false }
         $info = Get-ImageContainerInfo $Path
-        if ([bool]$info.Animated -or [string]$info.Format -eq 'webm') { return $false }
+        if ([string]$info.Format -eq 'webm') { return $false }
+        if ([bool]$info.Animated) { return [bool](Add-AnimatedStampInPlace $Path $LauncherId 0 $Kind) }
         $src = Open-FrameBitmapNoLock $Path
         $w = [int]$src.Width; $h = [int]$src.Height
         $base = [Math]::Min($w, $h)
@@ -36786,8 +37464,8 @@ function Add-LauncherBadgeToCoverFile([string]$Path, [string]$LauncherId, [strin
         $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
         $g.Clear([System.Drawing.Color]::Transparent)
         $g.DrawImage($src, 0, 0, $w, $h)
-        $bx = [Math]::Max(0, $w - $size - $margin)
-        $g.DrawImage($icon, $bx, $margin, $size, $size)
+        $pt = Get-BadgeCornerPoint (Get-BadgeCorner 'emu' $LauncherId $Kind) $w $h $size $size $margin
+        $g.DrawImage($icon, $pt.X, $pt.Y, $size, $size)
         $g.Dispose(); $g = $null
         $tmp = $Path + '.tmp'
         $ext = [System.IO.Path]::GetExtension($Path).ToLowerInvariant()
@@ -36943,7 +37621,8 @@ function Add-DiscStackToCoverFile([string]$Path, [int]$Count, [string]$Kind) {
     try {
         if ($Count -lt 2 -or -not [System.IO.File]::Exists($Path)) { return $false }
         $info = Get-ImageContainerInfo $Path
-        if ([bool]$info.Animated -or [string]$info.Format -eq 'webm') { return $false }
+        if ([string]$info.Format -eq 'webm') { return $false }
+        if ([bool]$info.Animated) { return [bool](Add-AnimatedStampInPlace $Path '' $Count $Kind) }
         $src = Open-FrameBitmapNoLock $Path
         $w = [int]$src.Width; $h = [int]$src.Height
         $base = [Math]::Min($w, $h)
@@ -36954,7 +37633,8 @@ function Add-DiscStackToCoverFile([string]$Path, [int]$Count, [string]$Kind) {
         $g = [System.Drawing.Graphics]::FromImage($canvas)
         $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
         $g.DrawImage($src, 0, 0, $w, $h)
-        $g.DrawImage($stack, $margin, $margin, $stack.Width, $stack.Height)
+        $pt = Get-BadgeCornerPoint (Get-BadgeCorner 'disc' '' $Kind) $w $h $stack.Width $stack.Height $margin
+        $g.DrawImage($stack, $pt.X, $pt.Y, $stack.Width, $stack.Height)
         $g.Dispose(); $g = $null
         $tmp = $Path + '.tmp'
         if ([System.IO.Path]::GetExtension($Path).ToLowerInvariant() -eq '.png') {
@@ -36976,16 +37656,19 @@ function Add-DiscStackToCoverFile([string]$Path, [int]$Count, [string]$Kind) {
 }
 
 # Копия обложки со стопкой дисков в Frames\cache; $null - нарисовать не удалось.
-function Get-DiscStampedCoverFile([string]$CoverPath, [int]$Count, [string]$Kind) {
+function Get-DiscStampedCoverFile([string]$CoverPath, [int]$Count, [string]$Kind, $AsyncSlot = $null) {
     try {
         if ($Count -lt 2 -or -not [System.IO.File]::Exists($CoverPath)) { return $null }
         $ci = New-Object System.IO.FileInfo($CoverPath)
-        $key = ($CoverPath.ToLowerInvariant() + '|' + $ci.Length + '|' + $ci.LastWriteTimeUtc.Ticks + '|discs-tl-n|' + $Count + '|' + $Kind)
+        $key = ($CoverPath.ToLowerInvariant() + '|' + $ci.Length + '|' + $ci.LastWriteTimeUtc.Ticks + '|discs-' + (Get-BadgeCorner 'disc' '' $Kind) + '-n5|' + $Count + '|' + $Kind)
         $sha = [System.Security.Cryptography.SHA1]::Create()
         try { $hash = ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($key))) -replace '-', '').Substring(0, 16).ToLowerInvariant() } finally { $sha.Dispose() }
         $ext = '.jpg'; if ([System.IO.Path]::GetExtension($CoverPath).ToLowerInvariant() -eq '.png') { $ext = '.png' }
+        $anim = [bool](Get-ImageContainerInfo $CoverPath).Animated
+        if ($anim) { $ext = '.png' }
         $out = Join-Path (Get-FramesCacheDir) ('discs_' + $hash + $ext)
         if ([System.IO.File]::Exists($out) -and (New-Object System.IO.FileInfo($out)).Length -gt 0) { return $out }
+        if ($anim) { if (New-AnimatedStampedCover $CoverPath '' $Count $Kind $out $AsyncSlot) { return $out }; return $null }
         Copy-Item -LiteralPath $CoverPath -Destination $out -Force -ErrorAction Stop
         if (Add-DiscStackToCoverFile $out $Count $Kind) { return $out }
         try { Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue } catch {}
@@ -37000,6 +37683,7 @@ function Get-DiscStampedCoverFile([string]$CoverPath, [int]$Count, [string]$Kind
 function Copy-VerticalCoverToGridSlot([string]$SrcFile, [string]$GridDir, [string]$ShortcutId, [string]$FrameId = '', [string]$BadgeLid = '') {
     $base = $ShortcutId + 'p'
     $src = $SrcFile
+    Set-BadgePosCtx $ShortcutId $BadgeLid
     $unfr = Get-UnframedCoverForLoad $ShortcutId $SrcFile
     # Id ярлыка мог смениться (переименование): запись о рамке лежит под старым ключом, поэтому ищем её по хешу файла.
     if ($null -eq $unfr) { try { $recFb = Find-EditorFrameRecordForTemp $SrcFile; if ($null -ne $recFb) { $unfr = [string]$recFb.Orig } } catch {} }
@@ -37056,6 +37740,7 @@ function Copy-VerticalCoverToGridSlot([string]$SrcFile, [string]$GridDir, [strin
 function Copy-HorizontalCoverToGridSlot([string]$SrcFile, [string]$GridDir, [string]$ShortcutId, [string]$FrameId = '', [string]$BadgeLid = '') {
     $key = $ShortcutId + 'h'
     $src = $SrcFile
+    Set-BadgePosCtx $ShortcutId $BadgeLid
     $unfr = Get-UnframedCoverForLoad $key $SrcFile
     if ($null -eq $unfr) { try { $recFb = Find-EditorFrameRecordForTemp $SrcFile; if ($null -ne $recFb) { $unfr = [string]$recFb.Orig } } catch {} }
     if ($null -ne $unfr) { $src = $unfr }
@@ -37169,31 +37854,43 @@ function Get-BulkEntryLauncherId($Entry) {
     return $lid
 }
 
-# «Счётчик дисков» в меню рамок. Выбор меню - строка «<рамка>|d1» (включить диски) или «<рамка>|d0» (убрать); без хвоста
-# диски не меняются. Часть «<рамка>»: '' | 'none' | 'badge' | id комплекта.
+# Выбор меню рамок - строка «<рамка>[|b1|b0][|d1|d0]»: |b - поставить / убрать значок, |d - счётчик дисков; без хвоста не меняются.
+# Часть «<рамка>»: '' | 'none' | id комплекта ('badge' - «только значок без рамки»: так сохраняют вариант профили и вкладка лончера).
 function Split-FrameSel([string]$Sel) {
-    if ($Sel -match '^(.*)\|d([01])$') { return @{ Base = [string]$Matches[1]; Discs = [string]$Matches[2] } }
-    return @{ Base = $Sel; Discs = '' }
+    $base = $Sel; $b = ''; $d = ''
+    if ($base -match '^(.*)\|d([01])$') { $base = [string]$Matches[1]; $d = [string]$Matches[2] }
+    if ($base -match '^(.*)\|b([01])$') { $base = [string]$Matches[1]; $b = [string]$Matches[2] }
+    return @{ Base = $base; Badge = $b; Discs = $d }
 }
 
-# Новый выбор после клика по пункту $Click. $DiscState - что стоит сейчас у мультидисковых игр: 'on' | 'off' | 'mixed'.
-function Step-FrameSel([string]$Cur, [string]$Click, [string]$DiscState, [bool]$ToggleBase) {
+# Клик по галочке (значок, диски). $State - что стоит сейчас: 'on' | 'off' | 'mixed'.
+function Step-FrameFlag([string]$Cur, [string]$State) {
+    if ($State -eq 'mixed') { if ($Cur -eq '') { return '1' } elseif ($Cur -eq '1') { return '0' } else { return '' } }
+    if ($Cur -ne '') { return '' }
+    if ($State -eq 'on') { return '0' }
+    return '1'
+}
+
+# Новый выбор после клика по пункту $Click. Рамка, значок и счётчик дисков выбираются независимо.
+function Step-FrameSel([string]$Cur, [string]$Click, [string]$DiscState, [bool]$ToggleBase, [string]$BadgeState = 'off') {
     $p = Split-FrameSel $Cur
-    $b = [string]$p.Base; $d = [string]$p.Discs
+    $b = [string]$p.Base; $bg = [string]$p.Badge; $d = [string]$p.Discs
     if ($Click -eq 'discs') {
-        if ($DiscState -eq 'mixed') { if ($d -eq '') { $d = '1' } elseif ($d -eq '1') { $d = '0' } else { $d = '' } }
-        elseif ($d -ne '') { $d = '' }
-        elseif ($DiscState -eq 'on') { $d = '0' }
-        else { $d = '1' }
+        $d = Step-FrameFlag $d $DiscState
         if ($d -eq '1' -and $b -eq 'none') { $b = '' }
+    } elseif ($Click -eq 'badge') {
+        # При «Без рамки» значок снят, поэтому галочка только ставится и убирается.
+        if ($b -eq 'none') { if ($bg -eq '1') { $bg = '' } else { $bg = '1' } }
+        else { $bg = Step-FrameFlag $bg $BadgeState }
     } elseif ($Click -eq 'none') {
-        # «Без рамки» снимает и диски.
+        # «Без рамки» снимает и значок, и диски.
         if ($ToggleBase -and $b -eq 'none') { $b = '' } else { $b = 'none' }
-        $d = ''
+        $bg = ''; $d = ''
     } elseif ($ToggleBase -and $b -eq $Click) { $b = '' }
     else { $b = $Click }
-    if ($d -eq '') { return $b }
-    return ($b + '|d' + $d)
+    if ($bg -ne '') { $b = $b + '|b' + $bg }
+    if ($d -ne '') { $b = $b + '|d' + $d }
+    return $b
 }
 
 # Сколько среди игр мультидисковых (Total) и у скольких из них счётчик уже включён (On).
@@ -37211,9 +37908,30 @@ function Get-FrameMenuDiscInfo($Targets) {
     return @{ Total = $total; On = $on; State = $state }
 }
 
+# У скольких из игр со значком (Total) он уже стоит на всех обложках (On). $States - состояния обложек в том же порядке, что $Targets.
+function Get-FrameMenuBadgeInfo($Targets, $States) {
+    $total = 0; $on = 0; $i = 0
+    foreach ($t in @($Targets)) {
+        $st = $States[$i]; $i++
+        if ([string](Get-BulkEntryLauncherId $t) -eq '') { continue }
+        $total++
+        $all = $false
+        foreach ($k in @('v', 'h')) {
+            if ($null -eq $st[$k]) { continue }
+            if (-not [bool]$st['B'][$k]) { $all = $false; break }
+            $all = $true
+        }
+        if ($all) { $on++ }
+    }
+    $state = 'mixed'
+    if ($on -eq 0) { $state = 'off' } elseif ($on -eq $total) { $state = 'on' }
+    return @{ Total = $total; On = $on; State = $state }
+}
+
 # Подпись и вид галочки пункта «Счётчик дисков»: $Discs - выбор в меню ('1' | '0' | ''), $Single - выбрана одна игра.
-function Get-FrameMenuDiscVisual($Info, [string]$Discs, [bool]$Single) {
-    $text = [string](Get-EditorFrameText 'card_frame_discs' 'Счётчик дисков')
+function Get-FrameMenuDiscVisual($Info, [string]$Discs, [bool]$Single, [string]$Title = '') {
+    $text = $Title
+    if ($text -eq '') { $text = [string](Get-EditorFrameText 'card_frame_discs' 'Счётчик дисков') }
     $mode = 'empty'
     if ($Discs -eq '1') { $mode = 'solid' }
     elseif ($Discs -eq '') {
@@ -37229,7 +37947,7 @@ function Set-FrameMenuChoice($Item) {
     try {
         $menu = $Item.Owner
         $st = $Item.Tag.State
-        $st.Sel = Step-FrameSel ([string]$st.Sel) ([string]$Item.Tag.Sel) ([string]$st.Info.State) $false
+        $st.Sel = Step-FrameSel ([string]$st.Sel) ([string]$Item.Tag.Sel) ([string]$st.Info.State) $false ([string]$st.BadgeInfo.State)
         $p = Split-FrameSel ([string]$st.Sel)
         foreach ($x in @($menu.Items)) {
             $xt = $x.Tag
@@ -37246,13 +37964,17 @@ function Set-FrameMenuChoice($Item) {
                 $d = [string]$p.Discs; if ([string]$p.Base -eq 'none') { $d = '0' }
                 $vis = Get-FrameMenuDiscVisual $st.Info $d ([bool]$xt.Single)
                 $x.Text = [string]$vis.Text; $mode = [string]$vis.Mode
+            } elseif ([string]$xt.Sel -eq 'badge') {
+                $bv = [string]$p.Badge; if ($bv -eq '' -and [string]$p.Base -eq 'none') { $bv = '0' }
+                $vis = Get-FrameMenuDiscVisual $st.BadgeInfo $bv ([bool]$xt.Single) ([string]$xt.BaseText)
+                $x.Text = [string]$vis.Text; $mode = [string]$vis.Mode
             } elseif ([string]$p.Base -ne '') {
                 $x.Text = [string]$xt.BaseText
                 $mode = 'empty'; if ([string]$xt.Sel -eq [string]$p.Base) { $mode = 'solid' }
                 if ([bool]$xt.Single) { if ($mode -eq 'empty') { $mode = 'none' } else { $mode = 'mark' } }
             } else {
                 $x.Text = [string]$xt.InitText; $mode = [string]$xt.InitMode
-                if ([string]$p.Discs -eq '1' -and [string]$xt.Sel -eq 'none') { $mode = 'empty'; if ([bool]$xt.Single) { $mode = 'none' }; $x.Text = [string]$xt.BaseText }
+                if (([string]$p.Discs -eq '1' -or [string]$p.Badge -eq '1') -and [string]$xt.Sel -eq 'none') { $mode = 'empty'; if ([bool]$xt.Single) { $mode = 'none' }; $x.Text = [string]$xt.BaseText }
             }
             Set-SCMenuCheckVisual $x $mode
         }
@@ -37263,7 +37985,7 @@ function Set-FrameMenuChoice($Item) {
 # $DiscN: -1 - диски не менять, 0 - убрать, от 2 - нарисовать столько.
 # Что стоит на обложке, известно по метке в framed.json (рамка или значок) и её исходнику без рамки.
 # Возвращает @{ R = 'done' | 'same' | 'nocover' | 'anim' | 'fail'; Path = записанный файл }.
-function Set-BulkGridCoverFrame([string]$GridDir, [string]$Id, [string]$Kind, [string]$Mode, [string]$FrameId, [string]$LauncherId, [int]$DiscN = -1) {
+function Set-BulkGridCoverFrame([string]$GridDir, [string]$Id, [string]$Kind, [string]$Mode, [string]$FrameId, [string]$LauncherId, [int]$DiscN = -1, [string]$Badge = '') {
     $res = @{ R = 'fail'; Path = '' }
     $tmp = ''; $snap = ''
     try {
@@ -37272,13 +37994,12 @@ function Set-BulkGridCoverFrame([string]$GridDir, [string]$Id, [string]$Kind, [s
         $file = Find-GridSlotFile $GridDir $baseName
         if ($null -eq $file) { $res.R = 'nocover'; return $res }
         $discChange = ($Mode -ne 'none' -and $DiscN -ge 0 -and (($DiscN -ge 2) -ne (Get-DiscPrefMap).ContainsKey($key)))
-        if ($Mode -eq 'keep' -and -not $discChange) { $res.R = 'same'; return $res }
+        if ($Mode -eq 'keep' -and -not $discChange -and $Badge -eq '') { $res.R = 'same'; return $res }
         $info = $null
         try { $info = Get-ImageContainerInfo $file } catch {}
-        # Анимированный WebP рамка накладывается (фоновая сборка, как в карточке); значок, GIF/APNG и WebM по-прежнему пропускаются.
-        $isAnimWebp = $false
-        if ($null -ne $info -and [bool]$info.Animated -and [string]$info.Format -eq 'webp' -and [bool]$script:FramedAnimEnabled -and $Mode -ne 'badge' -and $Mode -ne 'keep') { $isAnimWebp = $true }
-        if (-not $isAnimWebp -and $null -ne $info -and ([bool]$info.Animated -or [string]$info.Format -eq 'webm')) { $res.R = 'anim'; return $res }
+        # На GIF / APNG / анимированный WebP накладываются рамка, значок и диски; WebM пропускается.
+        $isAnim = ($null -ne $info -and [bool]$info.Animated)
+        if ($null -ne $info -and ([string]$info.Format -eq 'webm' -or ($isAnim -and -not [bool]$script:FramedAnimEnabled))) { $res.R = 'anim'; return $res }
 
         # Метка: исходник без рамки/значка и то, что на обложке сейчас.
         $orig = Get-UnframedCoverForLoad $key $file
@@ -37287,7 +38008,36 @@ function Set-BulkGridCoverFrame([string]$GridDir, [string]$Id, [string]$Kind, [s
         $base = $file
         if ($null -ne $orig) { $base = [string]$orig }
 
+        # $Badge: '1' - поставить значок, '0' - убрать, 'k' - оставить как есть. Рамка и значок рисуются вместе.
+        if ($Badge -ne '' -and $Mode -ne 'none') {
+            $curFrame = $curMark; if ($curFrame -eq 'badge') { $curFrame = '' }
+            $curBadge = ($curMark -eq 'badge')
+            try { $rb = Read-FramedCoverRecords; if ($null -ne $orig -and $rb.ContainsKey($key) -and [string]$rb[$key].badge -ne '') { $curBadge = $true } } catch {}
+            $tFrame = $curFrame
+            if ($Mode -eq 'frame') { $tFrame = $FrameId } elseif ($Mode -eq 'unframe') { $tFrame = '' }
+            $tBadge = $curBadge
+            if ($Badge -eq '1') { $tBadge = $true } elseif ($Badge -eq '0') { $tBadge = $false }
+            if ([string]::IsNullOrWhiteSpace($LauncherId)) { $tBadge = $false }
+            if ($curBadge -or $tBadge) {
+                if ($DiscN -ge 0) { Set-DiscPref $key $DiscN }
+                if ($tFrame -eq $curFrame -and $tBadge -eq $curBadge -and -not $discChange) { $res.R = 'same'; return $res }
+                $script:BadgePosCtx = @{ Id = $Id; Owner = $LauncherId }
+                $bl = ''; if ($tBadge) { $bl = $LauncherId }
+                if ($Kind -eq 'v') { $dstB = @(Copy-VerticalCoverToGridSlot $file $GridDir $Id $tFrame $bl) | Select-Object -Last 1 }
+                else { $dstB = @(Copy-HorizontalCoverToGridSlot $file $GridDir $Id $tFrame $bl) | Select-Object -Last 1 }
+                if ([string]::IsNullOrWhiteSpace([string]$dstB)) { return $res }
+                # Рамка или значок могли не наложиться - тогда это не «готово».
+                $m2 = Read-FramedCoverRecords
+                if ($tBadge -and -not ($m2.ContainsKey($key) -and [string]$m2[$key].badge -ne '')) { return $res }
+                if ($tFrame -ne '' -and -not ($m2.ContainsKey($key) -and [string]$m2[$key].frame -eq $tFrame)) { return $res }
+                $res.R = 'done'; $res.Path = [string]$dstB
+                return $res
+            }
+            # Значка нет и не будет: дальше обычная смена рамки.
+        }
+
         if ($Mode -ne 'none' -and $DiscN -ge 0) { Set-DiscPref $key $DiscN }
+        $script:BadgePosCtx = @{ Id = $Id; Owner = $LauncherId }
         # Рамка или значок уже стоят, меняются только диски.
         if ($discChange -and (($Mode -eq 'frame' -and $curMark -eq $FrameId) -or ($Mode -eq 'badge' -and $curMark -eq 'badge'))) { $Mode = 'keep' }
 
@@ -37324,7 +38074,7 @@ function Set-BulkGridCoverFrame([string]$GridDir, [string]$Id, [string]$Kind, [s
             else { $dst = @(Copy-HorizontalCoverToGridSlot $file $GridDir $Id $FrameId) | Select-Object -Last 1 }
             if ([string]::IsNullOrWhiteSpace([string]$dst)) { return $res }
             # Сборка рамки на анимации могла не удаться: тогда записана обложка без рамки, и это не «готово».
-            if ($isAnimWebp) {
+            if ($isAnim) {
                 $okMark = $false
                 try { $m1 = Read-FramedCoverRecords; if ($m1.ContainsKey($key) -and [string]$m1[$key].frame -eq $FrameId) { $okMark = $true } } catch {}
                 if (-not $okMark) { return $res }
@@ -37363,17 +38113,59 @@ function Set-BulkGridCoverFrame([string]$GridDir, [string]$Id, [string]$Kind, [s
 $script:BulkFramesHook = $null
 $script:BulkFramesProg = $null
 
+# Долгие операции с обложками, у которых нет своего хука (окно набора рамок, настройки, профили, вкладка лончера),
+# пишут в общую полосу: в нижнюю полосу библиотеки, если она открыта, иначе в полосу главного окна.
+# Ввод в окно, из которого запущена работа, на это время закрыт.
+$script:LibProgressUi = $null
+
+function Start-SharedCoverProgress($Owner) {
+    $hook = @{ Main = $true; Owner = $null; Panel = $null }
+    try {
+        $ui = $script:LibProgressUi
+        # Панель уже видна - в библиотеке идёт своя работа, её полосу не занимаем.
+        if ($null -ne $ui -and -not $ui.Panel.IsDisposed -and -not $ui.Panel.Visible) {
+            # Панель кладётся поверх низа сетки: раскладку плиток не перестраиваем.
+            $hook = @{ Main = $false; Owner = $null; Panel = $ui.Panel; Bar = $ui.Bar; Pct = $ui.Pct; Status = $ui.Status }
+            $ui.Bar.Value = 0
+            $ui.Bar.Visible = $true
+            $ui.Panel.Visible = $true
+            $ui.Panel.BringToFront()
+            $ui.Panel.Refresh()
+        }
+        if ($null -ne $Owner -and -not $Owner.IsDisposed -and $Owner -ne $form) {
+            $hook.Owner = $Owner
+            Set-RomLinkWindowInput $Owner $false
+        }
+    } catch {}
+    return $hook
+}
+
+function Stop-SharedCoverProgress($Hook) {
+    if ($null -eq $Hook) { return }
+    try { if ($null -ne $Hook.Owner -and -not $Hook.Owner.IsDisposed) { Set-RomLinkWindowInput $Hook.Owner $true } } catch {}
+    try {
+        if ($Hook.Main) { $progressBarFolder.Value = 100 }
+        else {
+            $Hook.Status.Text = ''
+            $Hook.Pct.Text = ''
+            $Hook.Bar.Value = 0
+            $Hook.Bar.Visible = $false
+            $Hook.Panel.Visible = $false
+        }
+    } catch {}
+}
+
 function Set-BulkFramesProgress([double]$Frac, [string]$Text) {
     try {
         $pg = $script:BulkFramesProg
         if ($null -eq $pg) { return }
         $n = [int][Math]::Max(1, [Math]::Min(100, [Math]::Round(100.0 * $Frac)))
         $hk = $pg.Hook
-        if ($null -ne $hk) {
+        if ($null -ne $hk -and -not $hk.Main) {
             $hk.Bar.Value = $n
             $hk.Pct.Text = $(if ($n -lt 100) { [string]$n + '%' } else { '' })
             $hk.Status.Text = $Text
-        } elseif ($pg.Owner -eq $form) {
+        } else {
             $progressBarFolder.Value = $n
             $labelHeader.Text = $Text
         }
@@ -37391,25 +38183,34 @@ function Update-BulkFramesSubProgress([int]$JobPct) {
     } catch {}
 }
 
+# Обложки этих игр переписаны в grid: открытое окно библиотеки перечитает их, когда освободится (см. $libDirtyTimer).
+function Set-LibCoversDirty($Ids) {
+    if ($null -eq $script:LibDirtyCovers) { $script:LibDirtyCovers = @{} }
+    foreach ($i in @($Ids)) { if ([string]$i -ne '') { $script:LibDirtyCovers[[string]$i] = $true } }
+}
+
 # $Sel: 'none' (без рамки), 'badge' (значок лончера) или id комплекта рамок. $Entries - записи ярлыков Steam (Kind = 'shortcut') и лицензионных игр (Kind = 'steam').
 function Invoke-BulkCoverFrames {
-    param($Entries, [string]$Sel, $Owner, $OnDone = $null, [string]$BadgeOwner = '')
+    param($Entries, [string]$Sel, $Owner, $OnDone = $null, [string]$BadgeOwner = '', [switch]$KeepBadge)
     $msgOk = [System.Windows.Forms.MessageBoxButtons]::OK
     try {
         $targets = @(Get-BulkFrameTargets $Entries)
         if ($targets.Count -eq 0) { return }
         $parts = Split-FrameSel $Sel
         $discWant = [string]$parts.Discs
+        $badgeWant = [string]$parts.Badge
         $Sel = [string]$parts.Base
         $mode = 'frame'; $vId = ''; $hId = ''
-        if ($Sel -eq '') { if ($discWant -eq '') { return }; $mode = 'keep' }
-        elseif ($Sel -eq 'none') { $mode = 'none' }
+        if ($Sel -eq '') { if ($discWant -eq '' -and $badgeWant -eq '') { return }; $mode = 'keep' }
+        elseif ($Sel -eq 'none') { $mode = 'none'; if ($badgeWant -eq '1') { $mode = 'badge' }; $badgeWant = '' }
         elseif ($Sel -eq 'badge') { $mode = 'badge' }
         else {
             $vId = Get-EditorFrameIdForSel $Sel 'v'
             $hId = Get-EditorFrameIdForSel $Sel 'h'
             if ($vId -eq '' -and $hId -eq '') { return }
         }
+        # Выбор из меню рамок: смена рамки не трогает значок, если его галочку не меняли.
+        if ($KeepBadge -and $mode -eq 'frame' -and $badgeWant -eq '') { $badgeWant = 'k' }
         $profiles = @(Get-ConfiguredSteamProfileDirectories)
         if ($profiles.Count -eq 0) { return }
 
@@ -37424,8 +38225,10 @@ function Invoke-BulkCoverFrames {
         try { if ($null -ne $script:BulkFramesHook -and $script:BulkFramesHook.Owner -eq $Owner) { $hk0 = $script:BulkFramesHook } } catch {}
         $script:BulkFramesHook = $null
         $progTpl = Get-EditorFrameText 'bulk_frames_progress' 'Рамки: {0} из {1} - {2}'
+        # Хука нет (не главное окно и не меню рамок библиотеки): пишем в общую полосу.
+        if ($null -eq $hk0 -and $Owner -ne $form) { $hk0 = Start-SharedCoverProgress $Owner }
         $script:BulkFramesProg = @{ Hook = $hk0; Owner = $Owner; Idx = 0; N = [int]$targets.Count; Text = '' }
-        try { if ($null -ne $hk0) { & $hk0.Show $true } } catch {}
+        try { if ($null -ne $hk0 -and $null -ne $hk0.Show) { & $hk0.Show $true } } catch {}
         $gi = 0
         try {
             # Только обложки в config\grid: Steam подхватывает их на лету, поэтому, как и в карточке игры, его не закрываем и не перезапускаем.
@@ -37440,7 +38243,11 @@ function Invoke-BulkCoverFrames {
                     $discN = -1
                     if ($discWant -eq '0') { $discN = 0 }
                     elseif ($discWant -eq '1') { $dc = [int](Get-ShortcutDiscCount $en); if ($dc -ge 2) { $discN = $dc } }
-                    if ($mode -eq 'keep' -and $discN -lt 0) { $gamesSame++; continue }
+                    if ($mode -eq 'keep' -and $discN -lt 0 -and $badgeWant -eq '') { $gamesSame++; continue }
+                    if ($badgeWant -ne '') {
+                        $lid = $(if (-not [string]::IsNullOrWhiteSpace($BadgeOwner)) { $BadgeOwner } else { Get-BulkEntryLauncherId $en })
+                        if ($badgeWant -eq '1' -and $mode -eq 'keep' -and [string]::IsNullOrWhiteSpace($lid)) { [void]$skipped.Add(([string]$en.Name + ' - ' + (T 'bulk_frames_nolauncher'))); continue }
+                    }
                     if ($mode -ne 'badge' -and $discN -ge 0) { $lid = $(if (-not [string]::IsNullOrWhiteSpace($BadgeOwner)) { $BadgeOwner } else { Get-BulkEntryLauncherId $en }) }
                     if ($mode -eq 'badge') {
                         $lid = $(if (-not [string]::IsNullOrWhiteSpace($BadgeOwner)) { $BadgeOwner } else { Get-BulkEntryLauncherId $en })
@@ -37473,7 +38280,7 @@ function Invoke-BulkCoverFrames {
                             $anyCover = $true
                             if ($pres -eq '') {
                                 # Меняем в первой папке; остальные профили получают готовый файл, иначе рамка легла бы дважды.
-                                $r = @(Set-BulkGridCoverFrame $grid $id $kind $m $fid $lid $discN) | Select-Object -Last 1
+                                $r = @(Set-BulkGridCoverFrame $grid $id $kind $m $fid $lid $discN $badgeWant) | Select-Object -Last 1
                                 $pres = [string]$r.R; $primary = [string]$r.Path
                                 if ($pres -eq 'done') { $anyDone = $true } elseif ($pres -eq 'same') { $anySame = $true } elseif ($pres -eq 'fail') { $failed++ } elseif ($pres -eq 'anim') { $anyAnimSkip = $true }
                             } elseif ($pres -eq 'done' -and $primary -ne '') {
@@ -37490,10 +38297,12 @@ function Invoke-BulkCoverFrames {
             }
         } finally {
             try {
-                if ($null -ne $hk0) { & $hk0.Show $false }
+                if ($null -ne $hk0 -and $null -ne $hk0.Show) { & $hk0.Show $false }
+                elseif ($null -ne $hk0) { Stop-SharedCoverProgress $hk0 }
                 elseif ($Owner -eq $form) { $progressBarFolder.Value = 100 }
             } catch {}
             $script:BulkFramesProg = $null
+            Set-LibCoversDirty @($targets | ForEach-Object { [string]$_.AppId })
             try { if ($null -ne $Owner) { $Owner.UseWaitCursor = $false } } catch {}
             try { if ($null -ne $Owner -and -not $Owner.IsDisposed) { $Owner.Invalidate($true); $Owner.Update() } } catch {}
         }
@@ -37522,7 +38331,7 @@ function Invoke-BulkCoverFrames {
 }
 
 # Что сейчас на обложке в grid: $null - обложки нет; 'badge' - значок лончера; id рамки; '' - без рамки.
-function Get-BulkCoverState([string]$Id, [string]$Kind, $Profiles, $Records) {
+function Get-BulkCoverState([string]$Id, [string]$Kind, $Profiles, $Records, $BadgeOut = $null) {
     $bn = $Id; $key = $Id + 'h'
     if ($Kind -eq 'v') { $bn = $Id + 'p'; $key = $Id }
     foreach ($pd in @($Profiles)) {
@@ -37536,7 +38345,10 @@ function Get-BulkCoverState([string]$Id, [string]$Kind, $Profiles, $Records) {
                 $rcB = $Records[$key]
                 $odB = [string]$script:bulkOrigDirCache
                 if ($odB -eq '') { $odB = [string](Get-FramesOrigDir) }
-                if ([System.IO.File]::Exists((Join-Path $odB ([string]$rcB.orig))) -and (New-Object System.IO.FileInfo($file)).Length -eq [int64]$rcB.len) { return [string]$rcB.frame }
+                if ([System.IO.File]::Exists((Join-Path $odB ([string]$rcB.orig))) -and (New-Object System.IO.FileInfo($file)).Length -eq [int64]$rcB.len) {
+                    if ($null -ne $BadgeOut -and ([string]$rcB.frame -eq 'badge' -or [string]$rcB.badge -ne '')) { $BadgeOut[$Kind] = $true }
+                    return [string]$rcB.frame
+                }
             }
         } catch {}
         return ''
@@ -37553,9 +38365,12 @@ function Test-BulkOptionMatches([string]$Sel, $St) {
         $cur = $St[$kind]
         if ($null -eq $cur) { continue }
         $any = $true
+        $hasB = ($null -ne $St['B'] -and [bool]$St['B'][$kind])
+        if ($Sel -eq 'badge') { if (-not $hasB) { return $false }; continue }
+        if ($Sel -eq 'none' -and $hasB) { return $false }
+        if ([string]$cur -eq 'badge') { $cur = '' }
         $want = ''
-        if ($Sel -eq 'badge') { $want = 'badge' }
-        elseif ($Sel -ne 'none') {
+        if ($Sel -ne 'none') {
             if ($null -ne $script:bulkKitMap) { $kmB = $script:bulkKitMap[[string]$Sel]; if ($null -ne $kmB) { $want = [string]$kmB[$kind] } }
             else { $want = [string](Get-EditorFrameIdForSel $Sel $kind) }
         }
@@ -37753,12 +38568,16 @@ function Show-BulkFrameMenu {
         try { foreach ($kk in @(Read-FrameKits)) { $kid = [string]$kk.id; if (-not $script:bulkKitMap.ContainsKey($kid)) { $script:bulkKitMap[$kid] = @{ v = [string]$kk.v; h = [string]$kk.h } } } } catch {}
         $statesM = New-Object System.Collections.Generic.List[object]
         foreach ($t1 in $targets) {
-            [void]$statesM.Add(@{ v = (Get-BulkCoverState ([string]$t1.AppId) 'v' $profilesM $recsM); h = (Get-BulkCoverState ([string]$t1.AppId) 'h' $profilesM $recsM); D = ($discMapM.ContainsKey([string]$t1.AppId) -or $discMapM.ContainsKey([string]$t1.AppId + 'h')) })
+            $bm = @{}
+            [void]$statesM.Add(@{ v = (Get-BulkCoverState ([string]$t1.AppId) 'v' $profilesM $recsM $bm); h = (Get-BulkCoverState ([string]$t1.AppId) 'h' $profilesM $recsM $bm); B = $bm; D = ($discMapM.ContainsKey([string]$t1.AppId) -or $discMapM.ContainsKey([string]$t1.AppId + 'h')) })
         }
         $totalM = $targets.Count
         $pre = Split-FrameSel $Preselect
         $preBase = [string]$pre.Base
-        $pickState = @{ Sel = ''; Info = $discInfo }
+        $badgeInfo = Get-FrameMenuBadgeInfo $targets $statesM
+        # Вкладка лончера ($ForceBadge) хранит один вариант: там «Значок» остаётся заменой рамки.
+        $badgeSeparate = ($ForceBadge -eq '')
+        $pickState = @{ Sel = ''; Info = $discInfo; BadgeInfo = $badgeInfo }
 
         $addItem = {
             param([string]$text, [string]$sel)
@@ -37778,7 +38597,7 @@ function Show-BulkFrameMenu {
                 $shown = $text.Replace('&', '&&')
                 $mi.Text = $shown
                 $mode = $(if ($sel -eq $preBase) { 'solid' } else { 'empty' })
-            } elseif ([string]$pre.Discs -eq '1' -and $sel -eq 'none') { $mode = 'empty' }
+            } elseif (([string]$pre.Discs -eq '1' -or [string]$pre.Badge -eq '1') -and $sel -eq 'none') { $mode = 'empty' }
             # Меню без «Применить» (главное окно): при одной игре или уже выбранном варианте выбор одиночный - «птичка» без пустых квадратов.
             # В меню с «Применить» оставлено как есть: его клик перерисовывает пункты через Set-PickMenuChoice.
             if (-not $WithApply -and ($preBase -ne '' -or $totalM -eq 1)) { $mode = $(if ($mode -eq 'empty') { 'none' } else { 'mark' }) }
@@ -37787,6 +38606,10 @@ function Show-BulkFrameMenu {
             if ($sel -eq 'discs') {
                 $dShow = [string]$pre.Discs; if ($preBase -eq 'none') { $dShow = '0' }
                 $vis = Get-FrameMenuDiscVisual $discInfo $dShow ($totalM -eq 1)
+                $mi.Text = [string]$vis.Text; $mode = [string]$vis.Mode
+            } elseif ($sel -eq 'badge' -and $badgeSeparate) {
+                $bShow = [string]$pre.Badge; if ($bShow -eq '' -and $preBase -eq 'none') { $bShow = '0' }
+                $vis = Get-FrameMenuDiscVisual $badgeInfo $bShow ($totalM -eq 1) ($text.Replace('&', '&&'))
                 $mi.Text = [string]$vis.Text; $mode = [string]$vis.Mode
             }
             $mi.Tag.InitText = [string]$mi.Text; $mi.Tag.InitMode = $mode
@@ -37852,7 +38675,7 @@ function Show-BulkFrameMenu {
         if ($WithApply) {
             Add-PickMenuApply $menu ({
                 param($s2, $e2)
-                try { $p = $s2.Tag.Pending; if ($null -ne $p) { Invoke-BulkCoverFrames $p.Targets $p.Sel $p.Owner $p.Done } } catch {}
+                try { $p = $s2.Tag.Pending; if ($null -ne $p) { Invoke-BulkCoverFrames $p.Targets $p.Sel $p.Owner $p.Done -KeepBadge } } catch {}
             })
         }
         try { if ($null -ne $Anchor) { $Anchor.Tag = 'on'; $Anchor.FlatAppearance.BorderColor = $steamUi.Accent2; $Anchor.Invalidate(); $Anchor.Update() } } catch {}
@@ -40364,6 +41187,428 @@ function Ensure-FrameSlotFull($Slot, $Temps = $null) {
     } catch { return $false }
 }
 
+# Окно «Расположение значков»: общие позиции и отдельный набор для отмеченных пунктов. Возвращает $true после сохранения.
+function Show-BadgePositionDialog($owner, [string]$SampleOwner = '') {
+    $f = $null; $saved = $false
+    try {
+        $src = Read-BadgePosConfig
+        $sigWas = Get-BadgePosSignature $src
+        $st = @{
+            common = @{ disc = [string]$src.common.disc; emu = [string]$src.common.emu }
+            custom = @{ disc = [string]$src.custom.disc; emu = [string]$src.custom.emu }
+            Sel = ''; Drag = ''; Moved = $false; Down = $null; Mouse = $null; DragPb = $null; Busy = $false
+            Ids = New-Object System.Collections.ArrayList
+            Names = New-Object System.Collections.ArrayList
+            On = New-Object System.Collections.ArrayList
+            Combo = @{}; Pb = @{}; Bg = @{}
+        }
+        $f = New-FramesDlgForm (T 'badgepos_title') 618 373
+        $f.KeyPreview = $true
+        $dark = [System.Drawing.Color]::FromArgb(30, 38, 48)
+        $txt = [System.Drawing.Color]::FromArgb(220, 223, 228)
+        $muted = [System.Drawing.Color]::FromArgb(140, 146, 156)
+        $dim = [System.Drawing.Color]::FromArgb(84, 93, 104)
+        $corners = @('tl', 'tr', 'bl', 'br')
+
+        # Значки для превью: стопка из двух дисков и иконка первого эмулятора (если его нет - лончера).
+        $st.DiscBmp = @{}; $st.EmuBmp = @{}
+        $emuSample = ''
+        foreach ($ep in @($global:emulatorProfiles)) { if ($null -ne $ep) { $emuSample = 'emu:' + [string]$ep.Id; break } }
+        # Из карточки игры передаётся владелец её значка: на образце тот же значок, что и на обложке.
+        if ($SampleOwner -ne '') { $emuSample = $SampleOwner }
+
+        $geo = @{ v = @(15, 34, 188, 281); h = @(218, 34, 385, 181) }
+        $caps = @{ v = (T 'frames_kit_v'); h = (T 'frames_kit_h') }
+        foreach ($w in @('v', 'h')) {
+            $cap = New-Object System.Windows.Forms.Label
+            $cap.Text = [string]$caps[$w]; $cap.AutoSize = $true
+            $cap.Location = New-Object System.Drawing.Point([int]$geo[$w][0], 12)
+            $f.Controls.Add($cap)
+            $pb = New-Object System.Windows.Forms.PictureBox
+            $pb.Location = New-Object System.Drawing.Point([int]$geo[$w][0], [int]$geo[$w][1])
+            $pb.Size = New-Object System.Drawing.Size([int]$geo[$w][2], [int]$geo[$w][3])
+            $pb.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
+            $pb.BackColor = $dark
+            $pb.Tag = $w
+            $iw = [int]$geo[$w][2] - 2; $ih = [int]$geo[$w][3] - 2
+            try { $st.Bg[$w] = New-FrameSampleThumbBitmap '' $null $w $iw $ih } catch {}
+            $bs = [Math]::Min($iw, $ih)
+            $size = [int][Math]::Round($bs * 0.147)
+            $st.DiscBmp[$w] = New-DiscStackBitmap 2 $size
+            $ic = $null
+            if ($emuSample -ne '') { $ic = Get-BadgeIconBitmap $emuSample $size }
+            if ($null -eq $ic) { $ic = Get-BadgeIconBitmap 'epic' $size }
+            $st.EmuBmp[$w] = $ic
+            $st.Pb[$w] = $pb
+            $f.Controls.Add($pb)
+        }
+
+        $st.Set = { if ($null -ne $st.Use -and [bool]$st.Use.Checked) { return $st.custom }; return $st.common }.GetNewClosure()
+        # Прямоугольник значка на превью (отступ - как на настоящей обложке).
+        $st.Rect = {
+            param($pb, [string]$which)
+            $w = [string]$pb.Tag
+            $bmp = if ($which -eq 'disc') { $st.DiscBmp[$w] } else { $st.EmuBmp[$w] }
+            if ($null -eq $bmp) { return [System.Drawing.Rectangle]::Empty }
+            $cw = $pb.ClientSize.Width; $ch = $pb.ClientSize.Height
+            $m = [int][Math]::Round([Math]::Min($cw, $ch) * 0.04)
+            $set = & $st.Set
+            $pt = Get-BadgeCornerPoint ([string]$set[$which]) $cw $ch $bmp.Width $bmp.Height $m
+            return (New-Object System.Drawing.Rectangle($pt, $bmp.Size))
+        }.GetNewClosure()
+        # Квадратная рамка позиции с центром на значке: одного размера для дисков и эмулятора.
+        $st.Square = {
+            param($pb, $r)
+            $w = [string]$pb.Tag
+            $side = 0
+            foreach ($b in @($st.DiscBmp[$w], $st.EmuBmp[$w])) { if ($null -ne $b) { $side = [Math]::Max($side, [Math]::Max($b.Width, $b.Height)) } }
+            $side += 6
+            $x = [int][Math]::Round($r.X + ($r.Width - $side) / 2.0)
+            $y = [int][Math]::Round($r.Y + ($r.Height - $side) / 2.0)
+            $x = [Math]::Max(1, [Math]::Min($x, $pb.ClientSize.Width - $side - 2))
+            $y = [Math]::Max(1, [Math]::Min($y, $pb.ClientSize.Height - $side - 2))
+            return (New-Object System.Drawing.Rectangle($x, $y, $side, $side))
+        }.GetNewClosure()
+        $st.Refresh = {
+            $st.Busy = $true
+            try {
+                $set = & $st.Set
+                foreach ($k in @('disc', 'emu')) { if ($st.Combo.ContainsKey($k)) { $st.Combo[$k].SelectedIndex = [Array]::IndexOf($corners, [string]$set[$k]) } }
+                foreach ($p in @($st.Pb.Values)) { $p.Invalidate() }
+            } finally { $st.Busy = $false }
+        }.GetNewClosure()
+        # Значок в угол; занятый угол - значки меняются местами.
+        $st.Move = {
+            param([string]$which, [string]$corner)
+            $set = & $st.Set
+            $other = if ($which -eq 'disc') { 'emu' } else { 'disc' }
+            if ([string]$set[$other] -eq $corner) { $set[$other] = [string]$set[$which] }
+            $set[$which] = $corner
+            & $st.Refresh
+        }.GetNewClosure()
+        # Пока значок выделен, Esc снимает выделение, а не закрывает окно.
+        $st.Select = {
+            param([string]$which)
+            $st.Sel = $which
+            $f.CancelButton = $(if ($which -eq '') { $st.Cancel } else { $null })
+            foreach ($p in @($st.Pb.Values)) { $p.Invalidate() }
+        }.GetNewClosure()
+        $cornerAt = {
+            param($pb, $pt)
+            $c = if ($pt.Y -lt ($pb.ClientSize.Height / 2)) { 't' } else { 'b' }
+            if ($pt.X -lt ($pb.ClientSize.Width / 2)) { return ($c + 'l') }
+            return ($c + 'r')
+        }.GetNewClosure()
+
+        foreach ($w in @('v', 'h')) {
+            $pb = $st.Pb[$w]
+            $pb.Add_Paint({
+                param($s, $ev)
+                try {
+                    $g = $ev.Graphics; $w0 = [string]$s.Tag
+                    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                    if ($null -ne $st.Bg[$w0]) { $g.DrawImage($st.Bg[$w0], 0, 0, $s.ClientSize.Width, $s.ClientSize.Height) }
+                    # Пока значок тащат, на обеих обложках видны все четыре позиции; подсвечена та, куда он встанет.
+                    if ($st.Drag -ne '' -and $st.Moved) {
+                        $slot = if ($st.Drag -eq 'disc') { $st.DiscBmp[$w0] } else { $st.EmuBmp[$w0] }
+                        if ($null -ne $slot) {
+                            $target = & $cornerAt $st.DragPb $st.Mouse
+                            $m = [int][Math]::Round([Math]::Min($s.ClientSize.Width, $s.ClientSize.Height) * 0.04)
+                            $penSlot = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(150, 255, 255, 255), 1)
+                            $shade = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(60, 10, 14, 20))
+                            $penHit = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(95, 185, 240), 2)
+                            $fill = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(70, 95, 185, 240))
+                            try {
+                                foreach ($c in $corners) {
+                                    # В занятом углу рамка центрируется по стоящему там значку.
+                                    $in = $slot
+                                    $set = & $st.Set
+                                    foreach ($which in @('disc', 'emu')) {
+                                        if ($which -ne $st.Drag -and [string]$set[$which] -eq $c) { $in = if ($which -eq 'disc') { $st.DiscBmp[$w0] } else { $st.EmuBmp[$w0] } }
+                                    }
+                                    if ($null -eq $in) { $in = $slot }
+                                    $pt = Get-BadgeCornerPoint $c $s.ClientSize.Width $s.ClientSize.Height $in.Width $in.Height $m
+                                    $box = & $st.Square $s (New-Object System.Drawing.Rectangle($pt, $in.Size))
+                                    if ($c -eq $target) { $g.FillRectangle($fill, $box); $g.DrawRectangle($penHit, $box) }
+                                    else { $g.FillRectangle($shade, $box); $g.DrawRectangle($penSlot, $box) }
+                                }
+                            } finally { $penSlot.Dispose(); $shade.Dispose(); $penHit.Dispose(); $fill.Dispose() }
+                        }
+                    }
+                    foreach ($which in @('disc', 'emu')) {
+                        $bmp = if ($which -eq 'disc') { $st.DiscBmp[$w0] } else { $st.EmuBmp[$w0] }
+                        if ($null -eq $bmp) { continue }
+                        $r = & $st.Rect $s $which
+                        if ($st.Drag -eq $which -and $st.Moved -and [object]::ReferenceEquals($st.DragPb, $s)) {
+                            $r.X = $st.Mouse.X - [int]($r.Width / 2); $r.Y = $st.Mouse.Y - [int]($r.Height / 2)
+                        }
+                        $g.DrawImage($bmp, $r.X, $r.Y, $r.Width, $r.Height)
+                        if ($st.Sel -eq $which) {
+                            $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(95, 185, 240), 2)
+                            try { $g.DrawRectangle($pen, (& $st.Square $s $r)) } finally { $pen.Dispose() }
+                        }
+                    }
+                } catch {}
+            }.GetNewClosure())
+            $pb.Add_MouseDown({
+                param($s, $e)
+                try {
+                    if ($e.Button -ne [System.Windows.Forms.MouseButtons]::Left) { return }
+                    $hit = ''
+                    foreach ($which in @('emu', 'disc')) { if ((& $st.Rect $s $which).Contains($e.Location)) { $hit = $which; break } }
+                    $st.Drag = $hit; $st.DragPb = $s; $st.Down = $e.Location; $st.Mouse = $e.Location; $st.Moved = $false
+                } catch {}
+            }.GetNewClosure())
+            $pb.Add_MouseMove({
+                param($s, $e)
+                try {
+                    if ($st.Drag -ne '' -and [object]::ReferenceEquals($st.DragPb, $s)) {
+                        $st.Mouse = $e.Location
+                        if (-not $st.Moved -and ([Math]::Abs($e.X - $st.Down.X) + [Math]::Abs($e.Y - $st.Down.Y)) -gt 4) { $st.Moved = $true }
+                        if ($st.Moved) { foreach ($p in @($st.Pb.Values)) { $p.Invalidate() } }
+                        return
+                    }
+                    $over = ((& $st.Rect $s 'disc').Contains($e.Location) -or (& $st.Rect $s 'emu').Contains($e.Location))
+                    $s.Cursor = $(if ($over -or $st.Sel -ne '') { [System.Windows.Forms.Cursors]::Hand } else { [System.Windows.Forms.Cursors]::Default })
+                } catch {}
+            }.GetNewClosure())
+            $pb.Add_MouseUp({
+                param($s, $e)
+                try {
+                    if ($e.Button -ne [System.Windows.Forms.MouseButtons]::Left) { return }
+                    $drag = [string]$st.Drag; $moved = [bool]$st.Moved
+                    $st.Drag = ''; $st.Moved = $false
+                    if ($drag -ne '' -and $moved) {
+                        & $st.Select ''
+                        & $st.Move $drag (& $cornerAt $s $e.Location)
+                    } elseif ($drag -ne '') {
+                        if ($st.Sel -eq '') { & $st.Select $drag }
+                        elseif ($st.Sel -eq $drag) { & $st.Select '' }
+                        else {
+                            $set = & $st.Set
+                            $sel = [string]$st.Sel
+                            & $st.Select ''
+                            & $st.Move $sel ([string]$set[$drag])
+                        }
+                    } elseif ($st.Sel -ne '') {
+                        $sel = [string]$st.Sel
+                        & $st.Select ''
+                        & $st.Move $sel (& $cornerAt $s $e.Location)
+                    }
+                } catch {}
+            }.GetNewClosure())
+        }
+        $f.Add_KeyDown({
+            param($s, $e)
+            if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Escape -and $st.Sel -ne '') { & $st.Select ''; $e.Handled = $true; $e.SuppressKeyPress = $true }
+        }.GetNewClosure())
+
+        # ----- строки под горизонтальной обложкой -----
+        $rows = @(@('emu', (T 'badgepos_emu'), 225), @('disc', (T 'badgepos_discs'), 256))
+        foreach ($row in $rows) {
+            $lb = New-Object System.Windows.Forms.Label
+            $lb.Text = [string]$row[1]
+            $lb.Location = New-Object System.Drawing.Point(218, [int]$row[2])
+            $lb.Size = New-Object System.Drawing.Size(145, 25)
+            $lb.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+            $f.Controls.Add($lb)
+            $cb = New-Object System.Windows.Forms.ComboBox
+            $cb.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
+            $cb.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+            $cb.BackColor = $dark; $cb.ForeColor = $txt
+            $cb.Location = New-Object System.Drawing.Point(365, [int]$row[2])
+            $cb.Width = 238
+            foreach ($c in $corners) { [void]$cb.Items.Add([string](T ('badgepos_' + $c))) }
+            $cb.Tag = [string]$row[0]
+            $cb.Add_SelectedIndexChanged({
+                param($s, $e)
+                try { if (-not $st.Busy -and $s.SelectedIndex -ge 0) { & $st.Select ''; & $st.Move ([string]$s.Tag) $corners[$s.SelectedIndex] } } catch {}
+            }.GetNewClosure())
+            $f.Controls.Add($cb)
+            $st.Combo[[string]$row[0]] = $cb
+        }
+
+        $lbUse = New-SCUseFramesCheckBox $f ([string](T 'frames_kit_apply_for')) 218 287 28 ([bool]$src.use)
+        $lbUse.Width = [Math]::Min(144, [int]$lbUse.Width)
+        $f.Controls.Add($lbUse)
+        $st.Use = $lbUse
+        $pnTg = New-Object System.Windows.Forms.Panel
+        $pnTg.Location = New-Object System.Drawing.Point(365, 287)
+        $pnTg.Size = New-Object System.Drawing.Size(238, 28)
+        $pnTg.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
+        $f.Controls.Add($pnTg)
+        $lbTg = New-Object System.Windows.Forms.Label
+        $lbTg.Location = New-Object System.Drawing.Point(5, 0)
+        $lbTg.Size = New-Object System.Drawing.Size(206, 26)
+        $lbTg.AutoEllipsis = $true
+        $lbTg.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+        $pnTg.Controls.Add($lbTg)
+        $pnTg.Add_Paint({
+            param($s, $ev)
+            try {
+                $br = New-Object System.Drawing.SolidBrush($(if ($lbUse.Checked) { $muted } else { $dim }))
+                try {
+                    $ax = $s.ClientSize.Width - 14; $ay = [int](($s.ClientSize.Height - 4) / 2)
+                    $ev.Graphics.FillPolygon($br, [System.Drawing.Point[]]@((New-Object System.Drawing.Point(($ax - 4), $ay)), (New-Object System.Drawing.Point(($ax + 4), $ay)), (New-Object System.Drawing.Point($ax, ($ay + 5)))))
+                } finally { $br.Dispose() }
+            } catch {}
+        }.GetNewClosure())
+
+        # ----- список «Использовать для» (как в окне комплекта) -----
+        $sel0 = @($src.targets)
+        $addTg = {
+            param([string]$key, [string]$name)
+            [void]$st.Ids.Add($key); [void]$st.Names.Add($name); [void]$st.On.Add(($key -ne '' -and $sel0 -contains $key))
+        }
+        $groups = @(
+            @('emu:', (T 'frames_bind_emus'), @($global:emulatorProfiles)),
+            @('wrap:', (T 'frames_bind_wraps'), @($global:launchWrappers))
+        )
+        foreach ($gr in $groups) {
+            $list = @(@($gr[2]) | Where-Object { $null -ne $_ } | Sort-Object -Property { [string]$_.Name })
+            if ($list.Count -eq 0) { continue }
+            & $addTg '' ([string]$gr[1])
+            foreach ($it in $list) { & $addTg ([string]$gr[0] + [string]$it.Id) ([string]$it.Name) }
+        }
+        try {
+            $ln = @(Get-FrameBindingTargets | Where-Object { ([string]$_.Key).StartsWith('launcher:') })
+            if ($ln.Count -gt 0) {
+                & $addTg '' ([string](T 'frames_bind_launchers'))
+                foreach ($it in $ln) { & $addTg ([string]$it.Key) ([string]$it.Name) }
+            }
+        } catch {}
+        try {
+            $rowsC = @(Get-CollPickerItems (Read-SteamCollectionsSnapshot) @())
+            if ($rowsC.Count -gt 0) {
+                & $addTg '' ([string](T 'frames_kit_apply_colls'))
+                foreach ($rc in $rowsC) { & $addTg ('coll:' + [string]$rc.Key) ([string]$rc.Name) }
+            }
+        } catch {}
+
+        $clb = New-Object System.Windows.Forms.ListBox
+        $clb.BackColor = $dark; $clb.ForeColor = $txt
+        $clb.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
+        $clb.IntegralHeight = $false
+        $clb.DrawMode = [System.Windows.Forms.DrawMode]::OwnerDrawFixed
+        $clb.ItemHeight = 22
+        $clb.Visible = $false
+        foreach ($n in @($st.Names)) { [void]$clb.Items.Add([string]$n) }
+        $f.Controls.Add($clb)
+        $clb.Add_DrawItem({
+            param($s, $e)
+            try {
+                if ($e.Index -lt 0) { return }
+                $isH = ([string]$st.Ids[$e.Index] -eq '')
+                $bg = New-Object System.Drawing.SolidBrush($dark)
+                try { $e.Graphics.FillRectangle($bg, $e.Bounds) } finally { $bg.Dispose() }
+                $fl = [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix
+                if ($isH) {
+                    $hf = New-Object System.Drawing.Font($s.Font, [System.Drawing.FontStyle]::Bold)
+                    $rc = New-Object System.Drawing.Rectangle(($e.Bounds.X + 6), $e.Bounds.Y, ($e.Bounds.Width - 12), $e.Bounds.Height)
+                    try { [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string]$st.Names[$e.Index], $hf, $rc, $muted, $fl) } finally { $hf.Dispose() }
+                    return
+                }
+                $bx = $e.Bounds.X + 10; $by = $e.Bounds.Y + 4
+                if ([bool]$st.On[$e.Index]) {
+                    $fb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(51, 125, 168))
+                    try { $e.Graphics.FillRectangle($fb, $bx, $by, 14, 14) } finally { $fb.Dispose() }
+                    $cp = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 1.8)
+                    try { $e.Graphics.DrawLines($cp, [System.Drawing.Point[]]@((New-Object System.Drawing.Point(($bx + 3), ($by + 7))), (New-Object System.Drawing.Point(($bx + 6), ($by + 10))), (New-Object System.Drawing.Point(($bx + 11), ($by + 4))))) } finally { $cp.Dispose() }
+                } else {
+                    $bp = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(110, 118, 130))
+                    try { $e.Graphics.DrawRectangle($bp, $bx, $by, 13, 13) } finally { $bp.Dispose() }
+                }
+                $rc = New-Object System.Drawing.Rectangle(($e.Bounds.X + 32), $e.Bounds.Y, ($e.Bounds.Width - 36), $e.Bounds.Height)
+                [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string]$st.Names[$e.Index], $s.Font, $rc, $txt, $fl)
+            } catch {}
+        }.GetNewClosure())
+        $st.ShowTg = {
+            $on = [bool]$lbUse.Checked
+            $nm = @(for ($i = 0; $i -lt $st.Ids.Count; $i++) { if ([bool]$st.On[$i]) { [string]$st.Names[$i] } })
+            $lbTg.Text = $(if ($nm.Count -eq 0) { [string](T 'frames_kit_apply_none') } else { $nm -join ', ' })
+            $lbTg.ForeColor = $(if (-not $on) { $dim } elseif ($nm.Count -eq 0) { $muted } else { $txt })
+            $bg = $(if ($on) { $dark } else { $f.BackColor })
+            $pnTg.BackColor = $bg; $lbTg.BackColor = $bg
+            $cur = $(if ($on) { [System.Windows.Forms.Cursors]::Hand } else { [System.Windows.Forms.Cursors]::Default })
+            $pnTg.Cursor = $cur; $lbTg.Cursor = $cur
+            if (-not $on) { $clb.Visible = $false }
+            $pnTg.Invalidate()
+        }.GetNewClosure()
+        $st.Closed = 0
+        $toggle = {
+            if ($clb.Visible) { $clb.Visible = $false; return }
+            if (-not [bool]$lbUse.Checked -or $clb.Items.Count -eq 0) { return }
+            if (([Environment]::TickCount - [int]$st.Closed) -lt 250) { return }
+            $hh = [Math]::Min(264, ($clb.Items.Count * 22) + 4)
+            $clb.SetBounds($pnTg.Left, ($pnTg.Top - $hh + 1), $pnTg.Width, $hh)
+            $clb.Visible = $true; $clb.BringToFront(); $clb.Focus()
+        }.GetNewClosure()
+        $pnTg.Add_Click($toggle)
+        $lbTg.Add_Click($toggle)
+        $clb.Add_Leave({ $st.Closed = [Environment]::TickCount; $clb.Visible = $false }.GetNewClosure())
+        $clb.Add_MouseDown({
+            param($s, $e)
+            try {
+                $i = $s.IndexFromPoint($e.Location)
+                if ($i -lt 0 -or [string]$st.Ids[$i] -eq '') { return }
+                $st.On[$i] = -not [bool]$st.On[$i]
+                $s.Invalidate()
+                & $st.ShowTg
+            } catch {}
+        }.GetNewClosure())
+        $lbUse.Add_CheckedChanged({ try { & $st.Select ''; & $st.ShowTg; & $st.Refresh } catch {} }.GetNewClosure())
+
+        # ----- низ окна -----
+        $by = $f.ClientSize.Height - 30 - 14
+        $btnDef = New-FramesDlgButton (T 'badgepos_default')
+        $btnDef.Size = New-Object System.Drawing.Size([Math]::Max(120, $btnDef.Width), 30)
+        $btnDef.Location = New-Object System.Drawing.Point(15, $by)
+        $btnDef.Add_Click({ try { & $st.Select ''; $set = & $st.Set; $set.disc = 'tl'; $set.emu = 'tr'; & $st.Refresh } catch {} }.GetNewClosure())
+        $btnOk = New-FramesDlgButton (T 'set_save') $true
+        $btnOk.Size = New-Object System.Drawing.Size(96, 30)
+        $btnCancel = New-FramesDlgButton (T 'set_cancel')
+        $btnCancel.Size = New-Object System.Drawing.Size(90, 30)
+        $btnCancel.Location = New-Object System.Drawing.Point(($f.ClientSize.Width - 15 - 90), $by)
+        $btnOk.Location = New-Object System.Drawing.Point(($btnCancel.Left - 6 - 96), $by)
+        $btnOk.DialogResult = [System.Windows.Forms.DialogResult]::OK
+        $btnCancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+        $st.Cancel = $btnCancel
+        $f.Controls.Add($btnDef); $f.Controls.Add($btnOk); $f.Controls.Add($btnCancel)
+        $f.AcceptButton = $btnOk
+        $f.CancelButton = $btnCancel
+
+        & $st.ShowTg
+        & $st.Refresh
+        if ($f.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
+            # Отмеченные пункты, которых сейчас нет в списке (например, не прочитались коллекции), не теряются.
+            $targets = @(for ($i = 0; $i -lt $st.Ids.Count; $i++) { if ([bool]$st.On[$i]) { [string]$st.Ids[$i] } })
+            $targets += @($sel0 | Where-Object { -not $st.Ids.Contains([string]$_) })
+            $cfgNew = @{ common = $st.common; custom = $st.custom; use = [bool]$lbUse.Checked; targets = @($targets) }
+            Save-BadgePosConfig $cfgNew
+            $saved = $true
+            # Свои позиции игр тоже повод спросить: по «Да» они заменяются общей.
+            if ((Get-BadgePosSignature $cfgNew) -ne $sigWas -or (Read-BadgePosConfig).games.Count -gt 0) {
+                $covers = @(Get-BadgePosCoverTargets)
+                if ($covers.Count -gt 0 -and [bool](Show-ThemedConfirm $owner $global:appTitle (T 'badgepos_update_q'))) {
+                    # «Да» - общее расположение для всех: позиции из карточек отдельных игр сбрасываются.
+                    $cfgNew['games'] = @{}
+                    Save-BadgePosConfig $cfgNew
+                    try { if ($null -ne $owner) { $owner.UseWaitCursor = $true } } catch {}
+                    try { $bad = [int](Update-BadgePosCovers $covers) }
+                    finally { try { if ($null -ne $owner) { $owner.UseWaitCursor = $false } } catch {} }
+                    if ($bad -gt 0) { [void](Show-AppMessageBox($owner, (T 'bulk_frames_fail' @($bad)), $global:appTitle, [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning)) }
+                }
+            }
+        }
+    } catch {
+        try { [void](Show-AppMessageBox($owner, ((T 'badgepos_title') + "`r`n`r`n" + $_.Exception.Message + "`r`n`r`n" + $_.InvocationInfo.PositionMessage), $global:appTitle, [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)) } catch {}
+    } finally {
+        if ($null -ne $st) { foreach ($h in @($st.Bg, $st.DiscBmp, $st.EmuBmp)) { if ($null -ne $h) { foreach ($b in @($h.Values)) { if ($null -ne $b) { try { $b.Dispose() } catch {} } } } } }
+        if ($null -ne $f) { try { $f.Dispose() } catch {} }
+    }
+    return $saved
+}
+
 function Show-FrameKitDialog($owner, $Kit = $null, [string]$InitName = '', [string]$InitQuery = '', [string]$InitTargetKey = '') {
     $f = $null
     $ctx = @{ GameId = 0; Cands = @(); Sugg = @(); Shown = @(); CollItems = @(); AllTpls = @(); ByPlat = @{}; AllLabel = ''; Chosen = ''; Timer = $null; ListMode = 'games'; Busy = $false; Assets = $null; AssetsGid = 0; Keep = $false; Temps = (New-Object System.Collections.ArrayList) }
@@ -42139,6 +43384,12 @@ function Add-FramesManagerControls ($owner, $container) {
             & $reloadList
         } catch {}
     }.GetNewClosure())
+
+    $btnBadges = New-Object System.Windows.Forms.Button
+    $badgesText = [string](T 'badgepos_btn')
+    & $styleBtn $btnBadges $badgesText 0 ([Math]::Max($btnW, [System.Windows.Forms.TextRenderer]::MeasureText($badgesText, $btnBadges.Font).Width + 20))
+    $btnBadges.Anchor = [System.Windows.Forms.AnchorStyles]::Bottom -bor [System.Windows.Forms.AnchorStyles]::Left
+    $btnBadges.Add_Click({ try { [void](Show-BadgePositionDialog $owner) } catch {} }.GetNewClosure())
 
     $lv.Add_MouseDoubleClick($editSelected)
 }
@@ -44313,6 +45564,8 @@ function Start-SlotCoverAnimation($slot, [string]$filePath) {
         $pb = $slot.Picture
         if ($null -eq $pb -or $null -eq $pb.Image) { return $false }
         if ($null -ne $slot.PSObject.Properties['ComposeHero']) { return $false }
+        # Пока на панели идёт сборка рамки или значка, анимация не запускается: она закрыла бы спиннер.
+        if (Test-FramedAnimSlotBusy $slot) { $slot | Add-Member -NotePropertyName WebAnimPaused -NotePropertyValue $true -Force; return $false }
         $info = Get-ImageContainerInfo $filePath
         # WebView2 поверх слота (кроме Hero в композиции с логотипом: поверх него рисуется логотип). При неудаче - прежний способ ниже.
         $slotIsHeroCompose = ($null -ne $slot.PSObject.Properties['ComposeLogo'])
@@ -44546,6 +45799,11 @@ function Save-ExistingShortcutCoversToGrid ($shortcutRecord) {
             $bLidH = Get-EditorBadgeLauncherForSel $bfs ([string]$bfs.H) 'h'
         }
     } catch {}
+    # Позиции значков: игра и её эмулятор/враппер/лончер задаются до первой отрисовки.
+    $script:BadgePosGames = $null
+    $posOwner = ''; try { $posOwner = [string](Get-BulkEntryLauncherId $shortcutRecord) } catch {}
+    Save-EditorOwnBadgePos ([string]$shortcutId)
+    $script:BadgePosCtx = @{ Id = $shortcutId; Owner = $posOwner }
     # Рамка вместе со значком: значок рисуется поверх рамки при записи (см. Copy-*CoverToGridSlot).
     $fidSaveV = Resolve-EditorFrameIdForSave 'v' $frameIdEx
     $fidSaveH = Resolve-EditorFrameIdForSave 'h' (Get-CoverFrameHIdForVId $frameIdEx)
@@ -55401,6 +56659,12 @@ function Copy-TempCoversDirectlyToGrid ($shortcutId, $logoPosition = $null, [str
             $bLidH = Get-EditorBadgeLauncherForSel $bTmp $bSelH
         }
     } catch {}
+    # Позиции значков: игра и её эмулятор/враппер/лончер задаются до первой отрисовки.
+    $script:BadgePosGames = $null
+    $posOwner = ''; if ($null -ne $bfs) { $posOwner = [string]$bfs.Badge }
+    if ($posOwner -eq '') { $posOwner = $badgeLid }
+    Save-EditorOwnBadgePos ([string]$shortcutId)
+    $script:BadgePosCtx = @{ Id = [string]$shortcutId; Owner = $posOwner }
     # Рамка вместе со значком: значок рисуется поверх рамки при записи (см. Copy-*CoverToGridSlot).
     $fidSaveV = Resolve-EditorFrameIdForSave 'v' $frameId
     $fidSaveH = Resolve-EditorFrameIdForSave 'h' $(if ($null -ne $hFrameOverride) { [string]$hFrameOverride } else { Get-CoverFrameHIdForVId $frameId })
@@ -58113,11 +59377,17 @@ function Set-EditorPreviewFileCore($slot, $filePath) {
             }
         }
         $bytes = [System.IO.File]::ReadAllBytes($filePath)
-        $ms = New-Object System.IO.MemoryStream(,$bytes)
-        $img = [System.Drawing.Image]::FromStream($ms)
-        $slot.Stream = $ms
-        $slot.Picture.Image = New-Object System.Drawing.Bitmap($img)
-        $img.Dispose()
+        $rgb = ConvertFrom-CmykJpegBytes $bytes
+        if ($null -ne $rgb) {
+            $slot.Stream = $null
+            $slot.Picture.Image = $rgb
+        } else {
+            $ms = New-Object System.IO.MemoryStream(,$bytes)
+            $img = [System.Drawing.Image]::FromStream($ms)
+            $slot.Stream = $ms
+            $slot.Picture.Image = New-Object System.Drawing.Bitmap($img)
+            $img.Dispose()
+        }
         Set-EditorMissingState $slot $false
         [void](Start-SlotCoverAnimation $slot $filePath)
         return $true
@@ -58353,7 +59623,7 @@ function Get-EditorFrameSignature {
         $av = ''; $ah = ''
         try { $av = Format-FrameAdjust $fs.Adj['v'] } catch {}
         try { $ah = Format-FrameAdjust $fs.Adj['h'] } catch {}
-        return ([string]$fs.V + '|' + [string]$fs.H + '|' + $av + '|' + $ah + '|' + [int](Test-EditorDiscsOn $fs 'v') + [int](Test-EditorDiscsOn $fs 'h') + '|' + [string]$fs['BadgeV'] + '|' + [string]$fs['BadgeH'])
+        return ([string]$fs.V + '|' + [string]$fs.H + '|' + $av + '|' + $ah + '|' + [int](Test-EditorDiscsOn $fs 'v') + [int](Test-EditorDiscsOn $fs 'h') + '|' + [string]$fs['BadgeV'] + '|' + [string]$fs['BadgeH'] + '|' + [string]$fs['OwnPos'].v.emu + [string]$fs['OwnPos'].v.disc + [int]($null -ne $fs['OwnPos'] -and $fs['OwnPos'].ContainsKey('v')) + '|' + [string]$fs['OwnPos'].h.emu + [string]$fs['OwnPos'].h.disc + [int]($null -ne $fs['OwnPos'] -and $fs['OwnPos'].ContainsKey('h')))
     } catch { return '?' + [guid]::NewGuid().ToString('N') }
 }
 
@@ -58376,16 +59646,19 @@ function Get-EditorBadgeLauncherForSel($fs, [string]$Sel, [string]$Kind = '') {
 }
 
 # Копия обложки со значком лончера для миниатюры карточки (кеш в Frames\cache); $null - значок нарисовать не удалось.
-function Get-BadgedCoverPreviewFile([string]$CoverPath, [string]$LauncherId, [string]$Kind) {
+function Get-BadgedCoverPreviewFile([string]$CoverPath, [string]$LauncherId, [string]$Kind, $AsyncSlot = $null) {
     try {
         if (-not [System.IO.File]::Exists($CoverPath)) { return $null }
         $ci = New-Object System.IO.FileInfo($CoverPath)
-        $key = ($CoverPath.ToLowerInvariant() + '|' + $ci.Length + '|' + $ci.LastWriteTimeUtc.Ticks + '|badge-tr|' + $LauncherId + '|' + $Kind)
+        $key = ($CoverPath.ToLowerInvariant() + '|' + $ci.Length + '|' + $ci.LastWriteTimeUtc.Ticks + '|badge-' + (Get-BadgeCorner 'emu' $LauncherId $Kind) + '|' + $LauncherId + '|' + $Kind)
         $sha = [System.Security.Cryptography.SHA1]::Create()
         try { $hash = ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($key))) -replace '-', '').Substring(0, 16).ToLowerInvariant() } finally { $sha.Dispose() }
         $ext = [System.IO.Path]::GetExtension($CoverPath); if ([string]::IsNullOrWhiteSpace($ext)) { $ext = '.jpg' }
+        $anim = [bool](Get-ImageContainerInfo $CoverPath).Animated
+        if ($anim) { $ext = '.png' }
         $out = Join-Path (Get-FramesCacheDir) ('badge_' + $hash + $ext)
         if ([System.IO.File]::Exists($out) -and (New-Object System.IO.FileInfo($out)).Length -gt 0) { return $out }
+        if ($anim) { if (New-AnimatedStampedCover $CoverPath $LauncherId 0 $Kind $out $AsyncSlot) { return $out }; return $null }
         Copy-Item -LiteralPath $CoverPath -Destination $out -Force -ErrorAction Stop
         if (Add-LauncherBadgeToCoverFile $out $LauncherId $Kind) { return $out }
         try { Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue } catch {}
@@ -58404,6 +59677,7 @@ function Update-EditorFramePreview($slot, [bool]$Defer = $false) {
         $kind = [string]$slot.FrameKind
         $fs = $slot.FrameState
         Initialize-EditorFrameSel $fs
+        $script:BadgePosCtx = @{ Id = [string]$fs['ShortcutId']; Owner = [string]$fs.Badge }
         $name = 'temp_header.jpg'; $sel = [string]$fs.H
         if ($kind -eq 'v') { $name = 'temp_p.jpg'; $sel = [string]$fs.V }
         $fid = Get-EditorFrameIdForSel $sel $kind
@@ -58444,7 +59718,7 @@ function Update-EditorFramePreview($slot, [bool]$Defer = $false) {
             # Готовый файл из grid годится, только если на нём то же состояние счётчика дисков, что и в панели.
             $discsSaved = $false
             try { $dk = [string]$fs['ShortcutId']; if ($kind -eq 'h') { $dk += 'h' }; $discsSaved = (Get-DiscPrefMap).ContainsKey($dk) } catch {}
-            if ($discsOn -or $discsSaved) { $readyFramed = $false }
+            if ($discsOn -or $discsSaved -or [bool]$fs['BadgePosChanged']) { $readyFramed = $false }
             if (((Get-EditorBadgeLauncherForSel $fs $sel $kind) -ne '') -ne ($null -ne $rec -and [string]$rec.Badge -ne '')) { $readyFramed = $false }
             if ($readyFramed) {
                 $show = $src
@@ -58454,8 +59728,9 @@ function Update-EditorFramePreview($slot, [bool]$Defer = $false) {
                 $script:EditorFrameStageLog += (' рамка ' + [int]$swG.ElapsedMilliseconds)
                 if (-not [string]::IsNullOrWhiteSpace([string]$f)) { $show = [string]$f }
                 $blid = Get-EditorBadgeLauncherForSel $fs $sel $kind
-                if ($blid -ne '') {
-                    $f = Get-BadgedCoverPreviewFile $show $blid $kind
+                # Пока рамка на анимации ещё собирается, значок не ставим: он ляжет на готовую рамку.
+                if ($blid -ne '' -and -not (Test-FramedAnimSlotBusy $slot)) {
+                    $f = Get-BadgedCoverPreviewFile $show $blid $kind $slot
                     if (-not [string]::IsNullOrWhiteSpace([string]$f)) { $show = [string]$f }
                 }
             }
@@ -58463,12 +59738,12 @@ function Update-EditorFramePreview($slot, [bool]$Defer = $false) {
             # Вариант «Значок» у лончера: в миниатюре карточки обложка показывается со значком лончера (в grid он рисуется при записи).
             $blid = Get-EditorBadgeLauncherForSel $fs $sel $kind
             if ($blid -ne '') {
-                $f = Get-BadgedCoverPreviewFile $base $blid $kind
+                $f = Get-BadgedCoverPreviewFile $base $blid $kind $slot
                 if (-not [string]::IsNullOrWhiteSpace([string]$f)) { $show = [string]$f }
             }
         }
-        if ($discsOn) {
-            $d = Get-DiscStampedCoverFile $show $script:EditorDiscCount $kind
+        if ($discsOn -and -not (Test-FramedAnimSlotBusy $slot)) {
+            $d = Get-DiscStampedCoverFile $show $script:EditorDiscCount $kind $slot
             if ($null -ne $d) { $show = [string]$d }
         }
         $script:EditorFrameStageLog = ('до показа ' + [int]$swU.ElapsedMilliseconds + [string]$script:EditorFrameStageLog)
@@ -58621,6 +59896,8 @@ function Set-EditorOwnerBadge([string]$OwnerId, [bool]$Auto = $false) {
 # Обработчик галочки «Враппер» создан через GetNewClosure: внутри него $script:EditorFrameState недоступен (виден как $null),
 # поэтому работа с состоянием рамок карточки вынесена в обычные функции.
 function Get-EditorBadgeKitIdValue { return [string]$script:LauncherBadgeKitId }
+
+function Get-EditorBadgeOwnerValue { if ($null -eq $script:EditorFrameState) { return '' }; return [string]$script:EditorFrameState.Badge }
 
 function Test-EditorBadgeOwnerIsWrapper {
     try {
@@ -59458,6 +60735,7 @@ function Attach-MenuClickEater($Menu) {
     } catch {}
 }
 
+
 function Show-EditorFrameMenu($slot, $owner) {
     try {
         $fs = $slot.FrameState
@@ -59508,7 +60786,7 @@ function Show-EditorFrameMenu($slot, $owner) {
                 }
                 $fi = & $st.FitInfo
                 if ($null -ne $st.Fit) { $st.Fit.Checked = [bool]$fi.On; $st.Fit.Enabled = ($fi.Id -ne '') }
-                if ($null -ne $st.Adjust) { $st.Adjust.Enabled = ($fi.Id -ne '') }
+                if ($null -ne $st.Adjust) { $st.Adjust.Enabled = ($fi.Id -ne '' -or $bOn -or (Test-EditorDiscsActive $fs $kind)) }
                 if ($null -ne $st.Edit) {
                     $hasKit = $false
                     if ($c -ne 'auto' -and $c -ne 'none' -and $c -ne 'badge') { $hasKit = ($null -ne (Get-FrameKit $c)) }
@@ -59595,13 +60873,13 @@ function Show-EditorFrameMenu($slot, $owner) {
             try {
                 if ([bool]$s.IsLoading) { return }
                 $fiA = & $st.FitInfo
-                if ($fiA.Id -eq '') { return }
+                if ($fiA.Id -eq '' -and -not (Test-EditorBadgeOn $fs $kind) -and -not (Test-EditorDiscsActive $fs $kind)) { return }
                 try { $menu.Close() } catch {}
                 [void](Show-EditorFrameAdjustWindow $s $owner)
             } catch {}
         }.GetNewClosure())
         $st.Adjust = $miAdjust
-        if ($fi0.Id -eq '') { $miAdjust.Enabled = $false }
+        if ($fi0.Id -eq '' -and -not $badgeOn -and -not (Test-EditorDiscsActive $fs $kind)) { $miAdjust.Enabled = $false }
         # «Изменить комплект…» виден всегда; без выбранного комплекта неактивен (как «Вписать обложку»).
         $kitCopy = $kitSel
         $miEdit = New-EditorFrameMenuItem $menu (Get-EditorFrameText 'card_frame_edit' 'Изменить рамку…') $false ({
@@ -59818,29 +61096,42 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
         $sel = [string]$fs.H; $name = 'temp_header.jpg'
         if ($kind -eq 'v') { $sel = [string]$fs.V; $name = 'temp_p.jpg' }
         $fid = Get-EditorFrameIdForSel $sel $kind
-        if ($fid -eq '') { return $false }
+        $hasDecor = ([bool](Test-EditorBadgeOn $fs $kind) -or [bool](Test-EditorDiscsActive $fs $kind))
+        # Без рамки окно открывается только ради значков.
+        $noFrame = ($fid -eq '')
+        if ($noFrame -and -not $hasDecor) { return $false }
         $src = Join-Path $global:tempCovers $name
         if (-not (Test-Path -LiteralPath $src)) { return $false }
         $base = $src
         $rec = Find-EditorFrameRecordForTemp $src
         if ($null -ne $rec) { $base = [string]$rec.Orig }
-        $fr = Get-CoverFrame $fid
-        if ($null -eq $fr) { return $false }
+        $fr = $null
+        if (-not $noFrame) {
+            $fr = Get-CoverFrame $fid
+            if ($null -eq $fr) { return $false }
+        }
         $info = Get-ImageContainerInfo $base
         if ([string]$info.Format -eq 'webm') { return $false }
         $animFirst = ([bool]$info.Animated)
-        $framePath = Join-Path (Get-FramesDir) ([string]$fr.file)
-        if (-not [System.IO.File]::Exists($framePath)) { return $false }
+        $framePath = ''
+        if (-not $noFrame) {
+            $framePath = Join-Path (Get-FramesDir) ([string]$fr.file)
+            if (-not [System.IO.File]::Exists($framePath)) { return $false }
+        }
         }
         # Анимация: положение подбирается по первому кадру (подгонка одна на все кадры).
         if ($animFirst -and [string]$info.Format -eq 'webp') { $cov = Get-WebpFirstFrameBitmap $base } else { $cov = Open-FrameBitmapNoLock $base }
         if ($null -eq $cov) { return $false }
-        $frBmp = Open-FrameBitmapNoLock $framePath
-        $cw = [int]$frBmp.Width; $ch = [int]$frBmp.Height
+        if ($null -ne $Override) { $noFrame = $false; $hasDecor = $false }
+        if ($noFrame) { $cw = [int]$cov.Width; $ch = [int]$cov.Height }
+        else {
+            $frBmp = Open-FrameBitmapNoLock $framePath
+            $cw = [int]$frBmp.Width; $ch = [int]$frBmp.Height
+        }
         $sw = [double]$cov.Width; $sh = [double]$cov.Height
 
         # Область под обложку - так же, как в New-FramedCover.
-        if ([bool]$fr.fit) {
+        if (-not $noFrame -and [bool]$fr.fit) {
             $pad = 2
             $dx = [Math]::Max(0, [int]$fr.x - $pad); $dy = [Math]::Max(0, [int]$fr.y - $pad)
             $dr = [Math]::Min($cw, [int]$fr.x + [int]$fr.w + $pad); $db = [Math]::Min($ch, [int]$fr.y + [int]$fr.h + $pad)
@@ -59850,7 +61141,7 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
         $s0 = [Math]::Max($dw / $sw, $dh / $sh)
         # Видимая часть области под обложку (без непрозрачных участков рамки): обложка обязана закрывать только её.
         $vl = $dx; $vt = $dy; $vr = $dx + $dw; $vb = $dy + $dh
-        $vis = Get-FrameVisibleRect $frBmp $dx $dy $dw $dh
+        $vis = $null; if (-not $noFrame) { $vis = Get-FrameVisibleRect $frBmp $dx $dy $dw $dh }
         if ($null -ne $vis) { $vl = [int]$vis.L; $vt = [int]$vis.T; $vr = [int]$vis.R; $vb = [int]$vis.B }
 
         # Размер окна: рамка целиком, но не больше 80% рабочей области экрана.
@@ -59869,6 +61160,7 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
         # Подсказка в узком окне не помещается в одну строку: измеряем её и при необходимости даём вторую строку,
         # а нижние ряды панели сдвигаем вниз на добавленную высоту.
         $hintText = (Get-EditorFrameText 'frame_adjust_hint' 'Колесо — масштаб, перетаскивание — смещение, Esc — отмена')
+        if ($noFrame) { $hintText = (Get-EditorFrameText 'frame_adjust_hint_badge' 'Значки: перетаскивание — выбор угла, Esc — отмена') }
         $hintH = 20
         try {
             $hintFont = New-Object System.Drawing.Font('Segoe UI', 8.5)
@@ -59879,18 +61171,27 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
         } catch {}
         $hintExtra = $hintH - 20
         $barH = $barH + $hintExtra
+        # Значки на обложке: перетаскиваются по углам (на анимированных обложках тоже).
+        $badgeRows = @()
+        if ($hasDecor) {
+            if ([string]$fs.Badge -ne '') { $badgeRows += 'emu' }
+            if ([int]$script:EditorDiscCount -ge 2) { $badgeRows += 'disc' }
+        }
         $rowBtnY = $(if ($narrow) { 62 } else { 31 }) + $hintExtra
+        if ($noFrame) { $barH = 64 + $hintExtra; $rowBtnY = 31 + $hintExtra }
         $btnW = $(if ($narrow) { [int][Math]::Floor(($dispW - 24) / 2.0) } else { 100 })
 
         # Заготовки для быстрой перерисовки: рамка по размеру окна и уменьшенная копия обложки (запас в 2 раза по размеру
         # относительно масштаба 100%, чтобы при увеличении картинка не мылилась сразу). Маленькую обложку не растягиваем.
-        $frScaled = New-Object System.Drawing.Bitmap($dispW, $dispH, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
-        $gf = [System.Drawing.Graphics]::FromImage($frScaled)
-        try {
-            $gf.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-            $gf.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-            $gf.DrawImage($frBmp, 0, 0, $dispW, $dispH)
-        } finally { $gf.Dispose() }
+        if (-not $noFrame) {
+            $frScaled = New-Object System.Drawing.Bitmap($dispW, $dispH, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
+            $gf = [System.Drawing.Graphics]::FromImage($frScaled)
+            try {
+                $gf.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                $gf.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+                $gf.DrawImage($frBmp, 0, 0, $dispW, $dispH)
+            } finally { $gf.Dispose() }
+        }
         $pw = [int][Math]::Round($sw * $s0 * $k * 2.0); $ph = [int][Math]::Round($sh * $s0 * $k * 2.0)
         if ($pw -ge [int]$sw -or $ph -ge [int]$sh -or $pw -lt 16 -or $ph -lt 16) { $pw = [int]$sw; $ph = [int]$sh }
         $proxy = New-Object System.Drawing.Bitmap($pw, $ph, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
@@ -59901,7 +61202,7 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
             $gp.DrawImage($cov, 0, 0, $pw, $ph)
         } finally { $gp.Dispose() }
         # Дальше нужен только proxy: исходник и рамку в полном размере освобождаем.
-        $cov.Dispose(); $cov = $null; $frBmp.Dispose(); $frBmp = $null
+        $cov.Dispose(); $cov = $null; if ($null -ne $frBmp) { $frBmp.Dispose(); $frBmp = $null }
 
         $cur = $null
         if ($null -ne $Override) { $cur = $Override.Cur } else { try { $cur = $fs.Adj[$kind] } catch {} }
@@ -59909,6 +61210,7 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
         if ($null -eq $cur -and $null -eq $Override) { try { $cur = Read-FrameAdjust ([string]$fr.adj) } catch {} }
         # Масштаб 1.0 - обложка ровно закрывает область под неё; меньше нельзя (остались бы пустые места).
         $zMin = 1.0; $zMax = 4.0
+        if ($noFrame) { $cur = $null }
         $st = @{ Saved = $false; Z = 1.0; X = 0.0; Y = 0.0; Drag = $false; PX = 0; PY = 0; SX = 0.0; SY = 0.0; Hq = $true; Anim = $null; AIdx = 0; ANext = 0 }
         if ($null -ne $cur) {
             $st.Z = [Math]::Max($zMin, [Math]::Min($zMax, [double]$cur.Zoom)); $st.X = [double]$cur.X; $st.Y = [double]$cur.Y
@@ -60072,6 +61374,44 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
         $hqTimer.Add_Tick({ $hqTimer.Stop(); $st.Hq = $true; $canvas.Invalidate() }.GetNewClosure())
         $touch = { $st.Hq = $false; $hqTimer.Stop(); $hqTimer.Start(); $canvas.Invalidate() }.GetNewClosure()
 
+        # Значки на полотне: размер и отступ считаются так же, как при записи обложки.
+        $bst = @{ On = @{}; Bmp = @{}; Pos = @{}; Drag = ''; MX = 0; MY = 0; Margin = 0; Was = @{}; Action = '' }
+        if (@($badgeRows).Count -gt 0) {
+            $script:BadgePosCtx = @{ Id = [string]$fs['ShortcutId']; Owner = [string]$fs.Badge }
+            $bs = [Math]::Min($cw, $ch)
+            $bsize = [int][Math]::Round([Math]::Max(24, [Math]::Round($bs * 0.147)) * $k)
+            $bst.Margin = [int][Math]::Round([Math]::Max(6, [Math]::Round($bs * 0.04)) * $k)
+            foreach ($which in $badgeRows) {
+                $bst.Pos[$which] = Get-BadgeCorner $which '' $kind
+                if ($which -eq 'emu') {
+                    $bst.On[$which] = [bool](Test-EditorBadgeOn $fs $kind)
+                    $bst.Bmp[$which] = Get-BadgeIconBitmap ([string]$fs.Badge) $bsize
+                } else {
+                    $bst.On[$which] = [bool](Test-EditorDiscsActive $fs $kind)
+                    $bst.Bmp[$which] = New-DiscStackBitmap ([int]$script:EditorDiscCount) $bsize
+                }
+            }
+        }
+        foreach ($which in @('emu', 'disc')) { if (@($badgeRows).Count -gt 0) { $bst.Was[$which] = Get-BadgeCorner $which '' $kind } }
+        $badgeRect = {
+            param([string]$which)
+            $bmp = $bst.Bmp[$which]
+            if ($null -eq $bmp -or -not [bool]$bst.On[$which]) { return [System.Drawing.Rectangle]::Empty }
+            $pt = Get-BadgeCornerPoint ([string]$bst.Pos[$which]) $dispW $dispH $bmp.Width $bmp.Height $bst.Margin
+            return (New-Object System.Drawing.Rectangle($pt, $bmp.Size))
+        }.GetNewClosure()
+        $corners = @('tl', 'tr', 'bl', 'br')
+        # Значок в угол; занятый угол - значки меняются местами. Учитывается и скрытый сейчас значок.
+        $moveBadge = {
+            param([string]$which, [string]$corner)
+            $other = 'disc'; if ($which -eq 'disc') { $other = 'emu' }
+            $otherPos = [string]$bst.Pos[$other]; if ($otherPos -eq '') { $otherPos = [string]$bst.Was[$other] }
+            if ($otherPos -eq $corner) { $bst.Pos[$other] = [string]$bst.Pos[$which] }
+            $bst.Pos[$which] = $corner
+            $bst.Action = 'move'
+            $canvas.Invalidate()
+        }.GetNewClosure()
+
         $canvas.Add_Paint({
             param($s, $e)
             $g = $e.Graphics
@@ -60095,26 +61435,87 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
             }
             $g.DrawImage($drawImg, (New-Object System.Drawing.RectangleF([single]($ccx - $wC / 2.0), [single]($ccy - $hC / 2.0), [single]$wC, [single]$hC)), (New-Object System.Drawing.RectangleF([single]0, [single]0, [single]$drawW, [single]$drawH)), [System.Drawing.GraphicsUnit]::Pixel)
             $g.ResetClip()
-            $g.DrawImage($frScaled, (New-Object System.Drawing.Rectangle(0, 0, $dispW, $dispH)), 0, 0, $dispW, $dispH, [System.Drawing.GraphicsUnit]::Pixel)
+            if ($null -ne $frScaled) { $g.DrawImage($frScaled, (New-Object System.Drawing.Rectangle(0, 0, $dispW, $dispH)), 0, 0, $dispW, $dispH, [System.Drawing.GraphicsUnit]::Pixel) }
+            # Пока значок тащат, видны все четыре позиции; подсвечена та, куда он встанет (как в «Расположении значков»).
+            if ($bst.Drag -ne '') {
+                $held = $bst.Bmp[[string]$bst.Drag]
+                $target = 'b'; if ($bst.MY -lt ($dispH / 2)) { $target = 't' }
+                if ($bst.MX -lt ($dispW / 2)) { $target += 'l' } else { $target += 'r' }
+                $side = 0
+                foreach ($b in @($bst.Bmp.Values)) { if ($null -ne $b) { $side = [Math]::Max($side, [Math]::Max($b.Width, $b.Height)) } }
+                $side += 6
+                $penSlot = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(150, 255, 255, 255), 1)
+                $shade = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(60, 10, 14, 20))
+                $penHit = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(95, 185, 240), 2)
+                $fill = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(70, 95, 185, 240))
+                try {
+                    foreach ($c in $corners) {
+                        # В занятом углу рамка центрируется по стоящему там значку.
+                        $in = $held
+                        foreach ($which in @($bst.Bmp.Keys)) {
+                            if ($which -ne $bst.Drag -and [bool]$bst.On[$which] -and $null -ne $bst.Bmp[$which] -and [string]$bst.Pos[$which] -eq $c) { $in = $bst.Bmp[$which] }
+                        }
+                        $pt = Get-BadgeCornerPoint $c $dispW $dispH $in.Width $in.Height $bst.Margin
+                        $bx = [int][Math]::Round($pt.X + ($in.Width - $side) / 2.0)
+                        $by = [int][Math]::Round($pt.Y + ($in.Height - $side) / 2.0)
+                        $bx = [Math]::Max(1, [Math]::Min($bx, $dispW - $side - 2))
+                        $by = [Math]::Max(1, [Math]::Min($by, $dispH - $side - 2))
+                        $box = New-Object System.Drawing.Rectangle($bx, $by, $side, $side)
+                        if ($c -eq $target) { $g.FillRectangle($fill, $box); $g.DrawRectangle($penHit, $box) }
+                        else { $g.FillRectangle($shade, $box); $g.DrawRectangle($penSlot, $box) }
+                    }
+                } finally { $penSlot.Dispose(); $shade.Dispose(); $penHit.Dispose(); $fill.Dispose() }
+            }
+            foreach ($which in @('disc', 'emu')) {
+                $r = & $badgeRect $which
+                if ($r.IsEmpty) { continue }
+                if ($bst.Drag -eq $which) { $r.X = $bst.MX - [int]($r.Width / 2); $r.Y = $bst.MY - [int]($r.Height / 2) }
+                $g.DrawImage($bst.Bmp[$which], $r.X, $r.Y, $r.Width, $r.Height)
+            }
         }.GetNewClosure())
 
         $reset = { $st.Z = 1.0; $st.X = 0.0; $st.Y = 0.0; & $updUi; $st.Hq = $true; $canvas.Invalidate() }.GetNewClosure()
-        $btnReset.Add_Click($reset)
+        # «Сбросить» возвращает и значки на общую позицию; двойной щелчок - только обложку.
+        $sharedPos = @{}
+        foreach ($n in @($bst.Pos.Keys)) { $sharedPos[$n] = Get-BadgeCorner $n '' $kind -Shared }
+        $resetAll = {
+            if (-not $noFrame) { & $reset }
+            if (@($badgeRows).Count -gt 0) {
+                foreach ($n in @($bst.Pos.Keys)) { $bst.Pos[$n] = $sharedPos[$n] }
+                $bst.Action = 'reset'
+                $canvas.Invalidate()
+            }
+        }.GetNewClosure()
+        $btnReset.Add_Click($resetAll)
         $canvas.Add_DoubleClick($reset)
 
         $canvas.Add_MouseDown({
             param($s, $e)
-            if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { $st.Drag = $true; $st.PX = $e.X; $st.PY = $e.Y; $st.SX = $st.X; $st.SY = $st.Y }
+            if ($e.Button -ne [System.Windows.Forms.MouseButtons]::Left) { return }
+            foreach ($which in @('emu', 'disc')) {
+                if ((& $badgeRect $which).Contains($e.Location)) { $bst.Drag = $which; $bst.MX = $e.X; $bst.MY = $e.Y; return }
+            }
+            if (-not $noFrame) { $st.Drag = $true; $st.PX = $e.X; $st.PY = $e.Y; $st.SX = $st.X; $st.SY = $st.Y }
         }.GetNewClosure())
         $canvas.Add_MouseMove({
             param($s, $e)
+            if ($bst.Drag -ne '') { $bst.MX = $e.X; $bst.MY = $e.Y; $canvas.Invalidate(); return }
             if (-not $st.Drag) { return }
             $st.X = [Math]::Max(-4.0, [Math]::Min(4.0, $st.SX + (($e.X - $st.PX) / $k) / $dw))
             $st.Y = [Math]::Max(-4.0, [Math]::Min(4.0, $st.SY + (($e.Y - $st.PY) / $k) / $dh))
             & $clampPos
             & $touch
         }.GetNewClosure())
-        $canvas.Add_MouseUp({ param($s, $e); $st.Drag = $false }.GetNewClosure())
+        $canvas.Add_MouseUp({
+            param($s, $e)
+            $st.Drag = $false
+            $drag = [string]$bst.Drag
+            if ($drag -eq '') { return }
+            $bst.Drag = ''
+            $c = 'b'; if ($e.Y -lt ($dispH / 2)) { $c = 't' }
+            if ($e.X -lt ($dispW / 2)) { $c += 'l' } else { $c += 'r' }
+            & $moveBadge $drag $c
+        }.GetNewClosure())
 
         # Смена масштаба с неподвижной точкой (px, py в координатах рамки): точка под курсором остаётся на месте.
         $zoomAt = {
@@ -60137,6 +61538,7 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
         $wheel = {
             param($s, $e)
             try {
+                if ($noFrame) { return }
                 $pt = $canvas.PointToClient([System.Windows.Forms.Cursor]::Position)
                 $px = [double]$pt.X / $k; $py = [double]$pt.Y / $k
                 if ($pt.X -lt 0 -or $pt.Y -lt 0 -or $pt.X -gt $dispW -or $pt.Y -gt $dispH) { $px = $dx + $dw / 2.0; $py = $dy + $dh / 2.0 }
@@ -60155,6 +61557,9 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
             try { & $zoomAt ($dx + $dw / 2.0) ($dy + $dh / 2.0) ([double]$slider.Value / 100.0) } catch {}
         }.GetNewClosure())
 
+        # Без рамки положение самой обложки не меняется.
+        if ($noFrame) { $lblZoom.Visible = $false; $slider.Visible = $false; $zMax = 1.0; $canvas.Cursor = [System.Windows.Forms.Cursors]::Default }
+
         $f.Add_KeyDown({
             param($s, $e)
             if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Escape) { $e.Handled = $true; $s.Close() }
@@ -60171,8 +61576,32 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
             if (Test-FrameAdjustIsDefault $newAdj) { $newAdj = $null }
             if ($null -ne $Override) { $Override.Result.Saved = $true; $Override.Result.Adj = $newAdj }
             else {
-                $fs.Adj[$kind] = $newAdj
-                Update-EditorFramePreview $slot
+                if (-not $noFrame) { $fs.Adj[$kind] = $newAdj }
+                # Углы значков - только этой игры; на диск они попадают вместе с сохранением карточки.
+                # «Связать панели» - позиция общая для обеих обложек, иначе только для открытой.
+                $changedPos = $false
+                $script:BadgePosCtx = @{ Id = [string]$fs['ShortcutId']; Owner = [string]$fs.Badge }
+                if (@($badgeRows).Count -gt 0 -and $bst.Action -ne '') {
+                    $kinds = @($kind); if ([bool]$fs.Link) { $kinds = @('v', 'h') }
+                    $pos = @{ emu = [string]$bst.Was.emu; disc = [string]$bst.Was.disc }
+                    foreach ($n in @($bst.Pos.Keys)) { $pos[$n] = [string]$bst.Pos[$n] }
+                    $pending = @{}
+                    if ($null -ne $fs['OwnPos']) { foreach ($kk in @($fs['OwnPos'].Keys)) { $pending[$kk] = $fs['OwnPos'][$kk] } }
+                    $saved = (Read-BadgePosConfig).games[[string]$fs['ShortcutId']]
+                    foreach ($kk in $kinds) {
+                        if ($bst.Action -eq 'reset') {
+                            $hasOwn = if ($pending.ContainsKey($kk)) { $null -ne $pending[$kk] } else { $null -ne $saved -and $saved.ContainsKey($kk) }
+                            if ($hasOwn) { $pending[$kk] = $null; $changedPos = $true }
+                        } elseif ($pos.emu -ne (Get-BadgeCorner 'emu' '' $kk) -or $pos.disc -ne (Get-BadgeCorner 'disc' '' $kk)) {
+                            $pending[$kk] = @{ emu = $pos.emu; disc = $pos.disc }; $changedPos = $true
+                        }
+                    }
+                }
+                if ($changedPos) {
+                    $fs['OwnPos'] = $pending
+                    $fs['BadgePosChanged'] = $true
+                    foreach ($kk in @('v', 'h')) { if ($null -ne $fs.Slots[$kk]) { Update-EditorFramePreview $fs.Slots[$kk] } }
+                } else { Update-EditorFramePreview $slot }
             }
         } catch {}
         return $true
@@ -60192,6 +61621,7 @@ function Show-EditorFrameAdjustWindow($slot, $owner, $Override = $null) {
         try { if ($null -ne $animPb) { $animPb.Dispose() } } catch {}
         try { if ($null -ne $f) { $f.Dispose() } } catch {}
         try { if ($null -ne $proxy) { $proxy.Dispose() } } catch {}
+        try { if ($null -ne $bst) { foreach ($bb in @($bst.Bmp.Values)) { if ($null -ne $bb) { $bb.Dispose() } } } } catch {}
         try { if ($null -ne $frScaled) { $frScaled.Dispose() } } catch {}
         try { if ($null -ne $cov) { $cov.Dispose() } } catch {}
         try { if ($null -ne $frBmp) { $frBmp.Dispose() } } catch {}
@@ -75699,7 +77129,7 @@ function Get-DiscMasterBitmap {
 
 # Стопка дисков с числом дисков в правом нижнем углу: два диска для двухдисковой игры, три - для трёх и более. Высота $H, ширина по числу слоёв.
 function New-DiscStackBitmap ([int]$Count, [int]$H = 20) {
-    $layers = [Math]::Min(3, [Math]::Max(2, $Count))
+    $layers = [Math]::Min(5, [Math]::Max(2, $Count))
     $step = [single]($H * 0.24)
     $w = [int][Math]::Ceiling($H + $step * ($layers - 1))
     $bmp = New-Object System.Drawing.Bitmap($w, $H, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -75756,6 +77186,31 @@ function Add-DiscStackToPictureBox ($Pic, [int]$Count) {
         try { $old.Dispose() } catch {}
     } catch {}
     finally { if ($null -ne $stack) { $stack.Dispose() } }
+}
+
+# Какие значки уже запечены в показанной плиткой обложке ярлыка: поверх неё они второй раз не рисуются.
+function Get-BakedBadgeInfo([string]$AppId) {
+    $res = @{ Emu = $false; Disc = $false }
+    try {
+        $path = [string](Get-LibraryCoverPath $AppId)
+        if ($path -eq '') { return $res }
+        $name = [System.IO.Path]::GetFileNameWithoutExtension($path)
+        $key = ''
+        if ($name -eq ($AppId + 'p')) { $key = $AppId } elseif ($name -eq $AppId) { $key = $AppId + 'h' }
+        if ($key -eq '') { return $res }
+        $dir = Get-FramesDir
+        $stamp = [string][System.IO.File]::GetLastWriteTimeUtc((Join-Path $dir 'framed.json')).Ticks + '|' + [string][System.IO.File]::GetLastWriteTimeUtc((Join-Path $dir 'discs.json')).Ticks
+        if ($null -eq $script:BakedBadgeCache -or $script:BakedBadgeCache.Stamp -ne $stamp) {
+            $script:BakedBadgeCache = @{ Stamp = $stamp; Records = (Read-FramedCoverRecords); Discs = (Get-DiscPrefMap) }
+        }
+        if (-not $script:BakedBadgeCache.Records.ContainsKey($key)) { return $res }
+        $rec = $script:BakedBadgeCache.Records[$key]
+        # Файл в grid уже не тот, что записала программа: запечённых значков в нём нет.
+        if ((New-Object System.IO.FileInfo($path)).Length -ne [int64]$rec.len) { return $res }
+        $res.Emu = ([string]$rec.frame -eq 'badge' -or [string]$rec.badge -ne '')
+        $res.Disc = ($script:BakedBadgeCache.Discs.ContainsKey($key) -and [int]$script:BakedBadgeCache.Discs[$key] -ge 2)
+    } catch {}
+    return $res
 }
 
 function Add-LauncherBadgeToPictureBox ($Pic, $IconBmp, [int]$BadgeSize = 22, [int]$Margin = 6) {
@@ -89635,6 +91090,18 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;font-family:
 .t.ia .lk.tl{z-index:3}
 .t img.ds{left:calc(6px*var(--s));top:calc(6px*var(--s));height:calc(22px*var(--s));object-fit:contain;pointer-events:none;z-index:1}
 .t.ia img.ds{z-index:3}
+.bx{position:absolute;display:flex;align-items:center;gap:calc(4px*var(--s));pointer-events:none;z-index:1}
+.bx.tl{left:calc(6px*var(--s));top:calc(6px*var(--s))}
+.bx.bl{left:calc(6px*var(--s));bottom:calc(6px*var(--s))}
+.bx.br{right:calc(6px*var(--s));bottom:calc(6px*var(--s));flex-direction:row-reverse}
+/* Значки внизу стоят на своих местах (как запечённые на обложке) внутри полосы DLSS: полоса становится выше, текст отодвигается от значка. */
+.bx.bl,.bx.br{z-index:2}
+/* Значок, запечённый в обложку, страница не повторяет - кроме нижних под полосой DLSS: там он рисуется поверх неё. */
+.bx .bk,.tr .bk{visibility:hidden}
+.t.hb .bx.bl .bk,.t.hb .bx.br .bk{visibility:visible}
+.t.bb .dl{height:calc(34px*var(--s));padding-left:var(--pl,calc(8px*var(--s)));padding-right:var(--pr,calc(8px*var(--s)))}
+.t.ia .bx{z-index:3}
+.t .bx img.ds,.t .tr img.ds{position:static;flex:0 0 auto}
 .vr{padding:calc(2px*var(--s)) calc(7px*var(--s));border-radius:calc(9px*var(--s));background:rgba(12,16,22,.78);border:1px solid rgba(143,152,160,.55);color:#e6edf3;font-size:calc(11px*var(--s));font-weight:600;line-height:1.3}
 .t.ia{cursor:default;background:#1c222a;outline:calc(1.5px*var(--s)) dashed #4a5664;outline-offset:calc(-2px*var(--s))}
 .t.ia::before{content:"";position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(12,16,22,.65);z-index:2;pointer-events:none}
@@ -89702,12 +91169,13 @@ var all=new Map(),sel=new Set(),sig=null,newSig=null,keepScroll=false,savedTop=0
 function post(o){try{window.chrome.webview.postMessage(o);}catch(e){}}
 function applyDl(d,k){
   var v=dls.get(k),bar=d.querySelector('.dl');if(!bar)return;
-  if(!v||v.slice(-3)==='N/A'){bar.style.display='none';return;}
+  if(!v||v.slice(-3)==='N/A'){bar.style.display='none';d.classList.remove('hb');return;}
+  d.classList.add('hb');
   var i=v.indexOf('|');bar.querySelector('.dn').textContent=i>0?v.substring(0,i):'DLSS';bar.querySelector('.dv').textContent=i>0?v.substring(i+1):v;bar.style.display='flex';
 }
 function fillIc(sp){var u=icons.get(sp.dataset.ic);if(u)sp.style.backgroundImage='url("'+u+'")';}
 function mkLk(){var sp=document.createElement('span');sp.className='lk';sp.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="#66c0f4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';return sp;}
-function mkDs(n){var l=n>2?3:2,w=24+6*(l-1);if(!mkDs.c)mkDs.c={};if(!mkDs.c[n]){var z=4,cv=document.createElement('canvas');cv.width=w*z;cv.height=24*z;var g=cv.getContext('2d');g.scale(z,z);var st=[[0,'#e28476'],[9,'#f0aa50'],[15,'#e8de5a'],[23,'#82d464'],[32,'#5fc3d7'],[41,'#5f7dcd'],[50,'#8c82a5'],[62,'#c4c8cb'],[90,'#b9bec1'],[116,'#fdfefe'],[140,'#b8bdc0'],[164,'#c0c2c5'],[172,'#d4a5a5']];
+function mkDs(n){var l=Math.min(5,Math.max(2,n)),w=24+6*(l-1);if(!mkDs.c)mkDs.c={};if(!mkDs.c[n]){var z=4,cv=document.createElement('canvas');cv.width=w*z;cv.height=24*z;var g=cv.getContext('2d');g.scale(z,z);var st=[[0,'#e28476'],[9,'#f0aa50'],[15,'#e8de5a'],[23,'#82d464'],[32,'#5fc3d7'],[41,'#5f7dcd'],[50,'#8c82a5'],[62,'#c4c8cb'],[90,'#b9bec1'],[116,'#fdfefe'],[140,'#b8bdc0'],[164,'#c0c2c5'],[172,'#d4a5a5']];
   var ring=function(x,r,c,lw){g.beginPath();g.arc(x,12,r,0,7);g.strokeStyle=c;g.lineWidth=lw;g.stroke();};
   for(var i=0;i<l;i++){var x=12+6*i,cg=g.createConicGradient(0,x,12);for(var h=0;h<2;h++){for(var j=0;j<st.length;j++){cg.addColorStop((st[j][0]+180*h)/360,st[j][1]);}}cg.addColorStop(1,st[0][1]);
     g.beginPath();g.arc(x,12,11,0,Math.PI*2);g.arc(x,12,2.75,0,Math.PI*2,true);g.fillStyle=cg;g.fill();if(i<l-1){g.fillStyle='rgba(10,14,20,.31)';g.fill();}
@@ -89715,7 +91183,7 @@ function mkDs(n){var l=n>2?3:2,w=24+6*(l-1);if(!mkDs.c)mkDs.c={};if(!mkDs.c[n]){
     g.font='bold 15px "Segoe UI",sans-serif';g.textAlign='right';g.textBaseline='alphabetic';g.lineJoin='round';g.lineWidth=3.1;g.strokeStyle='rgba(10,14,20,.92)';g.fillStyle='#fff';g.strokeText(n,w-1.6,22.4);g.fillText(n,w-1.6,22.4);mkDs.c[n]=cv.toDataURL();}
   var im=document.createElement('img');im.className='ds';im.draggable=false;im.src=mkDs.c[n];im.style.width='calc('+(22*w/24)+'px*var(--s))';return im;}
 function mkIc(key){var sp=document.createElement('span');sp.className='ic';sp.dataset.ic=key;fillIc(sp);return sp;}
-function sgOf(it){return [it.n,it.u,it.f,it.g?1:0,it.c?1:0,it.b||'',it.lk?1:0,it.dc||0,it.vr?1:0,it.ic||'',it.vi||'',it.a?1:0,it.p||'',it.al||''].join('\u0001');}
+function sgOf(it){return [it.n,it.u,it.f,it.g?1:0,it.c?1:0,it.b||'',it.lk?1:0,it.dc||0,it.vr?1:0,it.ic||'',it.vi||'',it.a?1:0,it.p||'',it.al||'',it.dp||'',it.ep||'',it.eb?1:0,it.db?1:0].join('\u0001');}
 /* Системные группы: ключ заголовка -> вид значка. «Без категории» — служебная группа, переименовывать её нельзя. */
 var SYSI={'H|col:favorite':'fav','H|col:hidden':'hid','H|col:__vr':'vr','H|col:__none__':'none'};
 function mkL(it){var d=document.createElement('div');d.className='sl';d.dataset.dk=it.k;d.textContent=it.n;return d;}
@@ -89804,20 +91272,24 @@ function mk(it){
     im.src=urls[0];d.appendChild(im);
   }
   var sf=document.createElement('div');sf.className='sf';d.appendChild(sf);
-  if(it.b||it.vr||it.ic){
-    var tr=document.createElement('div');tr.className='tr';
-    /* Порядок справа налево: значок источника, плашка (ROM / Non-Steam), значок VR. */
-    if(it.ic){tr.appendChild(mkIc(it.ic));}
-    if(it.b){var bd=document.createElement('div');bd.className='bd'+(it.b==='ROM'?' rom':'');bd.textContent=it.b;tr.appendChild(bd);}
-    if(it.vr){
-      if(it.vi){tr.appendChild(mkIc(it.vi));}
-      else{var vr=document.createElement('div');vr.className='vr';vr.textContent='VR';tr.appendChild(vr);}
-    }
-    d.appendChild(tr);
+  /* Значки по углам из настроек: dp - диски, ep - эмулятор / лончер. Плашки ROM и VR всегда справа сверху. */
+  var dp=it.dp||'tl',ep=it.ep||'tr',bx={};
+  var put=function(c,n){if(!bx[c]){bx[c]=document.createElement('div');bx[c].className=c==='tr'?'tr':'bx '+c;d.appendChild(bx[c]);}bx[c].appendChild(n);};
+  if(it.ic){var ie=mkIc(it.ic);if(it.eb)ie.classList.add('bk');put(ep,ie);}
+  if(it.dc>1){var ds=mkDs(it.dc);if(it.db)ds.classList.add('bk');put(dp,ds);}
+  if(it.b){var bd=document.createElement('div');bd.className='bd'+(it.b==='ROM'?' rom':'');bd.textContent=it.b;put('tr',bd);}
+  /* Значок связи версий (склеенные ROM) - всегда справа сверху, слева от плашки ROM; от угла дисков не зависит. */
+  if(it.lk){put('tr',mkLk());}
+  if(it.vr){
+    if(it.vi){put('tr',mkIc(it.vi));}
+    else{var vr=document.createElement('div');vr.className='vr';vr.textContent='VR';put('tr',vr);}
   }
-  if(it.dc>1){d.appendChild(mkDs(it.dc));}
-  /* Значок связи версий (склеенные ROM) - там же, где стопка дисков (слева сверху); при стопке - справа от неё. */
-  if(it.lk){var lk=mkLk();lk.className='lk tl';var lx=it.dc>1?6+22*(24+6*((it.dc>2?3:2)-1))/24+4:6;lk.style.left='calc('+lx+'px*var(--s))';d.appendChild(lk);}
+  /* Отступ текста DLSS со стороны значка: 6px от края, ширина значка (эмулятор 22; диски) и 6px зазора. */
+  [['bl','--pl'],['br','--pr']].forEach(function(p){
+    if(!bx[p[0]])return;
+    var w=ep===p[0]?22:(it.dc>1?22*(24+6*(Math.min(5,it.dc)-1))/24:0);
+    d.classList.add('bb');d.style.setProperty(p[1],'calc('+(w+12)+'px*var(--s))');
+  });
   if(it.al){var al=document.createElement('div');al.className='al';al.textContent=it.al;d.appendChild(al);}
   var dl=document.createElement('div');dl.className='dl';dl.innerHTML='<span class="dn"></span><span class="dv"></span>';d.appendChild(dl);applyDl(d,it.k);
   if(it.c){var ck=document.createElement('div');ck.className='ck';d.appendChild(ck);}
@@ -90707,6 +92179,8 @@ function Show-SteamLibraryBrowser {
     if ($null -eq $script:libFilterOnlyVr) { $script:libFilterOnlyVr = $false }
     # «Объединённые»: условие, как «В библиотеке VR»; остаются игры, склеенные из нескольких ROM-версий (у ярлыка есть версии --also).
     if ($null -eq $script:libFilterOnlyMerged) { $script:libFilterOnlyMerged = $false }
+    # «Многодисковые»: условие, как «Объединённые»; остаются игры, у которых два диска и больше.
+    if ($null -eq $script:libFilterOnlyMultiDisc) { $script:libFilterOnlyMultiDisc = $false }
     $script:libFilterCatCache = @{}
     $script:libFilterLibsState = $null
     # Контекст фильтра «Рамки» (профили Steam, метки framed.json, комплекты): читается один раз, сбрасывается вместе с кэшем категорий.
@@ -91288,7 +92762,7 @@ function Show-SteamLibraryBrowser {
             for ($i = 0; $i -lt $cn; $i++) {
                 $k = $tile.Controls[$i]
                 if ([object]::ReferenceEquals($k, $pic)) { continue }
-                if ([int]$k.Left -gt 4 -and [int]$k.Top -lt 24 -and ((([int]$k.Left + [int]$k.Width) -ge ($tw - 10)))) {
+                if ([int]$k.Left -gt 4 -and [int]$k.Top -lt 24 -and ((([int]$k.Left + [int]$k.Width) -ge ($tw - 10)) -or [string]$k.Name -eq 'RomLinkBadge')) {
                     if ($pillLeft -lt 0 -or [int]$k.Left -lt $pillLeft) { $pillLeft = [int]$k.Left }
                 }
             }
@@ -91652,8 +93126,9 @@ function Show-SteamLibraryBrowser {
             $onlyLibs = [bool]$script:libFilterOnlyLibs
             $onlyVr = [bool]$script:libFilterOnlyVr
             $onlyMerged = [bool]$script:libFilterOnlyMerged
+            $onlyMulti = [bool]$script:libFilterOnlyMultiDisc
             $collSel = [string]$script:libCollSel
-            if (($null -eq $off -or $off.Count -eq 0) -and -not $onlyLibs -and -not $onlyVr -and -not $onlyMerged -and -not $collSel) { return $true }
+            if (($null -eq $off -or $off.Count -eq 0) -and -not $onlyLibs -and -not $onlyVr -and -not $onlyMerged -and -not $onlyMulti -and -not $collSel) { return $true }
             $cat = [string](& $getEntryFilterCat $en)
             # Рамки: игра с рамкой подчиняется только галочкам «Рамки» и её набора (frame:<id>),
             # а галочки источника (Steam, ROM, эмулятор, враппер, лаунчер) на неё не влияют.
@@ -91698,6 +93173,10 @@ function Show-SteamLibraryBrowser {
                 try { $mgFlt = Get-PanelCtxSplitGroup $en } catch {}
                 if ($null -eq $mgFlt) { return $false }
             }
+            # «Многодисковые» - два диска и больше.
+            if ($onlyMulti) {
+                if ((Get-ShortcutDiscCount $en) -lt 2) { return $false }
+            }
             # «Только с библиотеками апскейлеров» — по результату фонового поиска; касается и ROM-ярлыков.
             if ($onlyLibs) {
                 if (-not [bool](& $getEntryHasLibs $en)) { return $false }
@@ -91708,7 +93187,7 @@ function Show-SteamLibraryBrowser {
 
     $updateFilterBtn = {
         try {
-            $active = (($script:libFilterOff.Count -gt 0) -or [bool]$script:libFilterOnlyLibs -or [bool]$script:libFilterOnlyVr -or [bool]$script:libFilterOnlyMerged)
+            $active = (($script:libFilterOff.Count -gt 0) -or [bool]$script:libFilterOnlyLibs -or [bool]$script:libFilterOnlyVr -or [bool]$script:libFilterOnlyMerged -or [bool]$script:libFilterOnlyMultiDisc)
             $script:libFilterActive = [bool]$active
             $btnFilter.Invalidate()
             if ($active) {
@@ -91751,6 +93230,7 @@ function Show-SteamLibraryBrowser {
                 if ($key -eq 'onlylibs') { return [bool]$script:libFilterOnlyLibs }
                 if ($key -eq 'onlyvr') { return [bool]$script:libFilterOnlyVr }
                 if ($key -eq 'merged') { return [bool]$script:libFilterOnlyMerged }
+                if ($key -eq 'multidisc') { return [bool]$script:libFilterOnlyMultiDisc }
                 return (-not $script:libFilterOff.ContainsKey($key))
             }
             $paintItem = {
@@ -91845,10 +93325,11 @@ function Show-SteamLibraryBrowser {
                     param($snd, $ea)
                     try {
                         $k = [string]$snd.Tag
-                        $wasOff = ($k -ne 'onlylibs') -and ($k -ne 'onlyvr') -and ($k -ne 'merged') -and $script:libFilterOff.ContainsKey($k)
+                        $wasOff = ($k -ne 'onlylibs') -and ($k -ne 'onlyvr') -and ($k -ne 'merged') -and ($k -ne 'multidisc') -and $script:libFilterOff.ContainsKey($k)
                         if ($k -eq 'onlylibs') { $script:libFilterOnlyLibs = (-not [bool]$script:libFilterOnlyLibs) }
                         elseif ($k -eq 'onlyvr') { $script:libFilterOnlyVr = (-not [bool]$script:libFilterOnlyVr) }
                         elseif ($k -eq 'merged') { $script:libFilterOnlyMerged = (-not [bool]$script:libFilterOnlyMerged) }
+                        elseif ($k -eq 'multidisc') { $script:libFilterOnlyMultiDisc = (-not [bool]$script:libFilterOnlyMultiDisc) }
                         elseif ($wasOff) { [void]$script:libFilterOff.Remove($k) }
                         else { $script:libFilterOff[$k] = $true }
                         # Связь «ROM» и эмуляторов: включили эмулятор — ROM включается сам; включили ROM — включаются все
@@ -92111,6 +93592,9 @@ function Show-SteamLibraryBrowser {
             # «Объединённые» стоит под «В библиотеке VR»: тоже условие (в «Скрыть все» не участвует), значок - цепь, как у пункта «Объединить» в меню.
             $mrgFltIco = $null; try { $mrgFltIco = Get-PanelCtxMenuIcon 'merge' } catch { $mrgFltIco = $null }
             & $addCheck 'merged' (T 'lib_filter_merged') $mrgFltIco
+            # «Многодисковые» стоит под «Объединёнными»: тоже условие, значок - диск.
+            $mdFltIco = $null; try { $mdFltIco = Get-DiscMasterBitmap } catch { $mdFltIco = $null }
+            & $addCheck 'multidisc' (T 'lib_filter_multidisc') $mdFltIco
 
             [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
             # «Скрыть все»: снимает галочки со всех категорий меню (Steam, Non-Steam, ROM, лаунчеры, эмуляторы).
@@ -92125,7 +93609,7 @@ function Show-SteamLibraryBrowser {
                 param($snd, $ea)
                 try {
                     foreach ($it in @($snd.Owner.Items)) {
-                        if ($it -is [System.Windows.Forms.ToolStripMenuItem] -and $null -ne $it.Tag -and [string]$it.Tag -ne 'onlylibs' -and [string]$it.Tag -ne 'onlyvr' -and [string]$it.Tag -ne 'merged') {
+                        if ($it -is [System.Windows.Forms.ToolStripMenuItem] -and $null -ne $it.Tag -and [string]$it.Tag -ne 'onlylibs' -and [string]$it.Tag -ne 'onlyvr' -and [string]$it.Tag -ne 'merged' -and [string]$it.Tag -ne 'multidisc') {
                             $script:libFilterOff[[string]$it.Tag] = $true
                             & $paintItem $it
                         }
@@ -92146,6 +93630,7 @@ function Show-SteamLibraryBrowser {
                     $script:libFilterOnlyLibs = $false
                     $script:libFilterOnlyVr = $false
                     $script:libFilterOnlyMerged = $false
+                    $script:libFilterOnlyMultiDisc = $false
                     foreach ($it in @($snd.Owner.Items)) {
                         if ($it -is [System.Windows.Forms.ToolStripMenuItem] -and $null -ne $it.Tag) { & $paintItem $it }
                     }
@@ -93451,9 +94936,12 @@ function Show-SteamLibraryBrowser {
             # Сообщаем диалогу настроек, что он открыт из библиотеки (см. $settingsFromLib в Show-ProgramSettingsDialog).
             $script:settingsOwnerOverride = $dlg
             $libLangBefore = [string]$global:language
+            $posBefore = Get-BadgePosSignature (Read-BadgePosConfig)
             Show-ProgramSettingsDialog | Out-Null
             # Язык сменили (и сохранили) в настройках, открытых из библиотеки: переводим библиотеку на месте, не выходя из неё.
             if ([string]$global:language -ne $libLangBefore) { try { & $script:LibRelocalize } catch {} }
+            # Расположение значков изменили: переставляем их на плитках сразу.
+            if ($script:LibWebOn -and (Get-BadgePosSignature (Read-BadgePosConfig)) -ne $posBefore) { & $libWebPush ([string]$txtSearch.Text) }
         } catch {
             try {
                 Show-AppMessageBox(
@@ -93923,7 +95411,7 @@ function Show-SteamLibraryBrowser {
         $vf = ''
         try {
             if ([string]$script:libActiveTab -eq 'steam') {
-                $vf = [string][bool]$script:libFilterOnlyLibs + '|' + [string][bool]$script:libFilterOnlyVr + '|' + [string][bool]$script:libFilterOnlyMerged + '|' + [string]$script:libCollSel + '|' + [string][bool]$script:libCollGrouped + '|'
+                $vf = [string][bool]$script:libFilterOnlyLibs + '|' + [string][bool]$script:libFilterOnlyVr + '|' + [string][bool]$script:libFilterOnlyMerged + '|' + [string][bool]$script:libFilterOnlyMultiDisc + '|' + [string]$script:libCollSel + '|' + [string][bool]$script:libCollGrouped + '|'
                 if ($null -ne $script:libFilterOff) { $vf += (@($script:libFilterOff.Keys | Sort-Object) -join ',') }
             }
         } catch {}
@@ -94469,6 +95957,7 @@ function Show-SteamLibraryBrowser {
 
     # Кнопки и переключатель автоимпорта живут в верхней строке окна; внизу — только статус и прогресс-бар.
     $dlg.Controls.Add($pnlLibProgress)
+    $script:LibProgressUi = @{ Panel = $pnlLibProgress; Bar = $libProgressBar; Pct = $lblLibPercent; Status = $lblLibStatus }
 
     # «Перезапустить Steam» (ручной режим): оверлейная полоса поверх $scroll,
     # не меняет его высоту и не участвует в раскладке сетки. Фон совпадает с
@@ -94600,6 +96089,7 @@ function Show-SteamLibraryBrowser {
                 return
             }
             if ($kind -ne 'shortcut') { return }
+            $bakedT = Get-BakedBadgeInfo ([string]$entry.AppId)
             $srcLid = ''
             try { $srcLid = Get-ShortcutLauncherId $entry } catch { $srcLid = '' }
             $tileIsRom = $false
@@ -94611,17 +96101,17 @@ function Show-SteamLibraryBrowser {
             if ($null -ne $tileWrapProf) {
                 $wrapBadgeIcon = $null
                 try { $wrapBadgeIcon = Get-LibEmulatorBadgeBitmap $tileWrapProf } catch { $wrapBadgeIcon = $null }
-                if ($null -ne $wrapBadgeIcon) { Add-LauncherBadgeToPictureBox $pic $wrapBadgeIcon 22 6 }
+                if ($null -ne $wrapBadgeIcon) { if (-not $bakedT.Emu) { Add-LauncherBadgeToPictureBox $pic $wrapBadgeIcon 22 6 } }
             } elseif (-not [string]::IsNullOrWhiteSpace($srcLid)) {
                 if ($null -ne $script:libLauncherMap -and $script:libLauncherMap.ContainsKey($srcLid)) {
                     $srcIcon = $script:libLauncherMap[$srcLid].Icon
-                    if ($null -ne $srcIcon) { Add-LauncherBadgeToPictureBox $pic $srcIcon 22 6 }
+                    if ($null -ne $srcIcon) { if (-not $bakedT.Emu) { Add-LauncherBadgeToPictureBox $pic $srcIcon 22 6 } }
                 }
             } elseif ($tileIsRom) {
                 $romEmuIcon = $null
                 try { $romEmuIcon = Get-LibEmulatorBadgeBitmap (Get-EntryEmulatorProfile $entry) } catch { $romEmuIcon = $null }
-                if ($null -ne $romEmuIcon) { Add-LauncherBadgeToPictureBox $pic $romEmuIcon 22 6 }
-                Add-DiscStackToPictureBox $pic (Get-ShortcutDiscCount $entry)
+                if ($null -ne $romEmuIcon) { if (-not $bakedT.Emu) { Add-LauncherBadgeToPictureBox $pic $romEmuIcon 22 6 } }
+                if (-not $bakedT.Disc) { Add-DiscStackToPictureBox $pic (Get-ShortcutDiscCount $entry) }
             }
         } catch {}
     }
@@ -95463,6 +96953,7 @@ function Show-SteamLibraryBrowser {
             $script:libFilterOnlyLibs = $false
             $script:libFilterOnlyVr = $false
             $script:libFilterOnlyMerged = $false
+            $script:libFilterOnlyMultiDisc = $false
             if (-not (& $anyShown) -and [string]$script:libCollSel) {
                 $script:libCollSel = ''
                 $script:libCollGrouped = [bool]$global:libCollGroupedSaved
@@ -97759,7 +99250,9 @@ function Show-SteamLibraryBrowser {
             # Ни одна игра не выбрана: кнопка открывает менеджер рамок.
             if (@(@(& $getSelectedSteamEntries) | Where-Object { $null -ne $_ }).Count -eq 0) {
                 try { & $hideLibHoverCardNow } catch {}
+                $posBefore = Get-BadgePosSignature (Read-BadgePosConfig)
                 Show-EditorFrameManagerDialog $dlg
+                if ($script:LibWebOn -and (Get-BadgePosSignature (Read-BadgePosConfig)) -ne $posBefore) { & $libWebPush ([string]$txtSearch.Text) }
                 return
             }
             $fTargets = @(@(& $getSelectedSteamEntries) | Where-Object { $null -ne $_ -and ([string]$_.Kind -eq 'shortcut' -or [string]$_.Kind -eq 'steam') })
@@ -98368,7 +99861,7 @@ function Show-SteamLibraryBrowser {
 
     # Фоновые таймеры окна библиотеки: пока открыта карточка игры, они приостанавливаются (см. Show-GameEditorDialog).
     $script:libBgTimers = @($libCoverTimer, $libTileFillTimer, $libMatTimer, $libLocalCoverTimer, $libDlssTimer, $script:libRomMenuWarm)
-    $dlg.Add_FormClosed({ $script:libBgTimers = $null; $script:libMainDlg = $null })
+    $dlg.Add_FormClosed({ $script:libBgTimers = $null; $script:libMainDlg = $null; $script:LibProgressUi = $null })
 
     # Создаёт одну плитку для записи $entry (кладёт в $script:libTileAll, сама плитка — в $script:libLastTile).
     # Вынесено из buildTiles, чтобы одну и ту же сборку можно было вызывать и сразу, и порциями по таймеру.
@@ -98486,6 +99979,7 @@ function Show-SteamLibraryBrowser {
                     # либо «Non-Steam», если игра добавлена из папки с игрой, а не из лаунчера.
                     # Одновременно два значка не ставим.
                     $srcLid = ''
+                    $bakedT = Get-BakedBadgeInfo ([string]$entry.AppId)
                     try { $srcLid = Get-ShortcutLauncherId $entry } catch { $srcLid = '' }
                     $tileIsRom = $false
                     try { $tileIsRom = [bool](Test-ShortcutIsRomEntry $entry) } catch { $tileIsRom = $false }
@@ -98498,7 +99992,7 @@ function Show-SteamLibraryBrowser {
                         try {
                             if ($null -ne $script:libLauncherMap -and $script:libLauncherMap.ContainsKey($srcLid)) {
                                 $srcIcon = $script:libLauncherMap[$srcLid].Icon
-                                if ($null -ne $srcIcon) { Add-LauncherBadgeToPictureBox $pic $srcIcon 22 6 }
+                                if ($null -ne $srcIcon) { if (-not $bakedT.Emu) { Add-LauncherBadgeToPictureBox $pic $srcIcon 22 6 } }
                             }
                         } catch {}
                     } else {
@@ -98510,15 +100004,15 @@ function Show-SteamLibraryBrowser {
                                 $romEmuIcon = $null
                                 try { $romEmuIcon = Get-LibEmulatorBadgeBitmap (Get-EntryEmulatorProfile $entry) } catch { $romEmuIcon = $null }
                                 if ($null -ne $romEmuIcon) {
-                                    Add-LauncherBadgeToPictureBox $pic $romEmuIcon 22 6
+                                    if (-not $bakedT.Emu) { Add-LauncherBadgeToPictureBox $pic $romEmuIcon 22 6 }
                                     $nsb.Location = New-Object System.Drawing.Point(([int]$script:libTileInnerW - 6 - 22 - 4 - [int]$nsb.Width), 9)
                                 }
-                                Add-DiscStackToPictureBox $pic (Get-ShortcutDiscCount $entry)
+                                if (-not $bakedT.Disc) { Add-DiscStackToPictureBox $pic (Get-ShortcutDiscCount $entry) }
                             } elseif ($null -ne $tileWrapProf) {
                                 $wrapTileIcon = $null
                                 try { $wrapTileIcon = Get-LibEmulatorBadgeBitmap $tileWrapProf } catch { $wrapTileIcon = $null }
                                 if ($null -ne $wrapTileIcon) {
-                                    Add-LauncherBadgeToPictureBox $pic $wrapTileIcon 22 6
+                                    if (-not $bakedT.Emu) { Add-LauncherBadgeToPictureBox $pic $wrapTileIcon 22 6 }
                                     $nsb.Location = New-Object System.Drawing.Point(([int]$script:libTileInnerW - 6 - 22 - 4 - [int]$nsb.Width), 9)
                                 }
                             }
@@ -98543,11 +100037,7 @@ function Show-SteamLibraryBrowser {
                                 if ($lkCnt -gt 0) {
                                     $lkb = New-RomLinkBadgeControl 16
                                     $lkb.Name = 'RomLinkBadge'
-                                    # Там же, где стопка дисков (слева сверху); при стопке - справа от неё.
-                                    $lkX = 6
-                                    $lkDc = [int](Get-ShortcutDiscCount $entry)
-                                    if ($lkDc -ge 2) { $lkX = 6 + [int][Math]::Ceiling(22 + 22 * 0.24 * ([Math]::Min(3, $lkDc) - 1)) + 4 }
-                                    $lkb.Location = New-Object System.Drawing.Point($lkX, 9)
+                                    $lkb.Location = New-Object System.Drawing.Point(([int]$nsb.Left - 4 - [int]$lkb.Width), [int]$nsb.Top)
                                     $lkb.Tag = $entry
                                     $lkb.Add_Click($click)
                                     $lkb.Add_MouseEnter({
@@ -99004,7 +100494,20 @@ function Show-SteamLibraryBrowser {
         $dv = ''
         try { $dv = [string](& $libWebDlssVal $en) } catch {}
         if ($dv) { $script:LibWebDlssSent[$k] = $dv }
-        return @{ k = $k; n = $nm; u = $u; f = $f; g = $gray; c = $cs; b = $bdg; ic = $icKey; vr = $vrF; vi = $vrKey; v = $dv; lk = $lkW; dc = $dcW }
+        # Углы значков на плитке - те же, что выбраны в окне «Расположение значков» (dp - диски, ep - эмулятор / лончер).
+        $dpW = 'tl'; $epW = 'tr'
+        if ([string]$en.Kind -eq 'shortcut') {
+            $ctxWas = $script:BadgePosCtx
+            try {
+                $script:BadgePosCtx = @{ Id = $lid; Owner = '' }
+                $dpW = [string](Get-BadgeCorner 'disc')
+                $epW = [string](Get-BadgeCorner 'emu')
+            } catch {} finally { $script:BadgePosCtx = $ctxWas }
+        }
+        # Значок уже на самой обложке: страница оставляет под него место, но не показывает (eb - эмулятор / лончер, db - диски).
+        $baked = @{ Emu = $false; Disc = $false }
+        if ([string]$en.Kind -eq 'shortcut' -and $u) { $baked = Get-BakedBadgeInfo $lid }
+        return @{ k = $k; n = $nm; u = $u; f = $f; g = $gray; c = $cs; b = $bdg; ic = $icKey; vr = $vrF; vi = $vrKey; v = $dv; lk = $lkW; dc = $dcW; dp = $dpW; ep = $epW; eb = $baked.Emu; db = $baked.Disc }
     }
 
     # Запись игры лаунчера -> данные плитки (ключ с префиксом «L|», чтобы не пересекаться с ключами вкладки Steam).
@@ -101127,6 +102630,11 @@ function Show-SteamLibraryBrowser {
         if ($script:libRefreshing -or $script:libImportRunning -or $script:libUpdRunning -or $script:libRestoreRunning -or $script:libSaveRunning) { return }
         $script:libRefreshing = $true
         $btnLibRefresh.Enabled = $false
+        # Картинки переписанных обложек читаются заново.
+        if ($null -ne $script:LibDirtyCovers) {
+            foreach ($did in @($script:LibDirtyCovers.Keys)) { try { $script:libCoverMemCache.Remove([string]$did) } catch {} }
+            $script:LibDirtyCovers.Clear()
+        }
         $prevCursor = $dlg.Cursor
         # Если на окне уже включён UseWaitCursor, getter Cursor возвращает «песочные часы» - их нельзя запоминать как прежний курсор:
         # иначе в finally они записались бы окну явным значением и остались навсегда (над панелями без своего курсора).
@@ -101189,6 +102697,20 @@ function Show-SteamLibraryBrowser {
         & $refreshLibraryAll
     }
     $btnLibRefresh.Add_Click({ & $refreshLibraryClearing })
+    # Рамки и значки меняются и из окон поверх библиотеки (профили, комплекты, настройки): плитки пересобираются,
+    # когда эти окна закрыты (CanFocus) - иначе $dlg здесь указывал бы на вложенное окно.
+    $script:LibDirtyCovers = @{}
+    $script:LibDlgRef = $dlg
+    $libDirtyTimer = New-Object System.Windows.Forms.Timer
+    $libDirtyTimer.Interval = 300
+    $libDirtyTimer.Add_Tick({
+        try {
+            if ($null -eq $script:LibDirtyCovers -or $script:LibDirtyCovers.Count -eq 0) { return }
+            if (-not $script:LibDlgRef.CanFocus -or $null -ne $script:BulkFramesProg) { return }
+            & $refreshLibraryAll
+        } catch { try { Write-LauncherLog ('libDirtyTimer: ' + $_.Exception.Message) } catch {} }
+    })
+    $libDirtyTimer.Start()
     try { $libToolTip.SetToolTip($btnLibRefresh, ((T 'btn_refresh') + ' (F5)')) } catch {}
 
     # Перевод окна библиотеки «на месте» после смены языка в настройках (раньше это происходило только после выхода из библиотеки и входа в неё).
@@ -102305,6 +103827,7 @@ function Show-SteamLibraryBrowser {
         # Значки вкладок — общие кэшированные Bitmap (см. Get-LibUniformIcon); освобождать их нельзя.
         try { $libToolTip.Dispose() } catch {}
         try { $coverTimer.Stop(); $coverTimer.Dispose() } catch {}
+        try { $libDirtyTimer.Stop(); $libDirtyTimer.Dispose() } catch {}
         try { foreach ($cb in @($script:libCoverImgs.Values)) { try { $cb.Dispose() } catch {} }; $script:libCoverImgs.Clear() } catch {}
     })
 
@@ -107877,16 +109400,21 @@ $bottomButtonWidth = [int](($bottomRowWidth - $bottomButtonGap*2) / 3)
             try {
                 $wKit = ''
                 $wOwner = ''
+                $wPlain = ''    # враппер без набора рамок: только пункт «Значок враппера» в меню, на обложку сам не ставится
                 if ([bool]$chkWrapper.Checked -and -not $cmbWrapper.Locked -and $cmbWrapper.SelectedIndex -ge 0 -and $cmbWrapper.SelectedIndex -lt @($cardWrapperList).Count) {
                     $wKit = [string]$cardWrapperList[$cmbWrapper.SelectedIndex].FrameKit
                     # Враппер становится «владельцем» значка/рамки, только если в его профиле выбран набор рамок или «Значок».
                     # «Без рамки» в профиле - враппер ничего не меняет (иначе включение галочки подтягивало значок враппера на обложку).
                     if (-not [string]::IsNullOrWhiteSpace($wKit)) { $wOwner = 'wrap:' + [string]$cardWrapperList[$cmbWrapper.SelectedIndex].Id }
+                    else { $wPlain = 'wrap:' + [string]$cardWrapperList[$cmbWrapper.SelectedIndex].Id }
                 }
                 if ([string]::IsNullOrWhiteSpace($wKit)) { $wKit = $cardLauncherKit }
                 Set-EditorEmulatorFrame $wKit
                 if ($wOwner -ne '') {
                     Set-EditorOwnerBadge $wOwner ($wKit -eq (Get-EditorBadgeKitIdValue))
+                } elseif ($wPlain -ne '' -and $cardLauncherKit -ne (Get-EditorBadgeKitIdValue) -and ((-not $editMode) -or (Get-EditorBadgeOwnerValue) -eq '' -or (Test-EditorBadgeOwnerIsWrapper))) {
+                    # Значок эмулятора или лончера уже добавленной игры не подменяется.
+                    Set-EditorOwnerBadge $wPlain $false
                 } elseif (-not $editMode -and (Test-IsLauncherEntry $LauncherEntry)) {
                     Set-EditorOwnerBadge ([string]$LauncherEntry.Launcher) ($cardLauncherKit -eq (Get-EditorBadgeKitIdValue))
                 } elseif (Test-EditorBadgeOwnerIsWrapper) { Set-EditorOwnerBadge '' $false }
@@ -107958,7 +109486,13 @@ $bottomButtonWidth = [int](($bottomRowWidth - $bottomButtonGap*2) / 3)
             if ($mfSel -ne '') {
                 $mfSlot = $script:EditorFrameState.Slots['v']
                 if ($null -eq $mfSlot) { $mfSlot = $script:EditorFrameState.Slots['h'] }
-                if ($null -ne $mfSlot) { Set-EditorFrameSelection $mfSlot $mfSel }
+                if ($null -ne $mfSlot) {
+                    $mfParts = Split-FrameSel $mfSel
+                    $mfBase = [string]$mfParts.Base
+                    if ([string]$mfParts.Badge -eq '1' -and ($mfBase -eq '' -or $mfBase -eq 'none')) { $mfBase = 'badge' }
+                    if ($mfBase -ne '') { Set-EditorFrameSelection $mfSlot $mfBase }
+                    if ([string]$mfParts.Badge -eq '1' -and $mfBase -ne 'badge' -and -not (Test-EditorBadgeOn $mfSlot.FrameState ([string]$mfSlot.FrameKind))) { Switch-EditorBadge $mfSlot }
+                }
             }
         }
     } catch {}
@@ -114622,7 +116156,7 @@ function Invoke-MainApplyAll {
                     else {
                         $script:mainFramesPending = ''
                         Update-MainFramesButtonLook
-                        Invoke-BulkCoverFrames $tgA $selFrames $form $null
+                        Invoke-BulkCoverFrames $tgA $selFrames $form $null -KeepBadge
                         try { $t2 = [string]$labelHeader.Text; if ($t2 -ne '') { [void]$msgs.Add($t2) } } catch {}
                     }
                 } catch { try { Write-LauncherLog ('applyAll frames: ' + $_.Exception.Message) } catch {} }
@@ -116763,9 +118297,11 @@ function Fill-CtxFramesDropDown {
     try { foreach ($kk in @(Read-FrameKits)) { $kid = [string]$kk.id; if (-not $script:bulkKitMap.ContainsKey($kid)) { $script:bulkKitMap[$kid] = @{ v = [string]$kk.v; h = [string]$kk.h } } } } catch {}
     $statesM = New-Object System.Collections.Generic.List[object]
     foreach ($t1 in $targets) {
-        [void]$statesM.Add(@{ v = (Get-BulkCoverState ([string]$t1.AppId) 'v' $profilesM $recsM); h = (Get-BulkCoverState ([string]$t1.AppId) 'h' $profilesM $recsM); D = ($discMapM.ContainsKey([string]$t1.AppId) -or $discMapM.ContainsKey([string]$t1.AppId + 'h')) })
+        $bm = @{}
+        [void]$statesM.Add(@{ v = (Get-BulkCoverState ([string]$t1.AppId) 'v' $profilesM $recsM $bm); h = (Get-BulkCoverState ([string]$t1.AppId) 'h' $profilesM $recsM $bm); B = $bm; D = ($discMapM.ContainsKey([string]$t1.AppId) -or $discMapM.ContainsKey([string]$t1.AppId + 'h')) })
     }
     $totalM = $targets.Count
+    $badgeInfo = Get-FrameMenuBadgeInfo $targets $statesM
     $applySel = {
         param($s2, $e2)
         try {
@@ -116776,7 +118312,7 @@ function Fill-CtxFramesDropDown {
                 while ($null -ne $root -and $null -ne $root.OwnerItem) { $root = $root.OwnerItem.Owner }
                 if ($null -ne $root) { $root.Close() }
             } catch {}
-            Invoke-BulkCoverFrames $t.Targets $t.Sel $t.Owner $t.Done
+            Invoke-BulkCoverFrames $t.Targets $t.Sel $t.Owner $t.Done -KeepBadge
         } catch {}
     }
     $addItem = {
@@ -116799,6 +118335,10 @@ function Fill-CtxFramesDropDown {
             $mi.Text = [string]$vis.Text; $mode = [string]$vis.Mode
             # Клик сразу применяет: включить или (если уже у всех стоит) убрать.
             $mi.Tag.Sel = $(if ([string]$discInfo.State -eq 'on') { '|d0' } else { '|d1' })
+        } elseif ($sel -eq 'badge') {
+            $vis = Get-FrameMenuDiscVisual $badgeInfo '' ($totalM -eq 1) ($text.Replace('&', '&&'))
+            $mi.Text = [string]$vis.Text; $mode = [string]$vis.Mode
+            $mi.Tag.Sel = $(if ([string]$badgeInfo.State -eq 'on') { '|b0' } else { '|b1' })
         }
         Set-SCMenuCheckVisual $mi $mode
         $mi.Add_Click($applySel)
