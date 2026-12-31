@@ -6,6 +6,27 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.5.5] - 2026-12-31
+
+### Added
+* ***Badge positions* window**, opened with the *Badges…* button next to the frame sets. The corner of the disc counter and of the emulator / launcher icon can be set for all games or for chosen items, and the existing covers can be updated.
+* **Own badge positions for a game.** In *Adjust position…* of the card the badges are dragged to any corner. Library tiles use the same corners.
+* ***Multi-disc* filter** in the file panels and in the library.
+* **Disc icon in the file panels** for multi-disc games. A disc file shows its own number, other rows show the number of discs.
+* **Badges and disc counter on animated covers** (GIF, APNG, animated WebP).
+* **Progress bar for long cover operations** started from the frame sets window, the settings, the profiles and the launcher tabs.
+
+### Changed
+* **The frame, the badge and the disc counter are chosen independently** in the frame menu. Changing the frame no longer touches the badge.
+* **Badges follow the emulator or wrapper.** When it is changed, the icon on the covers is replaced or removed.
+* **The library rereads changed covers** and moves the badges on its tiles without reopening.
+
+### Fixed
+* **CMYK JPEG covers had distorted colours** after a frame or a badge was applied.
+* **The cover animation hid the spinner** while a frame or a badge was being built.
+
+---
+
 ## [2.5.4] - 2026-12-30
 
 ### Added
